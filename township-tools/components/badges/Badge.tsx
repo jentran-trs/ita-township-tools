@@ -33,6 +33,9 @@ export type BadgeEvent = {
   dates: string; // "December 9–10, 2026"
   times: string | null; // "9:00 AM – 4:00 PM"
   logoUrl: string;
+  // Name Badge sponsor (v51), printed small on the front and larger on the back.
+  sponsorLogoUrl?: string | null;
+  sponsorName?: string | null;
 };
 
 const FONT = 'var(--font-badge), Arial, Helvetica, sans-serif';
@@ -164,6 +167,14 @@ export function BadgeFront({ badge, event }: { badge: BadgeData; event: BadgeEve
         )}
       </div>
 
+      {event.sponsorLogoUrl && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.06in', marginTop: '0.02in', flexShrink: 0 }}>
+          <span style={{ fontSize: '5.5pt', fontWeight: 600, color: MUTED, letterSpacing: '0.04em', whiteSpace: 'nowrap' }}>NAME BADGES SPONSORED BY</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={event.sponsorLogoUrl} alt={event.sponsorName || 'Sponsor'} style={{ height: '0.2in', maxWidth: '1.1in', objectFit: 'contain' }} />
+        </div>
+      )}
+
       {/* Registrant type bar */}
       <div
         style={{
@@ -188,8 +199,29 @@ export function BadgeFront({ badge, event }: { badge: BadgeData; event: BadgeEve
   );
 }
 
-export function BadgeBack({ badge }: { badge: BadgeData }) {
-  if (badge.blank) return <div style={{ width: '3.5in', height: '2.25in', background: '#fff' }} />;
+function SponsorBlock({ event, big }: { event?: BadgeEvent; big?: boolean }) {
+  if (!event?.sponsorLogoUrl) return null;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: big ? 'center' : 'flex-start', gap: '0.03in' }}>
+      <div style={{ fontSize: big ? '7pt' : '6pt', fontWeight: 700, color: MUTED, letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>NAME BADGES SPONSORED BY</div>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={event.sponsorLogoUrl}
+        alt={event.sponsorName || 'Sponsor'}
+        style={{ height: big ? '0.7in' : '0.42in', maxWidth: big ? '2.6in' : '1.5in', objectFit: 'contain', objectPosition: big ? 'center' : 'left' }}
+      />
+    </div>
+  );
+}
+
+export function BadgeBack({ badge, event }: { badge: BadgeData; event?: BadgeEvent }) {
+  if (badge.blank) {
+    return (
+      <div style={{ width: '3.5in', height: '2.25in', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: FONT }}>
+        <SponsorBlock event={event} big />
+      </div>
+    );
+  }
   return (
     <div style={{ width: '3.5in', height: '2.25in', boxSizing: 'border-box', padding: '0.2in', display: 'flex', alignItems: 'center', gap: '0.18in', fontFamily: FONT, color: NAVY, background: '#fff', overflow: 'hidden' }}>
       {/* QR with its caption underneath */}
@@ -200,9 +232,12 @@ export function BadgeBack({ badge }: { badge: BadgeData }) {
           Scan to check in &amp; out
         </div>
       </div>
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: badge.firstName.length <= 9 ? '22pt' : '16pt', fontWeight: 800, lineHeight: 1.05, wordBreak: 'break-word' }}>{badge.firstName}</div>
-        <div style={{ fontSize: badge.lastName.length <= 12 ? '14pt' : '11pt', fontWeight: 800, lineHeight: 1.1, wordBreak: 'break-word' }}>{badge.lastName}</div>
+      <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.16in' }}>
+        <div>
+          <div style={{ fontSize: badge.firstName.length <= 9 ? '22pt' : '16pt', fontWeight: 800, lineHeight: 1.05, wordBreak: 'break-word' }}>{badge.firstName}</div>
+          <div style={{ fontSize: badge.lastName.length <= 12 ? '14pt' : '11pt', fontWeight: 800, lineHeight: 1.1, wordBreak: 'break-word' }}>{badge.lastName}</div>
+        </div>
+        <SponsorBlock event={event} />
       </div>
     </div>
   );

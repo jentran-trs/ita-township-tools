@@ -335,7 +335,7 @@ export function BadgePrintClient({
                       top: `calc(${f.top + row * f.cellH}in + ${nudge.y}mm)`,
                     }}
                   >
-                    {b && (face === 'front' ? <BadgeFront badge={b} event={event} /> : <BadgeBack badge={b} />)}
+                    {b && (face === 'front' ? <BadgeFront badge={b} event={event} /> : <BadgeBack badge={b} event={event} />)}
                   </div>
                 );
               })}

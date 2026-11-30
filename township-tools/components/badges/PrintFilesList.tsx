@@ -12,6 +12,7 @@ export type PrintFileRow = {
   size_bytes: number | null;
   copies: number;
   paper_size?: string | null;
+  notes?: string | null;
   printed_at: string | null;
   printed_by: string | null;
   download_url: string | null;
@@ -89,6 +90,7 @@ export function PrintFilesList({ api }: { api: string }) {
                 {f.size_bytes ? ` · ${fileSize(f.size_bytes)}` : ''}
                 {f.printed_at ? ` · Printed ${printedWhen(f.printed_at)}` : ''}
               </div>
+              {f.notes && <div className="mt-1 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-2 py-1 whitespace-pre-wrap">Note: {f.notes}</div>}
             </div>
             {f.download_url && (
               <a

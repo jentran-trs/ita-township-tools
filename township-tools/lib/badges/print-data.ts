@@ -20,7 +20,7 @@ export async function loadBadgePrintData(
   const supabase = createServerSupabaseClient();
   const { data: course } = await supabase
     .from('cert_courses')
-    .select('id, name, course_date, course_end_date, event_start_time, event_end_time, badge_tagline, logo_url')
+    .select('id, name, course_date, course_end_date, event_start_time, event_end_time, badge_tagline, logo_url, badge_sponsor_logo_url, badge_sponsor_name')
     .eq('id', courseId)
     .maybeSingle();
   if (!course) return null;
@@ -73,6 +73,9 @@ export async function loadBadgePrintData(
     // Use the small badge-sized copy for the default ITA logo.
     logoUrl:
       !course.logo_url || course.logo_url === '/certificates/ita-logo.png' ? '/badges/ita-logo.png' : course.logo_url,
+    // Name Badge sponsor (v51), optional.
+    sponsorLogoUrl: (course as any).badge_sponsor_logo_url || null,
+    sponsorName: (course as any).badge_sponsor_name || null,
   };
   return { event, badges };
 }

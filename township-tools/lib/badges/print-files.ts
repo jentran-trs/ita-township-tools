@@ -14,6 +14,8 @@ export type PrintFile = {
   copies: number;
   // Paper size to print on (v50), e.g. "Letter (8.5 × 11 in)"; null = not set.
   paper_size: string | null;
+  // Instructions for whoever prints (v51), e.g. "double-sided, staple".
+  notes: string | null;
   printed_at: string | null;
   printed_by: string | null;
   created_at: string;
@@ -41,6 +43,7 @@ export async function listPrintFiles(supabase: any, courseId: string): Promise<P
         size_bytes: r.size_bytes != null ? Number(r.size_bytes) : null,
         copies: r.copies,
         paper_size: r.paper_size ?? null,
+        notes: r.notes ?? null,
         printed_at: r.printed_at,
         printed_by: r.printed_by,
         created_at: r.created_at,

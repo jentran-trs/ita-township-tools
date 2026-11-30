@@ -73,6 +73,16 @@ export async function PATCH(req: Request, { params }: RouteParams) {
     patch.badge_tagline = t || null;
   }
 
+  // Name Badge sponsor (v51): logo (uploaded to report-assets) and name; blank = none.
+  if ('badge_sponsor_logo_url' in body) {
+    const u = typeof body.badge_sponsor_logo_url === 'string' ? body.badge_sponsor_logo_url.trim() : '';
+    if (u && !/^https:\/\//.test(u)) return NextResponse.json({ error: 'Sponsor logo must be an uploaded image' }, { status: 400 });
+    patch.badge_sponsor_logo_url = u || null;
+  }
+  if ('badge_sponsor_name' in body) {
+    patch.badge_sponsor_name = String(body.badge_sponsor_name || '').trim().slice(0, 120) || null;
+  }
+
   // Registration fee (v48): what a walk-in owes; blank = not set.
   if ('registration_fee' in body) {
     const raw = body.registration_fee;

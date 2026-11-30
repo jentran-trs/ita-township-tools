@@ -32,6 +32,9 @@ type Course = {
   day_hours?: Record<string, number> | null;
   // Registration fee (v48): what a walk-in owes; null = not set.
   registration_fee?: number | string | null;
+  // Name Badge sponsor (v51).
+  badge_sponsor_logo_url?: string | null;
+  badge_sponsor_name?: string | null;
 };
 
 /** The course's hours per day, when set for every event day. */
@@ -554,6 +557,8 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
         <span className="block text-xs text-gray-500 mt-1">Printed in gold under the event name on every badge.</span>
       </label>
 
+      <BadgeSponsorField course={course} onSaved={onSaved} />
+
       <label className="text-sm block mb-4">
         <span className="block font-medium mb-1">Registration fee</span>
         <span className="flex items-center gap-1">
@@ -617,6 +622,98 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
   );
 }
 
+/** Optional Name Badge sponsor: logo on the front (small) and back (larger) of every badge. Saves right away. */
+function BadgeSponsorField({ course, onSaved }: { course: Course; onSaved: () => void }) {
+  const [name, setName] = useState(course.badge_sponsor_name || '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const save = async (body: Record<string, any>) => {
+    const res = await fetch(`/api/admin/certificates/courses/${course.id}/badges`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Could not save');
+    onSaved();
+  };
+  const upload = async (file: File) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const fd = new FormData();
+      fd.set('file', file);
+      fd.set('kind', 'logo');
+      fd.set('prefix', 'badge-sponsors');
+      if (course.badge_sponsor_logo_url) fd.set('oldUrl', course.badge_sponsor_logo_url);
+      const res = await fetch('/api/admin/certificates/upload', { method: 'POST', body: fd });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Upload failed');
+      await save({ badge_sponsor_logo_url: json.url, badge_sponsor_name: name });
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+  const remove = async () => {
+    if (!window.confirm('Remove the sponsor logo from the badges?')) return;
+    setBusy(true);
+    try {
+      await save({ badge_sponsor_logo_url: null, badge_sponsor_name: null });
+      setName('');
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const logo = course.badge_sponsor_logo_url;
+  return (
+    <div className="text-sm mb-4 rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+      <div className="font-medium mb-1">Name Badge sponsor (optional)</div>
+      <p className="text-xs text-gray-500 mb-2">
+        When a sponsor signs up as the Name Badge sponsor, upload their logo (PNG, JPG or WebP, up to 2 MB; a transparent PNG
+        looks best). It prints small on the front of every badge (&ldquo;Name badges sponsored by&rdquo;) and larger on the
+        back.
+      </p>
+      <div className="flex flex-wrap items-center gap-3">
+        {logo && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={logo} alt={name || 'Sponsor logo'} className="h-12 max-w-[10rem] object-contain bg-white rounded border border-gray-200 p-1" />
+        )}
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => logo && name.trim() !== (course.badge_sponsor_name || '') && save({ badge_sponsor_name: name }).catch((e) => setErr(e.message))}
+          placeholder="Sponsor name, e.g. Summit Insurance Group"
+          className={inputCls + ' w-64'}
+        />
+        <label className={btn + ' bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 cursor-pointer'}>
+          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+          {logo ? 'Replace logo' : 'Upload logo'}
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="hidden"
+            disabled={busy}
+            onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
+          />
+        </label>
+        {logo && (
+          <button type="button" onClick={remove} disabled={busy} className="text-red-600 hover:underline text-sm">
+            Remove
+          </button>
+        )}
+      </div>
+      {err && <p className="text-sm text-red-600 mt-2">{err}</p>}
+      {logo && <p className="text-xs text-green-700 dark:text-green-400 mt-2">On every badge. Reprint badges already printed if you want the logo on them.</p>}
+    </div>
+  );
+}
+
 /** The event PIN, hidden until "Show", so it isn't forgotten. */
 function CurrentPin({ pin }: { pin: string | null }) {
   const [show, setShow] = useState(false);
@@ -661,6 +758,7 @@ type AdminPrintFile = {
   size_bytes: number | null;
   copies: number;
   paper_size: string | null;
+  notes: string | null;
   printed_at: string | null;
   printed_by: string | null;
   download_url: string | null;
@@ -796,6 +894,17 @@ function PrintFilesCard({ courseId }: { courseId: string }) {
                 />
               </label>
               <PaperSizeSelect value={f.paper_size} onChange={(v) => v !== f.paper_size && patch(f.id, { paper_size: v })} />
+              <textarea
+                defaultValue={f.notes || ''}
+                onBlur={(e) => {
+                  const v = e.target.value.trim();
+                  if (v !== (f.notes || '')) patch(f.id, { notes: v || null });
+                }}
+                rows={1}
+                placeholder="Notes for the printer (e.g. double-sided, staple, color)"
+                className={inputCls + ' basis-full min-h-[2.25rem] py-1.5 text-sm'}
+                aria-label={`Notes for ${f.file_name}`}
+              />
               <label className="flex items-center gap-1.5 cursor-pointer" title={f.printed_at ? `Ticked by ${f.printed_by || 'printer'}` : ''}>
                 <input type="checkbox" checked={!!f.printed_at} onChange={() => patch(f.id, { printed: !f.printed_at })} className="h-4 w-4 accent-green-600" />
                 <span className={f.printed_at ? 'text-green-700 dark:text-green-400 font-semibold' : 'text-gray-600'}>

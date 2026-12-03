@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '../../../../lib/supabase';
+import { normEmail, readVerifiedEmails } from '@/lib/certificates/sboa-session';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -59,6 +60,9 @@ export async function POST(req: Request) {
       .order('display_order', { ascending: true }),
   ]);
 
+  // Emails this browser confirmed with a code: those certificates can be ticked.
+  const verified = new Set(readVerifiedEmails());
+
   const courseMap = new Map((courses || []).map((c: any) => [c.id, c]));
   const sigMap = new Map<string, any[]>();
   for (const s of sigs || []) {
@@ -84,6 +88,7 @@ export async function POST(req: Request) {
         payment_hold: !!c.payment_hold,
         // Attendee ticked "Uploaded to SBOA" (self-reported, v52).
         sboa_uploaded_at: c.sboa_uploaded_at || null,
+        can_track: verified.has(normEmail(c.attendee_email)),
         course: {
           course_id: course.course_id,
           name: course.name,

@@ -41,95 +41,68 @@ export default async function CertificatesLookupPage() {
 
   const heading = (
     <div>
-      <h1 className="text-2xl font-bold leading-tight flex items-center gap-2">
-        <Award className="w-7 h-7 text-amber-600 dark:text-amber-400 flex-shrink-0" />
-        Find your certificates
-      </h1>
-      <p className="text-sm text-gray-600 dark:text-gray-400 mt-1.5">
-        Look up your ITA training certificates, download PDFs, and keep track of which ones you&apos;ve uploaded to the
-        State Board of Accounts.
+      <h1 className="text-3xl font-bold leading-tight">Your training certificates</h1>
+      <p className="text-gray-600 dark:text-gray-400 mt-2">
+        Download your ITA certificates and keep track of the ones you&apos;ve uploaded to the State Board of Accounts.
       </p>
     </div>
   );
 
   const intro = (
-    <>
-      <h2 className="text-xs font-bold uppercase tracking-wider text-gray-500 pt-1">How it works</h2>
-
-      <ol className="text-sm space-y-1.5">
-        {[
-          'Look up your certificates above.',
-          'Download the PDF.',
-          'Upload it to the SBOA gateway (QR code or link below).',
-          <>Tick <strong>Uploaded to SBOA</strong> on that certificate so you know it&apos;s done.</>,
-        ].map((t, i) => (
-          <li key={i} className="flex gap-2">
-            <span className="flex-shrink-0 w-5 h-5 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center">
-              {i + 1}
-            </span>
-            <span>{t}</span>
+    <div className="space-y-6 text-sm">
+      <div>
+        <h2 className="font-semibold text-gray-900 dark:text-gray-100 mb-2">How it works</h2>
+        <ol className="space-y-1.5 text-gray-700 dark:text-gray-300 list-decimal pl-5 marker:text-amber-600 marker:font-bold">
+          <li>Find your certificates above.</li>
+          <li>Download a certificate.</li>
+          <li>Upload it to the SBOA gateway.</li>
+          <li>
+            Click <strong>Mark uploaded</strong> so you know it&apos;s done.
           </li>
-        ))}
-      </ol>
+        </ol>
+      </div>
 
-      {/* SBOA disclosure: attendees submit proof of training through the
-          State Board of Accounts upload tool. The QR points at that tool. */}
-      <section className="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800 rounded-xl p-3.5">
-        <h2 className="text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 mb-2">
-          Indiana State Board of Accounts certification
-        </h2>
-        <div className="flex gap-3 items-start">
-          <div className="flex-1 text-xs leading-relaxed text-gray-800 dark:text-gray-200">
-            The Indiana Township Association certifies that all training courses are designed to meet applicable
-            educational standards outlined in <span className="font-semibold">Indiana Code IC&nbsp;36-6-4-20</span>.
-            Attendees are responsible for submitting proof of training completion through the{' '}
-            <span className="font-semibold">
-              Indiana State Board of Accounts Election Official Certification of Training Courses Upload Tool
-            </span>
-            .
-            <div className="mt-1.5 break-all">
-              <a
-                href={SBOA_UPLOAD_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline font-medium text-amber-800 dark:text-amber-300"
-              >
-                gateway.ifionline.org/sboa_EOTC/
-              </a>
-            </div>
-          </div>
-          {sboaQrDataUrl && (
-            <a
-              href={SBOA_UPLOAD_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex-shrink-0 bg-white p-1.5 rounded-lg border border-amber-300 dark:border-amber-700"
-              aria-label="Open the SBOA upload tool"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={sboaQrDataUrl} alt="QR code to the SBOA upload tool" width={88} height={88} style={{ display: 'block' }} />
-            </a>
-          )}
+      <div className="flex gap-4 items-start">
+        {sboaQrDataUrl && (
+          <a href={SBOA_UPLOAD_URL} target="_blank" rel="noopener noreferrer" className="flex-shrink-0" aria-label="Open the SBOA upload tool">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={sboaQrDataUrl} alt="QR code to the SBOA upload tool" width={84} height={84} style={{ display: 'block' }} />
+          </a>
+        )}
+        <div>
+          <h2 className="font-semibold text-gray-900 dark:text-gray-100">SBOA upload tool</h2>
+          <a
+            href={SBOA_UPLOAD_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-amber-700 dark:text-amber-400 underline"
+          >
+            Open the SBOA upload tool
+          </a>
+          <p className="text-gray-500 mt-1">Scan the code or click the link.</p>
         </div>
-        <p className="mt-2 text-[11px] text-gray-600 dark:text-gray-400">
-          &ldquo;Uploaded to SBOA&rdquo; is your own checklist. ITA can&apos;t see the SBOA gateway, so it doesn&apos;t
-          confirm the upload went through.
-        </p>
-      </section>
+      </div>
 
-      <p className="text-xs text-gray-600 dark:text-gray-400">
-        Questions about your certificates? Email{' '}
-        <a href="mailto:registration@ita-in.org" className="font-medium text-amber-700 dark:text-amber-400 underline">
+      <p className="text-xs leading-relaxed text-gray-500">
+        The Indiana Township Association certifies that all training courses are designed to meet applicable
+        educational standards outlined in Indiana Code IC&nbsp;36-6-4-20. Attendees are responsible for submitting
+        proof of training completion through the Indiana State Board of Accounts Election Official Certification of
+        Training Courses Upload Tool. &ldquo;Mark uploaded&rdquo; is your own checklist; ITA can&apos;t see the SBOA
+        gateway.
+      </p>
+
+      <p className="text-gray-600 dark:text-gray-400">
+        Questions? Email{' '}
+        <a href="mailto:registration@ita-in.org" className="text-amber-700 dark:text-amber-400 underline">
           registration@ita-in.org
         </a>
-        .
       </p>
-    </>
+    </div>
   );
 
   return (
-    <div className="min-h-screen lg:h-screen bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 flex flex-col">
-      <header className="flex-shrink-0 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
+    <div className="min-h-screen lg:h-screen bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 flex flex-col">
+      <header className="flex-shrink-0 bg-white dark:bg-gray-950 border-b border-gray-100 dark:border-gray-800">
         <div className="px-4 sm:px-6 py-3 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2 hover:opacity-80">
             <Award className="w-6 h-6 text-amber-600 dark:text-amber-400" />
@@ -145,7 +118,7 @@ export default async function CertificatesLookupPage() {
         </div>
       </header>
 
-      <main className={`flex-1 min-h-0 bg-white dark:bg-gray-900 ${certFontsClassName}`}>
+      <main className={`flex-1 min-h-0 bg-white dark:bg-gray-950 ${certFontsClassName}`}>
         <CertificateLookupClient availableCourses={courses} heading={heading} intro={intro} />
       </main>
     </div>

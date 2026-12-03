@@ -1,20 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Award,
-  CheckCircle2,
-  Clock,
-  ExternalLink,
-  Filter,
-  GraduationCap,
-  Loader2,
-  Mail,
-  Search,
-  User,
-  Users,
-  X,
-} from 'lucide-react';
+import { Award, Check, Clock, ExternalLink, Loader2, Mail, Search, User, X } from 'lucide-react';
 import { CertificateDownloadButton } from '@/components/certificates/CertificateDownloadButton';
 import { townshipLabel } from '@/lib/certificates/township';
 import { formatCourseDates } from '@/lib/certificates/date-range';
@@ -31,6 +18,8 @@ type CertCard = {
   credential_id: string;
   payment_hold?: boolean;
   sboa_uploaded_at?: string | null;
+  // This browser confirmed the certificate's email with a code.
+  can_track?: boolean;
   attendee_first: string;
   attendee_last: string;
   attendee_email: string;
@@ -54,12 +43,6 @@ type CertCard = {
   signatures: Sig[];
 };
 
-const METHOD_LABEL: Record<CertCard['course']['method'], string> = {
-  in_person: 'In-Person',
-  online: 'Online',
-  hybrid: 'Hybrid',
-};
-
 type AvailableCourse = {
   id: string;
   course_id: string;
@@ -67,11 +50,10 @@ type AvailableCourse = {
   course_date: string;
 };
 
-type SboaFilter = 'all' | 'todo' | 'done';
+type Show = 'all' | 'todo' | 'done';
 
 const EMAIL_KEY = 'ita_cert_lookup_email';
 
-// Training hours a certificate counts for (participation certificates have none).
 function certHours(c: CertCard) {
   return c.course.cert_type === 'participation' ? 0 : Number(c.course.hours) || 0;
 }
@@ -81,6 +63,12 @@ function yearOf(c: CertCard) {
 function fmtHours(h: number) {
   return Number.isInteger(h) ? String(h) : h.toFixed(1);
 }
+function shortDate(iso: string) {
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+function plural(n: number, one: string, many = `${one}s`) {
+  return `${n} ${n === 1 ? one : many}`;
+}
 
 export function CertificateLookupClient({
   availableCourses = [],
@@ -88,32 +76,26 @@ export function CertificateLookupClient({
   intro,
 }: {
   availableCourses?: AvailableCourse[];
-  // Server-rendered title, shown above the lookup form.
   heading?: React.ReactNode;
-  // Server-rendered heading, contact line and SBOA box for the left column.
   intro?: React.ReactNode;
 }) {
   const [mode, setMode] = useState<'email' | 'name'>('email');
   const [email, setEmail] = useState('');
   const [first, setFirst] = useState('');
   const [last, setLast] = useState('');
-  const [preCourseFilter, setPreCourseFilter] = useState<string>('all');
-  const [preYearFilter, setPreYearFilter] = useState<string>('all');
   const [submitted, setSubmitted] = useState(false);
   const [searchedLabel, setSearchedLabel] = useState('');
-  // The lookup the results came from; sent again to save "Uploaded to SBOA".
-  const [searchedBody, setSearchedBody] = useState<Record<string, string> | null>(null);
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<CertCard[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState('');
-  const [courseFilter, setCourseFilter] = useState<string>('all');
-  const [yearFilter, setYearFilter] = useState<string>('all');
-  const [sboaFilter, setSboaFilter] = useState<SboaFilter>('all');
+  const [show, setShow] = useState<Show>('all');
+  const [year, setYear] = useState('all');
+  const [query, setQuery] = useState('');
   const [savingId, setSavingId] = useState<string | null>(null);
+  // Certificate waiting on an email code before its tick can be saved.
+  const [verifyFor, setVerifyFor] = useState<CertCard | null>(null);
   const resultsRef = useRef<HTMLElement>(null);
 
-  // Remember the email on this device so coming back to tick uploads is quick.
   useEffect(() => {
     try {
       const saved = localStorage.getItem(EMAIL_KEY);
@@ -121,121 +103,52 @@ export function CertificateLookupClient({
     } catch {}
   }, []);
 
-  const availableYears = useMemo(() => {
-    const set = new Set<string>();
-    for (const c of availableCourses) {
-      const m = /^(\d{4})/.exec(c.course_date);
-      if (m) set.add(m[1]);
-    }
-    return Array.from(set).sort((a, b) => b.localeCompare(a));
-  }, [availableCourses]);
+  const years = useMemo(() => Array.from(new Set(results.map(yearOf))).sort((a, b) => b.localeCompare(a)), [results]);
 
-  const visibleCourses = useMemo(() => {
-    if (preYearFilter === 'all') return availableCourses;
-    return availableCourses.filter((c) => c.course_date.startsWith(preYearFilter));
-  }, [availableCourses, preYearFilter]);
-
-  const courseOptions = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const c of results) if (!map.has(c.course.course_id)) map.set(c.course.course_id, c.course.name);
-    return Array.from(map.entries())
-      .map(([course_id, name]) => ({ course_id, name }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [results]);
-
-  const yearOptions = useMemo(
-    () => Array.from(new Set(results.map(yearOf))).sort((a, b) => b.localeCompare(a)),
-    [results]
-  );
-
-  // Totals across everything found (not just the filtered view).
   const totals = useMemo(() => {
-    let hours = 0;
-    let doneHours = 0;
-    let done = 0;
-    for (const c of results) {
-      hours += certHours(c);
-      if (c.sboa_uploaded_at) {
-        done += 1;
-        doneHours += certHours(c);
-      }
-    }
-    return { count: results.length, hours, done, doneHours, todo: results.length - done, todoHours: hours - doneHours };
+    const done = results.filter((c) => c.sboa_uploaded_at);
+    return {
+      count: results.length,
+      hours: results.reduce((s, c) => s + certHours(c), 0),
+      done: done.length,
+      todo: results.length - done.length,
+    };
   }, [results]);
 
   const filtered = useMemo(() => {
-    const q = filter.trim().toLowerCase();
+    const q = query.trim().toLowerCase();
     return results.filter((c) => {
-      if (courseFilter !== 'all' && c.course.course_id !== courseFilter) return false;
-      if (yearFilter !== 'all' && yearOf(c) !== yearFilter) return false;
-      if (sboaFilter === 'done' && !c.sboa_uploaded_at) return false;
-      if (sboaFilter === 'todo' && c.sboa_uploaded_at) return false;
-      if (!q) return true;
-      return [
-        c.course.name,
-        c.course.course_id,
-        c.credential_id,
-        `${c.attendee_first} ${c.attendee_last}`,
-        c.course.course_date,
-        c.attendee_township || '',
-        c.attendee_county || '',
-      ]
-        .join(' ')
-        .toLowerCase()
-        .includes(q);
+      if (show === 'done' && !c.sboa_uploaded_at) return false;
+      if (show === 'todo' && c.sboa_uploaded_at) return false;
+      if (year !== 'all' && yearOf(c) !== year) return false;
+      if (q && !`${c.course.name} ${c.attendee_first} ${c.attendee_last} ${c.credential_id}`.toLowerCase().includes(q))
+        return false;
+      return true;
     });
-  }, [results, filter, courseFilter, yearFilter, sboaFilter]);
+  }, [results, show, year, query]);
 
-  // Grouped by year (newest first) with hours per year; newest course first within.
-  const groupedByYear = useMemo(() => {
+  const byYear = useMemo(() => {
     const map = new Map<string, CertCard[]>();
-    for (const c of filtered) {
-      const y = yearOf(c);
-      map.set(y, [...(map.get(y) || []), c]);
-    }
+    for (const c of filtered) map.set(yearOf(c), [...(map.get(yearOf(c)) || []), c]);
     return Array.from(map.entries())
       .sort((a, b) => b[0].localeCompare(a[0]))
-      .map(([year, certs]) => {
-        certs.sort(
-          (a, b) =>
-            (b.course.course_date || '').localeCompare(a.course.course_date || '') ||
-            `${a.attendee_last} ${a.attendee_first}`.localeCompare(`${b.attendee_last} ${b.attendee_first}`)
-        );
-        return {
-          year,
-          certs,
-          hours: certs.reduce((s, c) => s + certHours(c), 0),
-          done: certs.filter((c) => c.sboa_uploaded_at).length,
-        };
-      });
+      .map(([y, certs]) => ({
+        year: y,
+        hours: certs.reduce((s, c) => s + certHours(c), 0),
+        certs: certs.sort((a, b) => (b.course.course_date || '').localeCompare(a.course.course_date || '')),
+      }));
   }, [filtered]);
 
   const multipleNames = useMemo(
-    () =>
-      new Set(results.map((r) => `${r.attendee_first.trim().toLowerCase()}|${r.attendee_last.trim().toLowerCase()}`))
-        .size > 1,
+    () => new Set(results.map((r) => `${r.attendee_first}|${r.attendee_last}`.toLowerCase().trim())).size > 1,
     [results]
   );
 
-  const filtersActive =
-    courseFilter !== 'all' || yearFilter !== 'all' || sboaFilter !== 'all' || filter.trim() !== '';
-
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const emailV = email.trim();
-    const firstV = first.trim();
-    const lastV = last.trim();
-    let body: Record<string, string>;
-    let label: string;
-    if (mode === 'email') {
-      if (!emailV) return;
-      body = { email: emailV };
-      label = emailV;
-    } else {
-      if (!firstV || !lastV) return;
-      body = { first: firstV, last: lastV };
-      label = `${firstV} ${lastV}`;
-    }
+    const body =
+      mode === 'email' ? { email: email.trim() } : { first: first.trim(), last: last.trim() };
+    if (mode === 'email' ? !body.email : !body.first || !body.last) return;
     setError(null);
     setLoading(true);
     try {
@@ -247,20 +160,17 @@ export function CertificateLookupClient({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Lookup failed');
       setResults(json.certificates || []);
-      setSearchedLabel(label);
-      setSearchedBody(body);
+      setSearchedLabel(mode === 'email' ? email.trim() : `${first.trim()} ${last.trim()}`);
       setSubmitted(true);
-      setCourseFilter(preCourseFilter);
-      setYearFilter(preYearFilter);
-      setSboaFilter('all');
-      setFilter('');
-      // Phones: results sit under the instructions, so bring them into view.
+      setShow('all');
+      setYear('all');
+      setQuery('');
       if (window.innerWidth < 1024) {
         setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
       }
       if (mode === 'email' && (json.certificates || []).length) {
         try {
-          localStorage.setItem(EMAIL_KEY, emailV);
+          localStorage.setItem(EMAIL_KEY, email.trim());
         } catch {}
       }
     } catch (e: any) {
@@ -270,455 +180,317 @@ export function CertificateLookupClient({
     }
   };
 
-  const setUploaded = async (cert: CertCard, uploaded: boolean) => {
-    if (!searchedBody) return;
-    const before = cert.sboa_uploaded_at || null;
-    const optimistic = uploaded ? new Date().toISOString() : null;
-    const patch = (v: string | null) =>
-      setResults((rs) => rs.map((r) => (r.credential_id === cert.credential_id ? { ...r, sboa_uploaded_at: v } : r)));
-    patch(optimistic);
+  const saveUploaded = async (cert: CertCard, uploaded: boolean) => {
+    if (!cert.can_track) {
+      setVerifyFor(cert);
+      return;
+    }
     setSavingId(cert.credential_id);
     setError(null);
     try {
       const res = await fetch(`/api/certificates/${encodeURIComponent(cert.credential_id)}/sboa`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...searchedBody, uploaded }),
+        body: JSON.stringify({ uploaded }),
       });
       const json = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        markVerified(cert.attendee_email, false);
+        setVerifyFor(cert);
+        return;
+      }
       if (!res.ok) throw new Error(json.error || 'Could not save');
-      patch(json.sboa_uploaded_at ?? optimistic);
+      setResults((rs) =>
+        rs.map((r) => (r.credential_id === cert.credential_id ? { ...r, sboa_uploaded_at: json.sboa_uploaded_at } : r))
+      );
     } catch (e: any) {
-      patch(before);
       setError(`Couldn't save that. ${e.message || ''}`.trim());
     } finally {
       setSavingId(null);
     }
   };
 
-  const inputCls =
-    'w-full px-3 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400';
-  const smallSelect =
-    'px-2.5 py-1.5 text-sm bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-md focus:outline-none focus:ring-2 focus:ring-amber-400';
+  const markVerified = (addr: string, value: boolean) => {
+    const a = (addr || '').trim().toLowerCase();
+    setResults((rs) => rs.map((r) => ((r.attendee_email || '').trim().toLowerCase() === a ? { ...r, can_track: value } : r)));
+  };
 
   return (
-    <div className="lg:grid lg:grid-cols-[minmax(340px,400px)_1fr] lg:h-full lg:min-h-0">
-      {/* Left: instructions + lookup. */}
-      <aside className="lg:overflow-y-auto lg:min-h-0 border-b lg:border-b-0 lg:border-r border-gray-200 dark:border-gray-800 px-4 sm:px-6 py-5 space-y-4">
+    <div className="lg:grid lg:grid-cols-[minmax(320px,380px)_1fr] lg:h-full lg:min-h-0">
+      {/* Left: look up + how it works. */}
+      <aside className="lg:overflow-y-auto lg:min-h-0 px-5 sm:px-8 py-6 space-y-6 border-b lg:border-b-0 lg:border-r border-gray-100 dark:border-gray-800">
         {heading}
 
-        <form
-          onSubmit={onSubmit}
-          className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 shadow-sm space-y-3"
-        >
-          <div className="grid grid-cols-2 rounded-lg border border-gray-300 dark:border-gray-700 p-0.5 bg-gray-100 dark:bg-gray-800">
+        <form onSubmit={onSubmit} className="space-y-3">
+          <div className="flex gap-4 text-sm">
             {(['email', 'name'] as const).map((m) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => setMode(m)}
-                className={`inline-flex items-center justify-center gap-1.5 px-2 py-1.5 text-sm font-medium rounded-md ${
+                className={`inline-flex items-center gap-1.5 pb-1 border-b-2 ${
                   mode === m
-                    ? 'bg-white dark:bg-gray-900 shadow-sm text-gray-900 dark:text-gray-100'
-                    : 'text-gray-500 dark:text-gray-400'
+                    ? 'border-amber-500 text-gray-900 dark:text-gray-100 font-semibold'
+                    : 'border-transparent text-gray-500 hover:text-gray-800'
                 }`}
               >
                 {m === 'email' ? <Mail className="w-4 h-4" /> : <User className="w-4 h-4" />}
-                {m === 'email' ? 'By email' : 'By name'}
+                {m === 'email' ? 'Use my email' : 'Use my name'}
               </button>
             ))}
           </div>
-
           {mode === 'email' ? (
-            <div>
-              <label htmlFor="lookup-email" className="block text-sm font-medium mb-1">
-                Your email
-              </label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Your email"
+              autoComplete="email"
+              aria-label="Your email"
+              className="w-full px-3.5 py-3 text-base bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+            />
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
               <input
-                id="lookup-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                autoComplete="email"
-                className={inputCls}
+                type="text"
+                value={first}
+                onChange={(e) => setFirst(e.target.value)}
+                placeholder="First name"
+                autoComplete="given-name"
+                className="w-full px-3.5 py-3 text-base bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+              />
+              <input
+                type="text"
+                value={last}
+                onChange={(e) => setLast(e.target.value)}
+                placeholder="Last name"
+                autoComplete="family-name"
+                className="w-full px-3.5 py-3 text-base bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
               />
             </div>
-          ) : (
-            <div>
-              <label className="block text-sm font-medium mb-1">Your name</label>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  value={first}
-                  onChange={(e) => setFirst(e.target.value)}
-                  placeholder="First name"
-                  autoComplete="given-name"
-                  className={inputCls}
-                />
-                <input
-                  type="text"
-                  value={last}
-                  onChange={(e) => setLast(e.target.value)}
-                  placeholder="Last name"
-                  autoComplete="family-name"
-                  className={inputCls}
-                />
-              </div>
-              <p className="mt-1 text-xs text-gray-500">Exactly as you registered for the training.</p>
-            </div>
           )}
-
-          {availableCourses.length > 0 && (
-            <div>
-              <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
-                Training <span className="text-gray-400">(optional)</span>
-              </label>
-              <div className="flex gap-2">
-                {availableYears.length > 1 && (
-                  <select
-                    value={preYearFilter}
-                    onChange={(e) => {
-                      setPreYearFilter(e.target.value);
-                      if (preCourseFilter !== 'all' && e.target.value !== 'all') {
-                        const stillVisible = availableCourses.some(
-                          (c) => c.course_id === preCourseFilter && c.course_date.startsWith(e.target.value)
-                        );
-                        if (!stillVisible) setPreCourseFilter('all');
-                      }
-                    }}
-                    className={`${smallSelect} w-24`}
-                    aria-label="Filter by year"
-                  >
-                    <option value="all">All years</option>
-                    {availableYears.map((y) => (
-                      <option key={y} value={y}>
-                        {y}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <select
-                  value={preCourseFilter}
-                  onChange={(e) => setPreCourseFilter(e.target.value)}
-                  className={`${smallSelect} flex-1 min-w-0`}
-                  aria-label="Filter by course"
-                >
-                  <option value="all">All trainings</option>
-                  {visibleCourses.map((c) => (
-                    <option key={c.course_id} value={c.course_id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          )}
-
           <button
             type="submit"
             disabled={loading}
-            className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold bg-amber-500 text-white rounded-lg hover:bg-amber-600 disabled:opacity-60"
+            className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-base font-semibold bg-amber-500 text-white rounded-lg hover:bg-amber-600 disabled:opacity-60"
           >
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
-            Find my certificates
+            {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Search className="w-5 h-5" />}
+            Show my certificates
           </button>
+          {mode === 'name' && (
+            <p className="text-xs text-gray-500">Use the name you registered with.</p>
+          )}
         </form>
 
         {intro}
       </aside>
 
-      {/* Right: results, scrolls on its own on larger screens. */}
-      <section ref={resultsRef} className="lg:overflow-y-auto lg:min-h-0 bg-gray-50 dark:bg-gray-950">
+      {/* Right: the list. Scrolls on its own on larger screens. */}
+      <section ref={resultsRef} className="lg:overflow-y-auto lg:min-h-0 px-5 sm:px-8 py-6">
         {error && (
-          <div className="mx-4 sm:mx-6 mt-4 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-red-800 dark:text-red-300 text-sm rounded-lg px-4 py-2.5">
-            {error}
+          <div className="mb-4 text-sm text-red-700 dark:text-red-300 flex items-center gap-2">
+            <X className="w-4 h-4" /> {error}
           </div>
         )}
 
         {!submitted || loading ? (
-          <StartState loading={loading} />
+          <div className="h-full min-h-[240px] flex items-center justify-center text-center">
+            {loading ? (
+              <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
+            ) : (
+              <div className="max-w-sm text-gray-500">
+                <Award className="w-10 h-10 mx-auto text-gray-300 mb-3" />
+                Your certificates and training hours will show here.
+              </div>
+            )}
+          </div>
         ) : results.length === 0 ? (
-          <div className="p-4 sm:p-6">
-            <EmptyState label={searchedLabel} />
+          <div className="max-w-lg mx-auto text-center py-16">
+            <Award className="w-10 h-10 mx-auto text-gray-300 mb-3" />
+            <div className="font-semibold text-lg mb-1">No certificates found</div>
+            <p className="text-gray-600 dark:text-gray-400">
+              We couldn&apos;t find any certificates for <strong>{searchedLabel}</strong>. If you think this is wrong,
+              email{' '}
+              <a href="mailto:registration@ita-in.org" className="text-amber-700 underline">
+                registration@ita-in.org
+              </a>
+              .
+            </p>
           </div>
         ) : (
           <>
-            {/* Summary + filters stay at the top while the list scrolls. */}
-            <div className="lg:sticky lg:top-0 z-10 bg-gray-50/95 dark:bg-gray-950/95 backdrop-blur border-b border-gray-200 dark:border-gray-800 px-4 sm:px-6 py-3 space-y-2.5">
-              <div className="flex items-baseline justify-between gap-3 flex-wrap">
-                <div className="text-sm text-gray-600 dark:text-gray-400">
-                  Certificates for <strong className="text-gray-900 dark:text-gray-100">{searchedLabel}</strong>
-                </div>
-                {multipleNames && (
-                  <div className="text-xs text-blue-800 dark:text-blue-300 inline-flex items-center gap-1">
-                    <Users className="w-3.5 h-3.5" /> Shared email: each card shows whose certificate it is.
-                  </div>
-                )}
+            {/* Plain-language summary. */}
+            <div className="mb-5">
+              <div className="text-sm text-gray-500 mb-1">{searchedLabel}</div>
+              <div className="text-2xl sm:text-3xl font-bold">
+                {plural(totals.count, 'certificate')} · {fmtHours(totals.hours)} training hours
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <Tile label="Certificates" value={String(totals.count)} />
-                <Tile label="Training hours" value={fmtHours(totals.hours)} />
-                <Tile
-                  label="Uploaded to SBOA"
-                  value={`${totals.done}`}
-                  sub={`${fmtHours(totals.doneHours)} hrs`}
-                  tone="green"
-                  active={sboaFilter === 'done'}
-                  onClick={() => setSboaFilter(sboaFilter === 'done' ? 'all' : 'done')}
-                />
-                <Tile
-                  label="Not uploaded yet"
-                  value={`${totals.todo}`}
-                  sub={`${fmtHours(totals.todoHours)} hrs`}
-                  tone="amber"
-                  active={sboaFilter === 'todo'}
-                  onClick={() => setSboaFilter(sboaFilter === 'todo' ? 'all' : 'todo')}
-                />
+              <div className="mt-1 text-base text-gray-600 dark:text-gray-400">
+                <span className="text-green-700 dark:text-green-400 font-semibold">{totals.done} uploaded to SBOA</span>
+                {' · '}
+                <span className={totals.todo ? 'text-amber-700 dark:text-amber-400 font-semibold' : ''}>
+                  {totals.todo} still to upload
+                </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Filter className="w-4 h-4 text-gray-400" />
-                {yearOptions.length > 1 && (
-                  <select value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} className={smallSelect} aria-label="Year">
+            </div>
+
+            {/* Show: All / Still to upload / Uploaded, plus year. */}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mb-2 border-b border-gray-200 dark:border-gray-800">
+              {(
+                [
+                  ['all', `All (${totals.count})`],
+                  ['todo', `Still to upload (${totals.todo})`],
+                  ['done', `Uploaded (${totals.done})`],
+                ] as [Show, string][]
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setShow(k)}
+                  className={`pb-2 -mb-px text-sm border-b-2 ${
+                    show === k
+                      ? 'border-amber-500 font-semibold text-gray-900 dark:text-gray-100'
+                      : 'border-transparent text-gray-500 hover:text-gray-800'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+              <div className="ml-auto flex items-center gap-3 pb-2">
+                {years.length > 1 && (
+                  <select
+                    value={year}
+                    onChange={(e) => setYear(e.target.value)}
+                    className="text-sm bg-transparent border-0 text-gray-700 dark:text-gray-300 focus:ring-0 cursor-pointer"
+                    aria-label="Year"
+                  >
                     <option value="all">All years</option>
-                    {yearOptions.map((y) => (
+                    {years.map((y) => (
                       <option key={y} value={y}>
                         {y}
                       </option>
                     ))}
                   </select>
                 )}
-                {courseOptions.length > 1 && (
-                  <select
-                    value={courseFilter}
-                    onChange={(e) => setCourseFilter(e.target.value)}
-                    className={`${smallSelect} max-w-[16rem]`}
-                    aria-label="Training"
-                  >
-                    <option value="all">All trainings</option>
-                    {courseOptions.map((c) => (
-                      <option key={c.course_id} value={c.course_id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <select
-                  value={sboaFilter}
-                  onChange={(e) => setSboaFilter(e.target.value as SboaFilter)}
-                  className={smallSelect}
-                  aria-label="SBOA upload"
-                >
-                  <option value="all">Uploaded or not</option>
-                  <option value="todo">Not uploaded yet</option>
-                  <option value="done">Uploaded to SBOA</option>
-                </select>
-                <div className="relative flex-1 min-w-[160px]">
+                {results.length > 12 && (
                   <input
                     type="search"
-                    value={filter}
-                    onChange={(e) => setFilter(e.target.value)}
-                    placeholder="Search…"
-                    className={`${smallSelect} w-full pr-8`}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search"
+                    className="text-sm w-36 px-2 py-1 bg-transparent border-b border-gray-300 focus:outline-none focus:border-amber-500"
                   />
-                  {filter && (
-                    <button
-                      type="button"
-                      onClick={() => setFilter('')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700"
-                      aria-label="Clear search"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-                {filtersActive && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFilter('');
-                      setCourseFilter('all');
-                      setYearFilter('all');
-                      setSboaFilter('all');
-                    }}
-                    className="text-xs text-amber-700 dark:text-amber-400 hover:underline"
-                  >
-                    Clear filters
-                  </button>
                 )}
               </div>
             </div>
 
-            <div className="px-4 sm:px-6 py-4 space-y-5">
-              {groupedByYear.length === 0 ? (
-                <div className="bg-white dark:bg-gray-900 border-2 border-dashed border-gray-200 dark:border-gray-800 rounded-xl p-6 text-center text-sm text-gray-500">
-                  No certificates match these filters.
+            {filtered.length === 0 ? (
+              <p className="py-10 text-center text-gray-500">
+                {show === 'todo' ? 'Nothing left to upload. Nice work!' : 'Nothing to show here.'}
+              </p>
+            ) : (
+              <div>
+                {/* Column labels (larger screens). */}
+                <div className="hidden md:grid grid-cols-[1fr_70px_130px_210px] gap-4 px-1 pt-3 pb-1 text-xs uppercase tracking-wide text-gray-400">
+                  <div>Training</div>
+                  <div className="text-right">Hours</div>
+                  <div>Certificate</div>
+                  <div>Uploaded to SBOA?</div>
                 </div>
-              ) : (
-                groupedByYear.map((g) => (
-                  <section key={g.year}>
-                    <div className="flex items-baseline gap-3 mb-2">
-                      <h2 className="text-lg font-bold">{g.year}</h2>
-                      <span className="text-xs text-gray-500">
-                        {g.certs.length} certificate{g.certs.length === 1 ? '' : 's'} · {fmtHours(g.hours)} hrs ·{' '}
-                        {g.done} of {g.certs.length} uploaded to SBOA
+                {byYear.map((g) => (
+                  <div key={g.year} className="mt-3">
+                    <div className="flex items-baseline gap-3 px-1 py-1.5">
+                      <span className="text-lg font-bold">{g.year}</span>
+                      <span className="text-sm text-gray-500">
+                        {plural(g.certs.length, 'certificate')} · {fmtHours(g.hours)} hours
                       </span>
                     </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                    <ul className="divide-y divide-gray-100 dark:divide-gray-800 border-t border-gray-100 dark:border-gray-800">
                       {g.certs.map((c) => (
-                        <CertificateCard
+                        <Row
                           key={c.credential_id}
                           cert={c}
                           showName={multipleNames}
                           saving={savingId === c.credential_id}
-                          onUploaded={(v) => setUploaded(c, v)}
+                          onSet={(v) => saveUploaded(c, v)}
                         />
                       ))}
-                    </div>
-                  </section>
-                ))
-              )}
-            </div>
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            )}
           </>
         )}
       </section>
-    </div>
-  );
-}
 
-function Tile({
-  label,
-  value,
-  sub,
-  tone,
-  active,
-  onClick,
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-  tone?: 'green' | 'amber';
-  active?: boolean;
-  onClick?: () => void;
-}) {
-  const toneCls =
-    tone === 'green'
-      ? 'text-green-700 dark:text-green-400'
-      : tone === 'amber'
-        ? 'text-amber-700 dark:text-amber-400'
-        : 'text-gray-900 dark:text-gray-100';
-  const Cmp: any = onClick ? 'button' : 'div';
-  return (
-    <Cmp
-      {...(onClick ? { type: 'button', onClick, title: active ? 'Show all' : `Show only: ${label}` } : {})}
-      className={`text-left bg-white dark:bg-gray-900 border rounded-lg px-3 py-1.5 ${
-        active ? 'border-amber-400 ring-2 ring-amber-300' : 'border-gray-200 dark:border-gray-800'
-      } ${onClick ? 'hover:border-gray-400' : ''}`}
-    >
-      <div className="text-[11px] uppercase tracking-wide text-gray-500">{label}</div>
-      <div className={`text-lg font-bold leading-tight ${toneCls}`}>
-        {value}
-        {sub && <span className="ml-1.5 text-xs font-medium text-gray-500">{sub}</span>}
-      </div>
-    </Cmp>
-  );
-}
-
-function StartState({ loading }: { loading: boolean }) {
-  return (
-    <div className="h-full min-h-[240px] flex items-center justify-center p-6">
-      {loading ? (
-        <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
-      ) : (
-        <div className="max-w-md text-center text-sm text-gray-600 dark:text-gray-400">
-          <Award className="w-10 h-10 mx-auto text-gray-300 dark:text-gray-700 mb-3" />
-          <div className="font-semibold text-gray-900 dark:text-gray-100 mb-1">Your certificates will show here</div>
-          Look up your email to see every ITA certificate and your total training hours. After you upload a certificate to
-          the SBOA gateway, tick <strong>Uploaded to SBOA</strong> on it, and it will be remembered the next time you look
-          up — no account needed.
-        </div>
+      {verifyFor && (
+        <VerifyDialog
+          cert={verifyFor}
+          onClose={() => setVerifyFor(null)}
+          onVerified={() => {
+            const cert = verifyFor;
+            markVerified(cert.attendee_email, true);
+            setVerifyFor(null);
+            // Save the tick they were trying to make.
+            saveUploaded({ ...cert, can_track: true }, !cert.sboa_uploaded_at);
+          }}
+        />
       )}
     </div>
   );
 }
 
-function EmptyState({ label }: { label: string }) {
-  return (
-    <div className="bg-white dark:bg-gray-900 border-2 border-dashed border-gray-200 dark:border-gray-800 rounded-xl p-8 text-center">
-      <Award className="w-10 h-10 mx-auto text-gray-300 dark:text-gray-700 mb-3" />
-      <div className="font-semibold mb-1">No certificates found</div>
-      <p className="text-sm text-gray-600 dark:text-gray-400 max-w-md mx-auto">
-        We couldn&apos;t find any active certificates for {label ? <strong>{label}</strong> : 'that search'}. If you believe
-        this is an error, please email{' '}
-        <a href="mailto:registration@ita-in.org" className="font-medium text-amber-700 dark:text-amber-400 underline">
-          registration@ita-in.org
-        </a>{' '}
-        so we can check your registration.
-      </p>
-    </div>
-  );
-}
-
-function CertificateCard({
+function Row({
   cert,
   showName,
   saving,
-  onUploaded,
+  onSet,
 }: {
   cert: CertCard;
   showName: boolean;
   saving: boolean;
-  onUploaded: (uploaded: boolean) => void;
+  onSet: (uploaded: boolean) => void;
 }) {
-  const fullName = `${cert.attendee_first} ${cert.attendee_last}`.trim();
   const verifyUrl =
     typeof window !== 'undefined'
       ? `${window.location.origin}/certificates/verify/${encodeURIComponent(cert.credential_id)}`
       : `/certificates/verify/${encodeURIComponent(cert.credential_id)}`;
-  const onDownloaded = () => {
-    fetch(`/api/certificates/${encodeURIComponent(cert.credential_id)}/touch`, { method: 'POST' }).catch(() => {});
-  };
-  const uploaded = !!cert.sboa_uploaded_at;
+  const participation = cert.course.cert_type === 'participation';
   const place = [townshipLabel(cert.attendee_township), cert.attendee_county && `${cert.attendee_county} County`]
     .filter(Boolean)
     .join(', ');
-  const participation = cert.course.cert_type === 'participation';
 
   return (
-    <article
-      className={`bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 border-l-4 ${
-        uploaded ? 'border-l-green-500' : 'border-l-amber-400'
-      } rounded-lg px-3 py-2.5 shadow-sm flex flex-col gap-1.5`}
-    >
+    <li className="py-3 px-1 md:grid md:grid-cols-[1fr_70px_130px_210px] md:gap-4 md:items-center">
       <div className="min-w-0">
-        <h3 className="text-[15px] font-bold leading-snug line-clamp-2" title={cert.course.name}>
-          {cert.course.name}
-        </h3>
-        <div className="text-[13px] text-gray-600 dark:text-gray-400 mt-0.5">
+        <div className="font-semibold leading-snug">{cert.course.name}</div>
+        <div className="text-sm text-gray-500">
           {formatCourseDates(cert.course.course_date, cert.course.course_end_date)}
-          {' · '}
-          {participation ? (
-            'Participation'
-          ) : (
-            <strong className="text-gray-900 dark:text-gray-100">{fmtHours(cert.course.hours)} hrs</strong>
+          <span className="md:hidden"> · {participation ? 'Participation' : `${fmtHours(cert.course.hours)} hours`}</span>
+          {showName && (
+            <>
+              {' · '}
+              <span className="text-gray-700 dark:text-gray-300">
+                {cert.attendee_first} {cert.attendee_last}
+              </span>
+            </>
           )}
-          {' · '}
-          {METHOD_LABEL[cert.course.method]}
+          {showName && place && <span className="hidden xl:inline"> · {place}</span>}
         </div>
-        {(showName || place) && (
-          <div className="text-xs text-gray-500 mt-0.5 truncate">
-            {showName && <span className="font-semibold text-gray-800 dark:text-gray-200">{fullName}</span>}
-            {showName && place && ' · '}
-            {place}
-          </div>
-        )}
-        <div className="text-[11px] text-gray-400 font-mono mt-0.5">ID {cert.credential_id}</div>
       </div>
 
-      <div className="flex items-center gap-2 flex-wrap mt-auto pt-1.5 border-t border-gray-100 dark:border-gray-800">
+      <div className="hidden md:block text-right font-semibold tabular-nums">
+        {participation ? <span className="text-gray-400 font-normal text-sm">—</span> : fmtHours(cert.course.hours)}
+      </div>
+
+      <div className="mt-2 md:mt-0 flex md:block items-center gap-4">
         {cert.payment_hold ? (
-          <span className="text-xs text-amber-800 dark:text-amber-300 inline-flex items-center gap-1" title="Your payment for this training still needs to be completed before you can download it. Once ITA records your payment, a Download button will appear here.">
-            <Clock className="w-3.5 h-3.5" /> Download after payment is recorded
+          <span
+            className="inline-flex items-center gap-1 text-sm text-gray-500"
+            title="Your payment for this training still needs to be completed. Once ITA records it, you can download the certificate here."
+          >
+            <Clock className="w-4 h-4" /> After payment
           </span>
         ) : (
           <CertificateDownloadButton
@@ -736,51 +508,185 @@ function CertificateCard({
               logo_url: cert.course.logo_url,
             }}
             verifyUrl={verifyUrl}
-            onDownloaded={onDownloaded}
-            label="PDF"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold bg-amber-500 text-white rounded-md hover:bg-amber-600 disabled:opacity-60"
+            onDownloaded={() =>
+              fetch(`/api/certificates/${encodeURIComponent(cert.credential_id)}/touch`, { method: 'POST' }).catch(
+                () => {}
+              )
+            }
+            label="Download"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-700 dark:text-amber-400 hover:underline disabled:opacity-60"
           />
         )}
-
-        {!uploaded && !cert.payment_hold && (
-            <a
-              href={SBOA_UPLOAD_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-xs text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5"
-              title="Open the SBOA upload tool"
-            >
-              Upload <ExternalLink className="w-3 h-3" />
-            </a>
-          )}
-          <label
-            className={`ml-auto inline-flex items-center gap-1.5 text-xs font-medium rounded-md px-2 py-1 cursor-pointer select-none ${
-              uploaded
-                ? 'bg-green-50 dark:bg-green-900/30 text-green-800 dark:text-green-300'
-                : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300'
-            }`}
-            title={uploaded ? 'Untick if you haven’t uploaded it yet' : 'Tick once you’ve uploaded this certificate to the SBOA gateway'}
-          >
-            {saving ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <input
-                type="checkbox"
-                checked={uploaded}
-                onChange={(e) => onUploaded(e.target.checked)}
-                className="w-3.5 h-3.5 accent-green-600"
-              />
-            )}
-            {uploaded ? (
-              <span className="inline-flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Uploaded{' '}
-                {new Date(cert.sboa_uploaded_at!).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-              </span>
-            ) : (
-              'Uploaded to SBOA'
-            )}
-          </label>
+        <div className="md:hidden ml-auto">
+          <SboaCell cert={cert} saving={saving} onSet={onSet} />
+        </div>
       </div>
-    </article>
+
+      <div className="hidden md:block">
+        <SboaCell cert={cert} saving={saving} onSet={onSet} />
+      </div>
+    </li>
+  );
+}
+
+function SboaCell({ cert, saving, onSet }: { cert: CertCard; saving: boolean; onSet: (v: boolean) => void }) {
+  if (saving) return <Loader2 className="w-4 h-4 animate-spin text-gray-400" />;
+  if (cert.sboa_uploaded_at) {
+    return (
+      <div className="flex items-center gap-2 text-sm">
+        <span className="inline-flex items-center gap-1 text-green-700 dark:text-green-400 font-semibold">
+          <Check className="w-4 h-4" /> Yes, {shortDate(cert.sboa_uploaded_at)}
+        </span>
+        <button type="button" onClick={() => onSet(false)} className="text-xs text-gray-400 hover:text-gray-700 underline">
+          Undo
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-center gap-3 text-sm">
+      <button
+        type="button"
+        onClick={() => onSet(true)}
+        className="px-3 py-1.5 rounded-full border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:border-green-600 hover:text-green-700 font-medium"
+      >
+        Mark uploaded
+      </button>
+      {!cert.payment_hold && (
+        <a
+          href={SBOA_UPLOAD_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-gray-500 hover:text-gray-800 inline-flex items-center gap-0.5"
+          title="Open the SBOA upload tool"
+        >
+          SBOA <ExternalLink className="w-3.5 h-3.5" />
+        </a>
+      )}
+    </div>
+  );
+}
+
+// One-time code sent to the email on the certificate, so only its owner can
+// keep its checklist. After that, this device is remembered.
+function VerifyDialog({
+  cert,
+  onClose,
+  onVerified,
+}: {
+  cert: CertCard;
+  onClose: () => void;
+  onVerified: () => void;
+}) {
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const send = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch('/api/certificates/sboa/send-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ credential_id: cert.credential_id }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Could not send the code');
+      setSentTo(json.sent_to);
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const verify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch('/api/certificates/sboa/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ credential_id: cert.credential_id, code }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'That code did not work');
+      onVerified();
+    } catch (e: any) {
+      setErr(e.message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
+      <div
+        className="w-full max-w-md bg-white dark:bg-gray-900 rounded-2xl shadow-xl p-6"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+      >
+        <div className="flex items-start justify-between gap-3 mb-2">
+          <h2 className="text-xl font-bold">Confirm it&apos;s you</h2>
+          <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-700" aria-label="Close">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        {!sentTo ? (
+          <>
+            <p className="text-gray-600 dark:text-gray-400 mb-5">
+              To keep your SBOA checklist private, we&apos;ll email a 6-digit code to the address on this certificate. You
+              only need to do this once on this device.
+            </p>
+            {err && <p className="text-sm text-red-600 mb-3">{err}</p>}
+            <button
+              type="button"
+              onClick={send}
+              disabled={busy}
+              className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 font-semibold bg-amber-500 text-white rounded-lg hover:bg-amber-600 disabled:opacity-60"
+            >
+              {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Mail className="w-5 h-5" />}
+              Email me a code
+            </button>
+          </>
+        ) : (
+          <form onSubmit={verify}>
+            <p className="text-gray-600 dark:text-gray-400 mb-4">
+              We sent a code to <strong className="text-gray-900 dark:text-gray-100">{sentTo}</strong>. Enter it below.
+            </p>
+            <input
+              autoFocus
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+              placeholder="123456"
+              className="w-full text-center text-3xl tracking-[0.5em] font-bold px-3 py-3 border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+            />
+            {err && <p className="text-sm text-red-600 mt-3">{err}</p>}
+            <button
+              type="submit"
+              disabled={busy || code.length !== 6}
+              className="mt-4 w-full inline-flex items-center justify-center gap-2 px-5 py-3 font-semibold bg-amber-500 text-white rounded-lg hover:bg-amber-600 disabled:opacity-60"
+            >
+              {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />}
+              Confirm
+            </button>
+            <button
+              type="button"
+              onClick={send}
+              disabled={busy}
+              className="mt-3 w-full text-sm text-gray-500 hover:text-gray-800 underline"
+            >
+              Send a new code
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
   );
 }

@@ -391,7 +391,7 @@ export function CertificateLookupClient({
             ) : (
               <div>
                 {/* Column labels (larger screens). */}
-                <div className="hidden md:grid grid-cols-[1fr_70px_130px_210px] gap-4 px-1 pt-3 pb-1 text-xs uppercase tracking-wide text-gray-400">
+                <div className="hidden md:grid grid-cols-[1fr_70px_130px_210px] gap-4 px-1 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-800 dark:text-gray-200">
                   <div>Training</div>
                   <div className="text-right">Hours</div>
                   <div>Certificate</div>

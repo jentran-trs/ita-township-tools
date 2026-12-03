@@ -82,6 +82,8 @@ export async function POST(req: Request) {
         issued_at: c.issued_at,
         // Issued from badge attendance but payment not yet recorded.
         payment_hold: !!c.payment_hold,
+        // Attendee ticked "Uploaded to SBOA" (self-reported, v52).
+        sboa_uploaded_at: c.sboa_uploaded_at || null,
         course: {
           course_id: course.course_id,
           name: course.name,

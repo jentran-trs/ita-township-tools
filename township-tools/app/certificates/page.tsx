@@ -1,12 +1,16 @@
 import { Award, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import QRCode from 'qrcode';
+import { Instrument_Sans } from 'next/font/google';
 import { certFontsClassName } from '@/lib/certificates/fonts';
 import { SBOA_UPLOAD_URL } from '@/lib/certificates/sboa';
 import { createServerSupabaseClient } from '@/lib/supabase';
 import { CertificateLookupClient } from './CertificateLookupClient';
 
 export const dynamic = 'force-dynamic';
+
+// Same typeface as the ITA website.
+const instrumentSans = Instrument_Sans({ subsets: ['latin'], display: 'swap' });
 
 export const metadata = {
   title: 'Find your training certificate · Indiana Township Association',
@@ -41,9 +45,23 @@ export default async function CertificatesLookupPage() {
 
   const heading = (
     <div>
-      <h1 className="text-3xl font-bold leading-tight">Your training certificates</h1>
+      <div className="flex items-center gap-2.5 mb-3">
+        <span className="inline-block w-9 h-0.5 bg-[#F0AD4E]" />
+        <span className="text-[11px] font-semibold uppercase tracking-[0.2em] whitespace-nowrap text-[#B07A1E] dark:text-[#F0AD4E]">
+          Indiana Township Association
+        </span>
+      </div>
+      <h1 className="text-[34px] font-bold leading-[1.05] tracking-tight text-[#2E5F7F] dark:text-white">
+        Your training <span className="text-[#8B0000] dark:text-red-300">certificates</span>
+      </h1>
       <p className="text-gray-600 dark:text-gray-400 mt-2">
         Download your ITA certificates and keep track of the ones you&apos;ve uploaded to the State Board of Accounts.
+      </p>
+      <p className="text-sm text-gray-600 dark:text-gray-400 mt-2">
+        Questions? Email{' '}
+        <a href="mailto:registration@ita-in.org" className="text-[#2E5F7F] dark:text-[#9CC7E0] underline">
+          registration@ita-in.org
+        </a>
       </p>
     </div>
   );
@@ -52,7 +70,7 @@ export default async function CertificatesLookupPage() {
     <div className="space-y-6 text-sm">
       <div>
         <h2 className="font-semibold text-gray-900 dark:text-gray-100 mb-2">How it works</h2>
-        <ol className="space-y-1.5 text-gray-700 dark:text-gray-300 list-decimal pl-5 marker:text-amber-600 marker:font-bold">
+        <ol className="space-y-1.5 text-gray-700 dark:text-gray-300 list-decimal pl-5 marker:text-[#8B0000] dark:marker:text-red-300 marker:font-bold">
           <li>Find your certificates above.</li>
           <li>Download a certificate.</li>
           <li>Upload it to the SBOA gateway.</li>
@@ -75,7 +93,7 @@ export default async function CertificatesLookupPage() {
             href={SBOA_UPLOAD_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-amber-700 dark:text-amber-400 underline"
+            className="text-[#2E5F7F] dark:text-[#9CC7E0] underline"
           >
             Open the SBOA upload tool
           </a>
@@ -91,22 +109,16 @@ export default async function CertificatesLookupPage() {
         gateway.
       </p>
 
-      <p className="text-gray-600 dark:text-gray-400">
-        Questions? Email{' '}
-        <a href="mailto:registration@ita-in.org" className="text-amber-700 dark:text-amber-400 underline">
-          registration@ita-in.org
-        </a>
-      </p>
     </div>
   );
 
   return (
-    <div className="min-h-screen lg:h-screen bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 flex flex-col">
-      <header className="flex-shrink-0 bg-white dark:bg-gray-950 border-b border-gray-100 dark:border-gray-800">
+    <div className={`${instrumentSans.className} min-h-screen lg:h-screen bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 flex flex-col`}>
+      <header className="flex-shrink-0 bg-white dark:bg-gray-950 border-b-2 border-[#F0AD4E]">
         <div className="px-4 sm:px-6 py-3 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2 hover:opacity-80">
-            <Award className="w-6 h-6 text-amber-600 dark:text-amber-400" />
-            <span className="font-bold">Township Tools</span>
+            <Award className="w-6 h-6 text-[#2E5F7F] dark:text-[#9CC7E0]" />
+            <span className="font-bold text-[#2E5F7F] dark:text-white">Township Tools</span>
           </Link>
           <Link
             href="/certificates/verify"

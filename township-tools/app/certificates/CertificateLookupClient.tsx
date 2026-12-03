@@ -18,8 +18,6 @@ type CertCard = {
   credential_id: string;
   payment_hold?: boolean;
   sboa_uploaded_at?: string | null;
-  // This browser confirmed the certificate's email with a code.
-  can_track?: boolean;
   attendee_first: string;
   attendee_last: string;
   attendee_email: string;
@@ -92,8 +90,8 @@ export function CertificateLookupClient({
   const [year, setYear] = useState('all');
   const [query, setQuery] = useState('');
   const [savingId, setSavingId] = useState<string | null>(null);
-  // Certificate waiting on an email code before its tick can be saved.
-  const [verifyFor, setVerifyFor] = useState<CertCard | null>(null);
+  // The lookup the results came from; sent again to save a tick.
+  const [searchedBody, setSearchedBody] = useState<Record<string, string> | null>(null);
   const resultsRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -146,7 +144,7 @@ export function CertificateLookupClient({
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const body =
+    const body: Record<string, string> =
       mode === 'email' ? { email: email.trim() } : { first: first.trim(), last: last.trim() };
     if (mode === 'email' ? !body.email : !body.first || !body.last) return;
     setError(null);
@@ -161,6 +159,7 @@ export function CertificateLookupClient({
       if (!res.ok) throw new Error(json.error || 'Lookup failed');
       setResults(json.certificates || []);
       setSearchedLabel(mode === 'email' ? email.trim() : `${first.trim()} ${last.trim()}`);
+      setSearchedBody(body);
       setSubmitted(true);
       setShow('all');
       setYear('all');
@@ -181,24 +180,16 @@ export function CertificateLookupClient({
   };
 
   const saveUploaded = async (cert: CertCard, uploaded: boolean) => {
-    if (!cert.can_track) {
-      setVerifyFor(cert);
-      return;
-    }
+    if (!searchedBody) return;
     setSavingId(cert.credential_id);
     setError(null);
     try {
       const res = await fetch(`/api/certificates/${encodeURIComponent(cert.credential_id)}/sboa`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ uploaded }),
+        body: JSON.stringify({ ...searchedBody, uploaded }),
       });
       const json = await res.json().catch(() => ({}));
-      if (res.status === 401) {
-        markVerified(cert.attendee_email, false);
-        setVerifyFor(cert);
-        return;
-      }
       if (!res.ok) throw new Error(json.error || 'Could not save');
       setResults((rs) =>
         rs.map((r) => (r.credential_id === cert.credential_id ? { ...r, sboa_uploaded_at: json.sboa_uploaded_at } : r))
@@ -210,28 +201,24 @@ export function CertificateLookupClient({
     }
   };
 
-  const markVerified = (addr: string, value: boolean) => {
-    const a = (addr || '').trim().toLowerCase();
-    setResults((rs) => rs.map((r) => ((r.attendee_email || '').trim().toLowerCase() === a ? { ...r, can_track: value } : r)));
-  };
-
   return (
     <div className="lg:grid lg:grid-cols-[minmax(320px,380px)_1fr] lg:h-full lg:min-h-0">
       {/* Left: look up + how it works. */}
-      <aside className="lg:overflow-y-auto lg:min-h-0 px-5 sm:px-8 py-6 space-y-6 border-b lg:border-b-0 lg:border-r border-gray-100 dark:border-gray-800">
+      <aside className="bg-[#FBF8EF] dark:bg-gray-900 lg:overflow-y-auto lg:min-h-0 px-5 sm:px-8 py-6 space-y-6 border-b lg:border-b-0 lg:border-r border-gray-100 dark:border-gray-800">
         {heading}
 
         <form onSubmit={onSubmit} className="space-y-3">
-          <div className="flex gap-4 text-sm">
+          <div className="grid grid-cols-2 gap-2">
             {(['email', 'name'] as const).map((m) => (
               <button
                 key={m}
                 type="button"
                 onClick={() => setMode(m)}
-                className={`inline-flex items-center gap-1.5 pb-1 border-b-2 ${
+                aria-pressed={mode === m}
+                className={`inline-flex items-center justify-center gap-2 px-3 py-2.5 text-sm rounded-lg border-2 transition-colors ${
                   mode === m
-                    ? 'border-amber-500 text-gray-900 dark:text-gray-100 font-semibold'
-                    : 'border-transparent text-gray-500 hover:text-gray-800'
+                    ? 'border-[#2E5F7F] bg-[#2E5F7F]/10 text-[#2E5F7F] dark:border-[#9CC7E0] dark:bg-[#9CC7E0]/10 dark:text-[#9CC7E0] font-semibold'
+                    : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-600 dark:text-gray-300 hover:border-[#2E5F7F]'
                 }`}
               >
                 {m === 'email' ? <Mail className="w-4 h-4" /> : <User className="w-4 h-4" />}
@@ -247,7 +234,7 @@ export function CertificateLookupClient({
               placeholder="Your email"
               autoComplete="email"
               aria-label="Your email"
-              className="w-full px-3.5 py-3 text-base bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+              className="w-full px-3.5 py-3 text-base bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2E5F7F]/40 dark:focus:ring-[#9CC7E0]/50"
             />
           ) : (
             <div className="grid grid-cols-2 gap-2">
@@ -257,7 +244,7 @@ export function CertificateLookupClient({
                 onChange={(e) => setFirst(e.target.value)}
                 placeholder="First name"
                 autoComplete="given-name"
-                className="w-full px-3.5 py-3 text-base bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                className="w-full px-3.5 py-3 text-base bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2E5F7F]/40 dark:focus:ring-[#9CC7E0]/50"
               />
               <input
                 type="text"
@@ -265,14 +252,14 @@ export function CertificateLookupClient({
                 onChange={(e) => setLast(e.target.value)}
                 placeholder="Last name"
                 autoComplete="family-name"
-                className="w-full px-3.5 py-3 text-base bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+                className="w-full px-3.5 py-3 text-base bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2E5F7F]/40 dark:focus:ring-[#9CC7E0]/50"
               />
             </div>
           )}
           <button
             type="submit"
             disabled={loading}
-            className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-base font-semibold bg-amber-500 text-white rounded-lg hover:bg-amber-600 disabled:opacity-60"
+            className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-base font-semibold bg-[#2E5F7F] text-white rounded-lg hover:bg-[#244B65] dark:bg-[#3A7699] dark:hover:bg-[#2E5F7F] disabled:opacity-60"
           >
             {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Search className="w-5 h-5" />}
             Show my certificates
@@ -296,7 +283,7 @@ export function CertificateLookupClient({
         {!submitted || loading ? (
           <div className="h-full min-h-[240px] flex items-center justify-center text-center">
             {loading ? (
-              <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
+              <Loader2 className="w-8 h-8 animate-spin text-[#2E5F7F] dark:text-[#9CC7E0]" />
             ) : (
               <div className="max-w-sm text-gray-500">
                 <Award className="w-10 h-10 mx-auto text-gray-300 mb-3" />
@@ -311,7 +298,7 @@ export function CertificateLookupClient({
             <p className="text-gray-600 dark:text-gray-400">
               We couldn&apos;t find any certificates for <strong>{searchedLabel}</strong>. If you think this is wrong,
               email{' '}
-              <a href="mailto:registration@ita-in.org" className="text-amber-700 underline">
+              <a href="mailto:registration@ita-in.org" className="text-[#2E5F7F] dark:text-[#9CC7E0] underline">
                 registration@ita-in.org
               </a>
               .
@@ -322,13 +309,13 @@ export function CertificateLookupClient({
             {/* Plain-language summary. */}
             <div className="mb-5">
               <div className="text-sm text-gray-500 mb-1">{searchedLabel}</div>
-              <div className="text-2xl sm:text-3xl font-bold">
+              <div className="text-2xl sm:text-3xl font-bold text-[#2E5F7F] dark:text-gray-100">
                 {plural(totals.count, 'certificate')} · {fmtHours(totals.hours)} training hours
               </div>
               <div className="mt-1 text-base text-gray-600 dark:text-gray-400">
                 <span className="text-green-700 dark:text-green-400 font-semibold">{totals.done} uploaded to SBOA</span>
                 {' · '}
-                <span className={totals.todo ? 'text-amber-700 dark:text-amber-400 font-semibold' : ''}>
+                <span className={totals.todo ? 'text-[#8B0000] dark:text-red-300 font-semibold' : ''}>
                   {totals.todo} still to upload
                 </span>
               </div>
@@ -349,7 +336,7 @@ export function CertificateLookupClient({
                   onClick={() => setShow(k)}
                   className={`pb-2 -mb-px text-sm border-b-2 ${
                     show === k
-                      ? 'border-amber-500 font-semibold text-gray-900 dark:text-gray-100'
+                      ? 'border-[#F0AD4E] font-semibold text-[#2E5F7F] dark:text-[#9CC7E0]'
                       : 'border-transparent text-gray-500 hover:text-gray-800'
                   }`}
                 >
@@ -378,7 +365,7 @@ export function CertificateLookupClient({
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Search"
-                    className="text-sm w-36 px-2 py-1 bg-transparent border-b border-gray-300 focus:outline-none focus:border-amber-500"
+                    className="text-sm w-36 px-2 py-1 bg-transparent border-b border-gray-300 focus:outline-none focus:border-[#2E5F7F]"
                   />
                 )}
               </div>
@@ -400,7 +387,7 @@ export function CertificateLookupClient({
                 {byYear.map((g) => (
                   <div key={g.year} className="mt-3">
                     <div className="flex items-baseline gap-3 px-1 py-1.5">
-                      <span className="text-lg font-bold">{g.year}</span>
+                      <span className="text-lg font-bold text-[#2E5F7F] dark:text-[#9CC7E0]">{g.year}</span>
                       <span className="text-sm text-gray-500">
                         {plural(g.certs.length, 'certificate')} · {fmtHours(g.hours)} hours
                       </span>
@@ -424,19 +411,6 @@ export function CertificateLookupClient({
         )}
       </section>
 
-      {verifyFor && (
-        <VerifyDialog
-          cert={verifyFor}
-          onClose={() => setVerifyFor(null)}
-          onVerified={() => {
-            const cert = verifyFor;
-            markVerified(cert.attendee_email, true);
-            setVerifyFor(null);
-            // Save the tick they were trying to make.
-            saveUploaded({ ...cert, can_track: true }, !cert.sboa_uploaded_at);
-          }}
-        />
-      )}
     </div>
   );
 }
@@ -514,7 +488,7 @@ function Row({
               )
             }
             label="Download"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-700 dark:text-amber-400 hover:underline disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#2E5F7F] dark:text-[#9CC7E0] hover:underline disabled:opacity-60"
           />
         )}
         <div className="md:hidden ml-auto">
@@ -563,130 +537,6 @@ function SboaCell({ cert, saving, onSet }: { cert: CertCard; saving: boolean; on
           SBOA <ExternalLink className="w-3.5 h-3.5" />
         </a>
       )}
-    </div>
-  );
-}
-
-// One-time code sent to the email on the certificate, so only its owner can
-// keep its checklist. After that, this device is remembered.
-function VerifyDialog({
-  cert,
-  onClose,
-  onVerified,
-}: {
-  cert: CertCard;
-  onClose: () => void;
-  onVerified: () => void;
-}) {
-  const [sentTo, setSentTo] = useState<string | null>(null);
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  const send = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      const res = await fetch('/api/certificates/sboa/send-code', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credential_id: cert.credential_id }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'Could not send the code');
-      setSentTo(json.sent_to);
-    } catch (e: any) {
-      setErr(e.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const verify = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setErr(null);
-    try {
-      const res = await fetch('/api/certificates/sboa/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credential_id: cert.credential_id, code }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'That code did not work');
-      onVerified();
-    } catch (e: any) {
-      setErr(e.message);
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={onClose}>
-      <div
-        className="w-full max-w-md bg-white dark:bg-gray-900 rounded-2xl shadow-xl p-6"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-      >
-        <div className="flex items-start justify-between gap-3 mb-2">
-          <h2 className="text-xl font-bold">Confirm it&apos;s you</h2>
-          <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-700" aria-label="Close">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-        {!sentTo ? (
-          <>
-            <p className="text-gray-600 dark:text-gray-400 mb-5">
-              To keep your SBOA checklist private, we&apos;ll email a 6-digit code to the address on this certificate. You
-              only need to do this once on this device.
-            </p>
-            {err && <p className="text-sm text-red-600 mb-3">{err}</p>}
-            <button
-              type="button"
-              onClick={send}
-              disabled={busy}
-              className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 font-semibold bg-amber-500 text-white rounded-lg hover:bg-amber-600 disabled:opacity-60"
-            >
-              {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Mail className="w-5 h-5" />}
-              Email me a code
-            </button>
-          </>
-        ) : (
-          <form onSubmit={verify}>
-            <p className="text-gray-600 dark:text-gray-400 mb-4">
-              We sent a code to <strong className="text-gray-900 dark:text-gray-100">{sentTo}</strong>. Enter it below.
-            </p>
-            <input
-              autoFocus
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-              placeholder="123456"
-              className="w-full text-center text-3xl tracking-[0.5em] font-bold px-3 py-3 border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-            />
-            {err && <p className="text-sm text-red-600 mt-3">{err}</p>}
-            <button
-              type="submit"
-              disabled={busy || code.length !== 6}
-              className="mt-4 w-full inline-flex items-center justify-center gap-2 px-5 py-3 font-semibold bg-amber-500 text-white rounded-lg hover:bg-amber-600 disabled:opacity-60"
-            >
-              {busy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />}
-              Confirm
-            </button>
-            <button
-              type="button"
-              onClick={send}
-              disabled={busy}
-              className="mt-3 w-full text-sm text-gray-500 hover:text-gray-800 underline"
-            >
-              Send a new code
-            </button>
-          </form>
-        )}
-      </div>
     </div>
   );
 }

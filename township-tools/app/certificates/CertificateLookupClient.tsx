@@ -202,7 +202,7 @@ export function CertificateLookupClient({
   };
 
   return (
-    <div className="lg:grid lg:grid-cols-[minmax(320px,380px)_1fr] lg:h-full lg:min-h-0">
+    <div className="lg:grid lg:grid-cols-[500px_1fr] lg:h-full lg:min-h-0">
       {/* Left: look up + how it works. */}
       <aside className="bg-[#FBF8EF] dark:bg-gray-900 lg:overflow-y-auto lg:min-h-0 px-5 sm:px-8 py-6 space-y-6 border-b lg:border-b-0 lg:border-r border-gray-100 dark:border-gray-800">
         {heading}

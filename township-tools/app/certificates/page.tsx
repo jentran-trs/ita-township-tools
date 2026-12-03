@@ -51,7 +51,7 @@ export default async function CertificatesLookupPage() {
           Indiana Township Association
         </span>
       </div>
-      <h1 className="text-[34px] font-bold leading-[1.05] tracking-tight text-[#2E5F7F] dark:text-white">
+      <h1 className="text-[34px] font-bold leading-[1.05] tracking-tight lg:whitespace-nowrap text-[#2E5F7F] dark:text-white">
         Your training <span className="text-[#8B0000] dark:text-red-300">certificates</span>
       </h1>
       <p className="text-gray-600 dark:text-gray-400 mt-2">

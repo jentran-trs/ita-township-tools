@@ -2,9 +2,10 @@ import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase';
 import { requireSuperadmin } from '@/lib/auth/superadmin';
 import {
+  AttendeeFileInfo,
   AttendeeRow,
   findInFileDuplicates,
-  parseAttendeeWorkbook,
+  parseAttendeeFile,
   recipientKey,
 } from '@/lib/certificates/xlsx-import';
 import { generateBadgeToken } from '@/lib/badges/token';
@@ -25,6 +26,10 @@ type ParsedRow = AttendeeRow & {
 //   mode  'preview' | 'commit'
 // Existing registrants (same email + first + last) are updated in place so
 // their badge_token — and any badge already printed — keeps working.
+// Only columns the file has are updated (a file without Title doesn't blank titles).
+// An AMO event Financial Report (Fees / Net Cost / Paid / Balance) only
+// updates balances of people already on the list: nobody is added and no
+// names or details change.
 export async function POST(req: Request, { params }: RouteParams) {
   const sErr = await requireSuperadmin();
   if (sErr) return sErr;
@@ -47,8 +52,9 @@ export async function POST(req: Request, { params }: RouteParams) {
   if (!course) return NextResponse.json({ error: 'Course not found' }, { status: 404 });
 
   let parsed: AttendeeRow[];
+  let info: AttendeeFileInfo;
   try {
-    parsed = await parseAttendeeWorkbook(Buffer.from(await file.arrayBuffer()), file.name);
+    ({ rows: parsed, info } = await parseAttendeeFile(Buffer.from(await file.arrayBuffer()), file.name));
   } catch (e: any) {
     return NextResponse.json({ error: e.message || 'Failed to parse file' }, { status: 400 });
   }
@@ -82,6 +88,9 @@ export async function POST(req: Request, { params }: RouteParams) {
     missingFields: rows.filter((r) => r.issues.length > 0).length,
     missingTitle: rows.filter((r) => !r.title).length,
     balanceDue: rows.filter((r) => (r.balance_due ?? 0) > 0).length,
+    // Financial Report: balances only. People in it who aren't on this list.
+    balancesOnly: info.financialReport,
+    notOnList: info.financialReport ? rows.filter((r) => !r.issues.length && !r.inFileDuplicate && !r.alreadyRegistered).length : 0,
   };
 
   if (mode === 'preview') {
@@ -115,18 +124,30 @@ export async function POST(req: Request, { params }: RouteParams) {
           : paidElsewhere
             ? { balance_due: r.balance_due }
             : { balance_due: r.balance_due, payment_status: 'due', payment_method: null };
-    const fields = {
+    const fields: Record<string, any> = {
       ...payment,
       first_name: r.first,
       last_name: r.last,
       email: r.email,
-      title: r.title,
-      registrant_type: r.registrant_type,
-      organization: r.organization,
-      township: r.township,
-      county: r.county,
+      // Only what the file has; a missing column leaves the saved value alone.
+      ...(info.hasTitle ? { title: r.title } : {}),
+      ...(info.hasRegistrantType ? { registrant_type: r.registrant_type } : {}),
+      ...(info.hasPlace ? { organization: r.organization, township: r.township, county: r.county } : {}),
     };
     const existingId = existingByKey.get(recipientKey(r.email, r.first, r.last));
+    // Financial Report: update the balance of people already on the list, nothing else.
+    if (info.financialReport) {
+      if (!existingId) {
+        skipped.push({ row_number: r.row_number, reason: `${r.first} ${r.last} isn't on this event's list (import the attendee list to add them)` });
+        continue;
+      }
+      if (Object.keys(payment).length) {
+        const { error } = await supabase.from('cert_registrants').update(payment).eq('id', existingId);
+        if (error) skipped.push({ row_number: r.row_number, reason: error.message });
+        else updated += 1;
+      }
+      continue;
+    }
     if (existingId) {
       // Edited by hand: keep those details; only balance/payment comes from AMO.
       const handEdited = !!existingById.get(existingId)?.edited_at;
@@ -165,6 +186,7 @@ export async function POST(req: Request, { params }: RouteParams) {
     ok: true,
     mode: 'commit',
     course,
+    balancesOnly: info.financialReport,
     written: { inserted_count: inserted, updated_count: updated, skipped_count: skipped.length },
     skipped,
   });

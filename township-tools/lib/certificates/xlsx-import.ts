@@ -108,7 +108,23 @@ function toCells(value: unknown): any[] {
   return [];
 }
 
+/** Which optional columns the file has, and whether it's an AMO Financial Report. */
+export type AttendeeFileInfo = {
+  hasTitle: boolean;
+  hasRegistrantType: boolean;
+  // Township/County or Organization column.
+  hasPlace: boolean;
+  hasBalance: boolean;
+  // AMO event Financial Report (Fees / Net Cost / Paid / Balance columns):
+  // used only to update balances, never to add people or change details.
+  financialReport: boolean;
+};
+
 export async function parseAttendeeWorkbook(buffer: Buffer, filename: string): Promise<AttendeeRow[]> {
+  return (await parseAttendeeFile(buffer, filename)).rows;
+}
+
+export async function parseAttendeeFile(buffer: Buffer, filename: string): Promise<{ rows: AttendeeRow[]; info: AttendeeFileInfo }> {
   const isCsv = /\.csv$/i.test(filename);
   const wb = new ExcelJS.Workbook();
   if (isCsv) {
@@ -128,7 +144,15 @@ export async function parseAttendeeWorkbook(buffer: Buffer, filename: string): P
     raw.push(toCells(row.values));
   });
 
-  const { index, rows } = parseRows(raw);
+  const { index, rows, headerRow } = parseRows(raw);
+  const headers = new Set((raw[headerRow] || []).map((c) => normalizeHeader(valueToString(c))));
+  const info: AttendeeFileInfo = {
+    hasTitle: index.title >= 0,
+    hasRegistrantType: index.registrant_type >= 0,
+    hasPlace: index.township >= 0 || index.county >= 0 || index.organization >= 0,
+    hasBalance: index.balance_due >= 0,
+    financialReport: headers.has('paid') && (headers.has('netcost') || headers.has('fees')) && index.balance_due >= 0,
+  };
   const missing: string[] = [];
   if (index.first === -1) missing.push('First Name');
   if (index.last === -1) missing.push('Last Name');
@@ -192,7 +216,7 @@ export async function parseAttendeeWorkbook(buffer: Buffer, filename: string): P
     });
   }
 
-  return out;
+  return { rows: out, info };
 }
 
 function stripCountySuffix(v: string): string {

@@ -88,7 +88,18 @@ type PreviewRow = {
 
 type Preview = {
   rows: PreviewRow[];
-  summary: { total: number; new: number; alreadyRegistered: number; inFileDupes: number; missingFields: number; missingTitle: number; balanceDue?: number };
+  summary: {
+    total: number;
+    new: number;
+    alreadyRegistered: number;
+    inFileDupes: number;
+    missingFields: number;
+    missingTitle: number;
+    balanceDue?: number;
+    // AMO Financial Report: only balances of people already on the list update.
+    balancesOnly?: boolean;
+    notOnList?: number;
+  };
 };
 
 const card = 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-5';
@@ -947,9 +958,11 @@ function ImportCard({ courseId, onImported }: { courseId: string; onImported: ()
       } else {
         const w = json.written;
         setDone(
-          `Added ${w.inserted_count}, updated ${w.updated_count}` +
-            (w.skipped_count ? `, skipped ${w.skipped_count}` : '') +
-            '.'
+          json.balancesOnly
+            ? `Updated balances for ${w.updated_count} ${w.updated_count === 1 ? 'person' : 'people'}` +
+                (w.skipped_count ? `; ${w.skipped_count} in the report aren't on this list (not added)` : '') +
+                '.'
+            : `Added ${w.inserted_count}, updated ${w.updated_count}` + (w.skipped_count ? `, skipped ${w.skipped_count}` : '') + '.'
         );
         setPreview(null);
         setFile(null);
@@ -977,6 +990,10 @@ function ImportCard({ courseId, onImported }: { courseId: string; onImported: ()
         Upload the AMO Excel export (same file as the certificate import). Columns used: First Name, Last Name, Email,
         Title, Registrant Type, Balance Due ($0 = paid), Township/County or Organization. Re-uploading updates people already on the list and keeps their badge
         QR codes the same.
+        <span className="block mt-1">
+          To update payments only, upload the event&apos;s <strong>Financial Report</strong> from AMO as it is (CSV or Excel): only
+          balances change, and nobody is added.
+        </span>
       </p>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -1004,9 +1021,27 @@ function ImportCard({ courseId, onImported }: { courseId: string; onImported: ()
 
       {preview && (
         <div className="mt-5 space-y-3">
+          {preview.summary.balancesOnly && (
+            <div className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 px-4 py-3 text-sm text-blue-900 dark:text-blue-200">
+              <strong>AMO Financial Report: balances only.</strong> Only payment balances are updated for people already on
+              this list. Nobody is added, and names, titles, types and townships stay as they are. Payments taken at the door
+              or marked by you stay paid.
+            </div>
+          )}
           <div className="flex flex-wrap gap-4 text-sm">
-            <span><strong>{preview.summary.new}</strong> new</span>
-            <span><strong>{preview.summary.alreadyRegistered}</strong> already registered (will be updated)</span>
+            {preview.summary.balancesOnly ? (
+              <>
+                <span><strong>{preview.summary.alreadyRegistered}</strong> on the list (balance will be updated)</span>
+                {!!preview.summary.notOnList && (
+                  <span className="text-amber-600"><strong>{preview.summary.notOnList}</strong> not on this list (not added)</span>
+                )}
+              </>
+            ) : (
+              <>
+                <span><strong>{preview.summary.new}</strong> new</span>
+                <span><strong>{preview.summary.alreadyRegistered}</strong> already registered (will be updated)</span>
+              </>
+            )}
             {preview.summary.missingFields > 0 && (
               <span className="text-red-600"><strong>{preview.summary.missingFields}</strong> with problems (skipped)</span>
             )}
@@ -1016,7 +1051,7 @@ function ImportCard({ courseId, onImported }: { courseId: string; onImported: ()
             {!!preview.summary.balanceDue && (
               <span className="text-red-600"><strong>{preview.summary.balanceDue}</strong> with a balance due</span>
             )}
-            {preview.summary.missingTitle > 0 && (
+            {preview.summary.missingTitle > 0 && !preview.summary.balancesOnly && (
               <span className="text-amber-600"><strong>{preview.summary.missingTitle}</strong> without a title</span>
             )}
           </div>
@@ -1063,7 +1098,9 @@ function ImportCard({ courseId, onImported }: { courseId: string; onImported: ()
                       ) : r.inFileDuplicate ? (
                         <span className="text-amber-600">Duplicate in file</span>
                       ) : r.alreadyRegistered ? (
-                        <span className="text-gray-500">Update</span>
+                        <span className="text-gray-500">{preview.summary.balancesOnly ? 'Update balance' : 'Update'}</span>
+                      ) : preview.summary.balancesOnly ? (
+                        <span className="text-amber-600">Not on this list</span>
                       ) : (
                         <span className="text-green-600">New</span>
                       )}
@@ -1075,7 +1112,7 @@ function ImportCard({ courseId, onImported }: { courseId: string; onImported: ()
           </div>
           <div className="flex gap-2">
             <button type="button" onClick={() => submit('commit')} disabled={loading} className={btn + ' bg-amber-500 text-white hover:bg-amber-600'}>
-              <Upload className="w-4 h-4" /> Save registrants
+              <Upload className="w-4 h-4" /> {preview.summary.balancesOnly ? 'Update balances' : 'Save registrants'}
             </button>
             <button type="button" onClick={reset} disabled={loading} className={btn + ' bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}>
               <RotateCcw className="w-4 h-4" /> Start over

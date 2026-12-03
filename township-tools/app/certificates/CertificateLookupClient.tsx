@@ -322,7 +322,7 @@ export function CertificateLookupClient({
             </div>
 
             {/* Show: All / Still to upload / Uploaded, plus year. */}
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mb-2 border-b border-gray-200 dark:border-gray-800">
+            <div className="flex flex-wrap items-center gap-2 mb-3">
               {(
                 [
                   ['all', `All (${totals.count})`],
@@ -334,16 +334,17 @@ export function CertificateLookupClient({
                   key={k}
                   type="button"
                   onClick={() => setShow(k)}
-                  className={`pb-2 -mb-px text-sm border-b-2 ${
+                  aria-pressed={show === k}
+                  className={`px-4 py-2 text-sm rounded-lg border-2 transition-colors ${
                     show === k
-                      ? 'border-[#F0AD4E] font-semibold text-[#2E5F7F] dark:text-[#9CC7E0]'
-                      : 'border-transparent text-gray-500 hover:text-gray-800'
+                      ? 'border-[#2E5F7F] bg-[#2E5F7F] text-white font-semibold dark:border-[#9CC7E0] dark:bg-[#9CC7E0] dark:text-gray-950'
+                      : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-700 dark:text-gray-300 hover:border-[#2E5F7F]'
                   }`}
                 >
                   {label}
                 </button>
               ))}
-              <div className="ml-auto flex items-center gap-3 pb-2">
+              <div className="ml-auto flex items-center gap-3">
                 {years.length > 1 && (
                   <select
                     value={year}
@@ -385,11 +386,13 @@ export function CertificateLookupClient({
                   <div>Uploaded to SBOA?</div>
                 </div>
                 {byYear.map((g) => (
-                  <div key={g.year} className="mt-3">
-                    <div className="flex items-baseline gap-3 px-1 py-1.5">
-                      <span className="text-lg font-bold text-[#2E5F7F] dark:text-[#9CC7E0]">{g.year}</span>
-                      <span className="text-sm text-gray-500">
-                        {plural(g.certs.length, 'certificate')} · {fmtHours(g.hours)} hours
+                  <div key={g.year} className="mt-6 first:mt-3">
+                    {/* Year band: tinted, and pinned while scrolling through that year. */}
+                    <div className="lg:sticky lg:top-0 z-10 flex items-baseline justify-between gap-3 rounded-lg bg-[#E8F0F5] dark:bg-[#1C3444] px-4 py-2.5">
+                      <span className="text-xl font-bold text-[#2E5F7F] dark:text-white">{g.year}</span>
+                      <span className="text-sm font-medium text-[#2E5F7F] dark:text-[#9CC7E0]">
+                        {plural(g.certs.length, 'certificate')} · {fmtHours(g.hours)} hours ·{' '}
+                        {g.certs.filter((c) => c.sboa_uploaded_at).length} uploaded
                       </span>
                     </div>
                     <ul className="divide-y divide-gray-100 dark:divide-gray-800 border-t border-gray-100 dark:border-gray-800">

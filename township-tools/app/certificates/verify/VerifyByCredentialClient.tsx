@@ -22,7 +22,7 @@ export function VerifyByCredentialClient() {
       onSubmit={onSubmit}
       className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 sm:p-5 shadow-sm"
     >
-      <label htmlFor="credential-id" className="block text-sm font-medium mb-1.5">
+      <label htmlFor="credential-id" className="block text-sm font-semibold mb-1.5 text-gray-800 dark:text-gray-200">
         Credential ID
       </label>
       <div className="flex flex-col sm:flex-row gap-2">
@@ -37,13 +37,13 @@ export function VerifyByCredentialClient() {
             autoCapitalize="characters"
             spellCheck={false}
             required
-            className="w-full pl-10 pr-3 py-2.5 text-base font-mono bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
+            className="w-full pl-10 pr-3 py-2.5 text-base font-mono bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2E5F7F]/40 dark:focus:ring-[#9CC7E0]/50"
           />
         </div>
         <button
           type="submit"
           disabled={loading}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold bg-amber-500 text-white rounded-lg hover:bg-amber-600 disabled:opacity-60"
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold bg-[#2E5F7F] text-white rounded-lg hover:bg-[#244B65] dark:bg-[#3A7699] dark:hover:bg-[#2E5F7F] disabled:opacity-60"
         >
           {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
           Verify

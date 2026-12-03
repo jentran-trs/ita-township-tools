@@ -14,6 +14,7 @@ import {
 import { createServerSupabaseClient } from '@/lib/supabase';
 import { townshipLabel } from '@/lib/certificates/township';
 import { formatCourseDates } from '@/lib/certificates/date-range';
+import { ItaEyebrow, ItaPublicHeader, itaFont, itaHeaderButton } from '@/components/certificates/ItaPublicHeader';
 
 export const dynamic = 'force-dynamic';
 
@@ -66,31 +67,26 @@ export default async function VerifyResultPage({ params }: Params) {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 flex flex-col">
-      <header className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2 hover:opacity-80">
-            <Award className="w-7 h-7 text-amber-600 dark:text-amber-400" />
-            <span className="font-bold text-lg">Township Tools</span>
-          </Link>
-          <Link
-            href="/certificates/verify"
-            className="inline-flex items-center gap-1.5 text-sm px-3 py-1.5 bg-gray-100 dark:bg-gray-800 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700"
-          >
+    <div className={`${itaFont.className} min-h-screen bg-[#FBF8EF] dark:bg-gray-950 text-gray-900 dark:text-gray-100 flex flex-col`}>
+      <ItaPublicHeader
+        action={
+          <Link href="/certificates/verify" className={itaHeaderButton}>
+            <ShieldCheck className="w-4 h-4" />
             Verify another
           </Link>
-        </div>
-      </header>
+        }
+      />
 
       <main className="flex-1 max-w-3xl mx-auto px-4 sm:px-6 py-12 w-full">
         <div className="mb-6">
-          <Link href="/certificates/verify" className="text-sm text-gray-500 hover:underline">
+          <Link href="/certificates/verify" className="text-sm text-[#2E5F7F] dark:text-[#9CC7E0] hover:underline">
             ← Verify another credential
           </Link>
         </div>
 
-        <div className="text-xs font-mono uppercase tracking-wider text-gray-500 mb-1">Credential ID</div>
-        <h1 className="text-2xl sm:text-3xl font-bold font-mono break-all mb-6">{credentialId}</h1>
+        <ItaEyebrow />
+        <div className="text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-400 mb-1">Credential ID</div>
+        <h1 className="text-2xl sm:text-3xl font-bold font-mono break-all mb-6 text-[#2E5F7F] dark:text-white">{credentialId}</h1>
 
         {!cert || !course ? (
           <ResultCard
@@ -189,7 +185,7 @@ function CertSummary({ cert, course }: { cert: any; course: any }) {
       <div className="text-xs font-mono uppercase tracking-wider text-gray-500 mb-1">
         {course.course_id}
       </div>
-      <div className="text-lg font-bold mb-3">{course.name}</div>
+      <div className="text-lg font-bold mb-3 text-[#2E5F7F] dark:text-[#9CC7E0]">{course.name}</div>
       <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 text-sm">
         <Pair icon={<Award className="w-4 h-4" />} label="Recipient">
           {fullName}
@@ -237,7 +233,7 @@ function CertSummary({ cert, course }: { cert: any; course: any }) {
               href={course.syllabus_file_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300 rounded-lg hover:bg-amber-100 dark:hover:bg-amber-950/50"
+              className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium bg-[#2E5F7F] text-white rounded-lg hover:bg-[#244B65] dark:bg-[#3A7699] dark:hover:bg-[#2E5F7F]"
             >
               <FileText className="w-4 h-4" />
               {course.syllabus_file_name || 'Download syllabus'}

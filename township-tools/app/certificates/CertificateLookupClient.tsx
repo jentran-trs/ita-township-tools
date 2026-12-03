@@ -379,7 +379,7 @@ export function CertificateLookupClient({
             ) : (
               <div>
                 {/* Column labels (larger screens). */}
-                <div className="hidden md:grid grid-cols-[1fr_70px_130px_210px] gap-4 px-1 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-800 dark:text-gray-200">
+                <div className="hidden md:grid grid-cols-[1fr_70px_130px_290px] gap-4 px-1 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-800 dark:text-gray-200">
                   <div>Training</div>
                   <div className="text-center">Hours</div>
                   <div>Certificate</div>
@@ -439,7 +439,7 @@ function Row({
     .join(', ');
 
   return (
-    <li className="py-3 px-1 md:grid md:grid-cols-[1fr_70px_130px_210px] md:gap-4 md:items-center">
+    <li className="py-3 px-1 md:grid md:grid-cols-[1fr_70px_130px_290px] md:gap-4 md:items-center">
       <div className="min-w-0">
         <div className="font-semibold leading-snug">{cert.course.name}</div>
         <div className="text-sm text-gray-500">
@@ -521,25 +521,25 @@ function SboaCell({ cert, saving, onSet }: { cert: CertCard; saving: boolean; on
     );
   }
   return (
-    <div className="flex items-center gap-3 text-sm">
-      <button
-        type="button"
-        onClick={() => onSet(true)}
-        className="px-3 py-1.5 rounded-full border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:border-green-600 hover:text-green-700 font-medium"
-      >
-        Mark uploaded
-      </button>
+    <div className="flex items-center gap-2 text-sm">
       {!cert.payment_hold && (
         <a
           href={SBOA_UPLOAD_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-gray-500 hover:text-gray-800 inline-flex items-center gap-0.5"
-          title="Open the SBOA upload tool"
+          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#2E5F7F] text-white font-medium hover:bg-[#244B65] dark:bg-[#3A7699] dark:hover:bg-[#2E5F7F] whitespace-nowrap"
+          title="Open the SBOA upload tool in a new tab"
         >
-          SBOA <ExternalLink className="w-3.5 h-3.5" />
+          Upload to SBOA <ExternalLink className="w-3.5 h-3.5" />
         </a>
       )}
+      <button
+        type="button"
+        onClick={() => onSet(true)}
+        className="px-3 py-1.5 rounded-full border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:border-green-600 hover:text-green-700 dark:hover:text-green-400 font-medium whitespace-nowrap"
+      >
+        Mark uploaded
+      </button>
     </div>
   );
 }

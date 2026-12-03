@@ -1,16 +1,13 @@
 import { Award, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import QRCode from 'qrcode';
-import { Instrument_Sans } from 'next/font/google';
+import { ItaEyebrow, ItaPublicHeader, itaFont, itaHeaderButton } from '@/components/certificates/ItaPublicHeader';
 import { certFontsClassName } from '@/lib/certificates/fonts';
 import { SBOA_UPLOAD_URL } from '@/lib/certificates/sboa';
 import { createServerSupabaseClient } from '@/lib/supabase';
 import { CertificateLookupClient } from './CertificateLookupClient';
 
 export const dynamic = 'force-dynamic';
-
-// Same typeface as the ITA website.
-const instrumentSans = Instrument_Sans({ subsets: ['latin'], display: 'swap' });
 
 export const metadata = {
   title: 'Find your training certificate · Indiana Township Association',
@@ -45,12 +42,7 @@ export default async function CertificatesLookupPage() {
 
   const heading = (
     <div>
-      <div className="flex items-center gap-2.5 mb-3">
-        <span className="inline-block w-9 h-0.5 bg-[#F0AD4E]" />
-        <span className="text-[11px] font-semibold uppercase tracking-[0.2em] whitespace-nowrap text-[#B07A1E] dark:text-[#F0AD4E]">
-          Indiana Township Association
-        </span>
-      </div>
+      <ItaEyebrow />
       <h1 className="text-[34px] font-bold leading-[1.05] tracking-tight lg:whitespace-nowrap text-[#2E5F7F] dark:text-white">
         Your training <span className="text-[#8B0000] dark:text-red-300">certificates</span>
       </h1>
@@ -113,22 +105,15 @@ export default async function CertificatesLookupPage() {
   );
 
   return (
-    <div className={`${instrumentSans.className} min-h-screen lg:h-screen bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 flex flex-col`}>
-      <header className="flex-shrink-0 bg-white dark:bg-gray-950 border-b-2 border-[#F0AD4E]">
-        <div className="px-4 sm:px-6 py-3 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2 hover:opacity-80">
-            <Award className="w-6 h-6 text-[#2E5F7F] dark:text-[#9CC7E0]" />
-            <span className="font-bold text-[#2E5F7F] dark:text-white">Township Tools</span>
-          </Link>
-          <Link
-            href="/certificates/verify"
-            className="inline-flex items-center gap-1.5 text-sm px-3 py-1.5 bg-gray-100 dark:bg-gray-800 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700"
-          >
+    <div className={`${itaFont.className} min-h-screen lg:h-screen bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 flex flex-col`}>
+      <ItaPublicHeader
+        action={
+          <Link href="/certificates/verify" className={itaHeaderButton}>
             <ShieldCheck className="w-4 h-4" />
             Verify a credential ID
           </Link>
-        </div>
-      </header>
+        }
+      />
 
       <main className={`flex-1 min-h-0 bg-white dark:bg-gray-950 ${certFontsClassName}`}>
         <CertificateLookupClient availableCourses={courses} heading={heading} intro={intro} />

@@ -82,6 +82,9 @@ function filedInfo(certs: CertCard[]) {
   const latest = ticked.map((c) => c.sboa_uploaded_at!).sort().pop() || null;
   return { filedAt: ticked.length === certs.length && certs.length ? latest : null };
 }
+function personKey(c: { attendee_first: string; attendee_last: string }) {
+  return `${c.attendee_first}|${c.attendee_last}`.toLowerCase().replace(/\s+/g, ' ').trim();
+}
 function plural(n: number, one: string, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`;
 }
@@ -124,18 +127,38 @@ export function CertificateLookupClient({
     } catch {}
   }, []);
 
-  const years = useMemo(() => Array.from(new Set(results.map(yearOf))).sort((a, b) => b.localeCompare(a)), [results]);
+  // Several people can share one email (e.g. a trustee and their deputy).
+  // Each has their own EOCTC form, so the page shows one person at a time.
+  const people = useMemo(() => {
+    const map = new Map<string, { key: string; name: string; count: number; latest: string }>();
+    for (const c of results) {
+      const key = personKey(c);
+      const cur = map.get(key) || { key, name: `${c.attendee_first} ${c.attendee_last}`.trim(), count: 0, latest: '' };
+      cur.count++;
+      if ((c.course.course_date || '') > cur.latest) cur.latest = c.course.course_date || '';
+      map.set(key, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.latest.localeCompare(a.latest) || a.name.localeCompare(b.name));
+  }, [results]);
+  const [person, setPerson] = useState<string | null>(null);
+  const activePerson = people.length > 1 ? (people.find((x) => x.key === person) || people[0]).key : null;
+  const mine = useMemo(
+    () => (activePerson ? results.filter((c) => personKey(c) === activePerson) : results),
+    [results, activePerson]
+  );
+
+  const years = useMemo(() => Array.from(new Set(mine.map(yearOf))).sort((a, b) => b.localeCompare(a)), [mine]);
 
   const totals = useMemo(
-    () => ({ count: results.length, hours: results.reduce((s, c) => s + certHours(c), 0) }),
-    [results]
+    () => ({ count: mine.length, hours: mine.reduce((s, c) => s + certHours(c), 0) }),
+    [mine]
   );
 
   const certsByYear = useMemo(() => {
     const map = new Map<string, CertCard[]>();
-    for (const c of results) map.set(yearOf(c), [...(map.get(yearOf(c)) || []), c]);
+    for (const c of mine) map.set(yearOf(c), [...(map.get(yearOf(c)) || []), c]);
     return map;
-  }, [results]);
+  }, [mine]);
 
   // EOCTC: the next form due, and the term it belongs to.
   const deadline = useMemo(() => nextEoctcDeadline(), []);
@@ -147,13 +170,13 @@ export function CertificateLookupClient({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return results.filter((c) => {
+    return mine.filter((c) => {
       if (year !== 'all' && yearOf(c) !== year) return false;
       if (q && !`${c.course.name} ${c.attendee_first} ${c.attendee_last} ${c.credential_id}`.toLowerCase().includes(q))
         return false;
       return true;
     });
-  }, [results, year, query]);
+  }, [mine, year, query]);
 
   const byYear = useMemo(() => {
     const map = new Map<string, CertCard[]>();
@@ -167,10 +190,7 @@ export function CertificateLookupClient({
       }));
   }, [filtered]);
 
-  const multipleNames = useMemo(
-    () => new Set(results.map((r) => `${r.attendee_first}|${r.attendee_last}`.toLowerCase().trim())).size > 1,
-    [results]
-  );
+  const multipleNames = useMemo(() => new Set(mine.map(personKey)).size > 1, [mine]);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -188,6 +208,7 @@ export function CertificateLookupClient({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Lookup failed');
       setResults(json.certificates || []);
+      setPerson(null);
       setSearchedLabel(mode === 'email' ? email.trim() : `${first.trim()} ${last.trim()}`);
       setSearchedBody(body);
       setSubmitted(true);
@@ -234,11 +255,11 @@ export function CertificateLookupClient({
   // Certificates behind the term's ITA hours, to add after the form as proof.
   const termCerts = useMemo(
     () =>
-      results
+      mine
         .filter((c) => termYears.includes(Number(yearOf(c))) && certHours(c) > 0)
         .sort((a, b) => (a.course.course_date || '').localeCompare(b.course.course_date || '')),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [results, termStart]
+    [mine, termStart]
   );
   const stageOf = (c: CertCard) => ({
           year: Number(yearOf(c)),
@@ -266,7 +287,7 @@ export function CertificateLookupClient({
   // e.g. New Trustee Training in December before a January 1 start.
   const preTermCerts = useMemo(
     () =>
-      results
+      mine
         .filter(
           (c) =>
             !c.payment_hold &&
@@ -277,15 +298,15 @@ export function CertificateLookupClient({
         .sort((a, b) => (a.course.course_date || '').localeCompare(b.course.course_date || ''))
         .map((c) => ({ ...stageOf(c), hours: certHours(c) })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [results, termStart]
+    [mine, termStart]
   );
   const heldYears = termCerts.filter((c) => c.payment_hold).map((c) => Number(yearOf(c)));
 
   // The form as ITA would fill it in: name and place from the latest
   // certificate, ITA hours for each year of the term.
   const latest = useMemo(
-    () => [...results].sort((a, b) => (b.course.course_date || '').localeCompare(a.course.course_date || ''))[0],
-    [results]
+    () => [...mine].sort((a, b) => (b.course.course_date || '').localeCompare(a.course.course_date || ''))[0],
+    [mine]
   );
   const formInitial: EoctcFields | null = latest
     ? {
@@ -413,6 +434,43 @@ export function CertificateLookupClient({
           </div>
         ) : (
           <>
+            {/* Shared email: pick whose certificates and form to show. */}
+            {people.length > 1 && (
+              <div className="mb-5">
+                <div className="text-sm font-semibold text-gray-700 dark:text-gray-300">
+                  {people.length} people use this email. Whose certificates?
+                </div>
+                <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label="Whose certificates">
+                  {people.map((x) => {
+                    const on = x.key === activePerson;
+                    return (
+                      <button
+                        key={x.key}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        onClick={() => {
+                          setPerson(x.key);
+                          setYear('all');
+                          setQuery('');
+                          setEditing(false);
+                        }}
+                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg border-2 text-base font-semibold ${
+                          on
+                            ? 'border-[#2E5F7F] bg-[#2E5F7F] text-white dark:border-[#3A7699] dark:bg-[#3A7699]'
+                            : 'border-gray-300 dark:border-gray-700 text-gray-800 dark:text-gray-200 hover:border-[#2E5F7F]'
+                        }`}
+                      >
+                        <User className="w-4 h-4" />
+                        {x.name}
+                        <span className={`text-sm font-medium ${on ? 'text-white/80' : 'text-gray-500'}`}>{x.count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Plain-language summary. */}
             <div className="mb-5">
               <div className="text-sm text-gray-500 mb-1">{searchedLabel}</div>
@@ -444,7 +502,7 @@ export function CertificateLookupClient({
                 initial={formInitial}
                 itaHours={termYears.map(hoursFor)}
                 termYears={termYears}
-                storageKey={`ita_eoctc_${searchedLabel.toLowerCase()}_${termStart}`}
+                storageKey={`ita_eoctc_${searchedLabel.toLowerCase()}${activePerson ? `_${activePerson}` : ''}_${termStart}`}
                 proof={proofCerts}
                 heldYears={heldYears}
                 preTerm={preTermCerts}
@@ -454,9 +512,9 @@ export function CertificateLookupClient({
             )}
 
             {/* Year filter + search. */}
-            {(years.length > 1 || results.length > 12) && (
+            {(years.length > 1 || mine.length > 12) && (
               <div className="flex flex-col sm:flex-row gap-2 mt-5">
-                {results.length > 12 && (
+                {mine.length > 12 && (
                   <label className="relative flex-1">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
                     <input
@@ -473,7 +531,7 @@ export function CertificateLookupClient({
                   <select
                     value={year}
                     onChange={(e) => setYear(e.target.value)}
-                    className={`${results.length > 12 ? 'sm:w-48' : 'sm:w-64'} pl-3 pr-9 py-2.5 text-base font-medium bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#2E5F7F]/40 focus:border-[#2E5F7F]`}
+                    className={`${mine.length > 12 ? 'sm:w-48' : 'sm:w-64'} pl-3 pr-9 py-2.5 text-base font-medium bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#2E5F7F]/40 focus:border-[#2E5F7F]`}
                     aria-label="Year"
                   >
                     <option value="all">All years</option>

@@ -18,11 +18,20 @@ export function termStartFor(year: number) {
   return year - ((((year - TERM_ANCHOR) % 4) + 4) % 4);
 }
 
-// The next form due: the training year it covers and the date it's due.
+// The form is first required for 2027 training (due March 1, 2028).
+export const EOCTC_FIRST_YEAR = 2027;
+
+// The next form due: the training year it covers, the date it's due, and
+// whether that year is over (time to file) or still going.
 export function nextEoctcDeadline(today = new Date()) {
   const y = today.getFullYear();
   const dueThisYear = new Date(y, EOCTC_DUE_MONTH - 1, EOCTC_DUE_DAY, 23, 59, 59);
-  return today <= dueThisYear
-    ? { trainingYear: y - 1, due: dueThisYear }
-    : { trainingYear: y, due: new Date(y + 1, EOCTC_DUE_MONTH - 1, EOCTC_DUE_DAY) };
+  let trainingYear = today <= dueThisYear ? y - 1 : y;
+  if (trainingYear < EOCTC_FIRST_YEAR) trainingYear = EOCTC_FIRST_YEAR;
+  return {
+    trainingYear,
+    due: new Date(trainingYear + 1, EOCTC_DUE_MONTH - 1, EOCTC_DUE_DAY),
+    yearOver: y > trainingYear,
+    first: trainingYear === EOCTC_FIRST_YEAR,
+  };
 }

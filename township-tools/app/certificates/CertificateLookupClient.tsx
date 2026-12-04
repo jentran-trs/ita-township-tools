@@ -1,18 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, Check, Clock, Download, ExternalLink, FileText, Loader2, Mail, Search, User, X } from 'lucide-react';
+import { Award, Check, Clock, ExternalLink, FileText, Loader2, Mail, Search, User, X } from 'lucide-react';
 import { CertificateDownloadButton } from '@/components/certificates/CertificateDownloadButton';
 import { townshipLabel } from '@/lib/certificates/township';
 import { formatCourseDates } from '@/lib/certificates/date-range';
 import {
+  EOCTC_FIRST_YEAR,
   EOCTC_FORM_URL,
   EOCTC_IC,
   SBOA_UPLOAD_URL,
   nextEoctcDeadline,
   termStartFor,
 } from '@/lib/certificates/sboa';
-import { downloadFilledEoctc } from '@/lib/certificates/eoctc-pdf';
+import type { EoctcFields } from '@/lib/certificates/eoctc-pdf';
+import { EoctcEditor } from '@/components/certificates/EoctcEditor';
 
 type Sig = {
   signer_name: string;
@@ -105,8 +107,7 @@ export function CertificateLookupClient({
   const [year, setYear] = useState('all');
   const [query, setQuery] = useState('');
   const [savingYear, setSavingYear] = useState<string | null>(null);
-  const [term, setTerm] = useState<number | null>(null);
-  const [making, setMaking] = useState(false);
+  const [editing, setEditing] = useState(false);
   // The lookup the results came from; sent again to save a tick.
   const [searchedBody, setSearchedBody] = useState<Record<string, string> | null>(null);
   const resultsRef = useRef<HTMLElement>(null);
@@ -133,15 +134,7 @@ export function CertificateLookupClient({
 
   // EOCTC: the next form due, and the term it belongs to.
   const deadline = useMemo(() => nextEoctcDeadline(), []);
-  const termOptions = useMemo(() => {
-    const ys = results.map((c) => Number(yearOf(c))).filter(Boolean);
-    const lo = termStartFor(Math.min(deadline.trainingYear, ...ys));
-    const hi = termStartFor(Math.max(deadline.trainingYear, ...ys));
-    const out: number[] = [];
-    for (let t = hi; t >= lo; t -= 4) out.push(t);
-    return out;
-  }, [results, deadline]);
-  const termStart = term ?? termStartFor(deadline.trainingYear);
+  const termStart = termStartFor(deadline.trainingYear);
   const termYears = [0, 1, 2, 3].map((i) => termStart + i);
   const hoursFor = (y: number) => (certsByYear.get(String(y)) || []).reduce((s, c) => s + certHours(c), 0);
   const dueYearCerts = certsByYear.get(String(deadline.trainingYear)) || [];
@@ -193,7 +186,7 @@ export function CertificateLookupClient({
       setSearchedLabel(mode === 'email' ? email.trim() : `${first.trim()} ${last.trim()}`);
       setSearchedBody(body);
       setSubmitted(true);
-      setTerm(null);
+      setEditing(false);
       setYear('all');
       setQuery('');
       if (window.innerWidth < 1024) {
@@ -233,29 +226,27 @@ export function CertificateLookupClient({
     }
   };
 
-  const makeForm = async () => {
-    // Name and place from the latest certificate.
-    const latest = [...results].sort((a, b) => (b.course.course_date || '').localeCompare(a.course.course_date || ''))[0];
-    if (!latest) return;
-    setMaking(true);
-    setError(null);
-    try {
-      const twp = townshipLabel(latest.attendee_township);
-      const county = latest.attendee_county ? `${latest.attendee_county} County` : '';
-      await downloadFilledEoctc({
+  // The form as ITA would fill it in: name and place from the latest
+  // certificate, ITA hours for each year of the term.
+  const latest = useMemo(
+    () => [...results].sort((a, b) => (b.course.course_date || '').localeCompare(a.course.course_date || ''))[0],
+    [results]
+  );
+  const formInitial: EoctcFields | null = latest
+    ? {
         name: `${latest.attendee_first} ${latest.attendee_last}`.trim(),
         title: 'Township Trustee',
-        subdivision: [twp, county].filter(Boolean).join(', '),
+        subdivision: [
+          townshipLabel(latest.attendee_township),
+          latest.attendee_county ? `${latest.attendee_county} County` : '',
+        ]
+          .filter(Boolean)
+          .join(', '),
         ic: EOCTC_IC,
-        hours: termYears.map((y) => (hoursFor(y) ? fmtHours(hoursFor(y)) : '')) as [string, string, string, string],
-        fileName: `EOCTC ${termYears[0]}-${termYears[3]} ${latest.attendee_last}.pdf`,
-      });
-    } catch (e: any) {
-      setError(`Couldn't make the form. ${e.message || ''}`.trim());
-    } finally {
-      setMaking(false);
-    }
-  };
+        hours: termYears.map((y) => (hoursFor(y) ? fmtHours(hoursFor(y)) : '')) as EoctcFields['hours'],
+        date: '',
+      }
+    : null;
 
   return (
     <div className="lg:grid lg:grid-cols-[500px_1fr] lg:h-full lg:min-h-0">
@@ -374,14 +365,20 @@ export function CertificateLookupClient({
               deadline={deadline}
               dueFiled={dueFiled}
               hasDueYear={dueYearCerts.length > 0}
-              termStart={termStart}
-              termOptions={termOptions}
-              onTerm={setTerm}
               termYears={termYears}
               hoursFor={hoursFor}
-              making={making}
-              onMake={makeForm}
+              onOpen={() => setEditing(true)}
             />
+            {editing && formInitial && latest && (
+              <EoctcEditor
+                initial={formInitial}
+                itaHours={termYears.map(hoursFor)}
+                termYears={termYears}
+                storageKey={`ita_eoctc_${searchedLabel.toLowerCase()}_${termStart}`}
+                fileName={`EOCTC ${termYears[0]}-${termYears[3]} ${latest.attendee_last}.pdf`}
+                onClose={() => setEditing(false)}
+              />
+            )}
 
             {/* Year filter + search. */}
             {(years.length > 1 || results.length > 12) && (
@@ -433,6 +430,8 @@ export function CertificateLookupClient({
                       <span className="text-sm font-medium text-[#2E5F7F] dark:text-[#9CC7E0]">
                         {plural(g.certs.length, 'certificate')} · {fmtHours(g.hours)} hours
                       </span>
+                      {/* Filing applies from 2027, once the year is over. */}
+                      {Number(g.year) >= EOCTC_FIRST_YEAR && Number(g.year) < new Date().getFullYear() && (
                       <span className="ml-auto">
                         <FiledToggle
                           year={g.year}
@@ -441,6 +440,7 @@ export function CertificateLookupClient({
                           onSet={(v) => saveFiled(g.year, v)}
                         />
                       </span>
+                      )}
                     </div>
                     <ul className="divide-y divide-gray-100 dark:divide-gray-800 border-t border-gray-100 dark:border-gray-800">
                       {g.certs.map((c) => (
@@ -575,24 +575,16 @@ function EoctcPanel({
   deadline,
   dueFiled,
   hasDueYear,
-  termStart,
-  termOptions,
-  onTerm,
   termYears,
   hoursFor,
-  making,
-  onMake,
+  onOpen,
 }: {
-  deadline: { trainingYear: number; due: Date };
+  deadline: { trainingYear: number; due: Date; yearOver: boolean; first: boolean };
   dueFiled: string | null;
   hasDueYear: boolean;
-  termStart: number;
-  termOptions: number[];
-  onTerm: (t: number) => void;
   termYears: number[];
   hoursFor: (y: number) => number;
-  making: boolean;
-  onMake: () => void;
+  onOpen: () => void;
 }) {
   return (
     <div className="rounded-xl bg-[#FBF8EF] dark:bg-gray-900 px-5 py-4">
@@ -610,32 +602,33 @@ function EoctcPanel({
             <Check className="w-4 h-4" /> Your {deadline.trainingYear} form is filed. Your {deadline.trainingYear + 1} form is
             due March 1, {deadline.due.getFullYear() + 1}.
           </span>
-        ) : (
+        ) : deadline.yearOver ? (
           <span className="font-semibold text-[#8B0000] dark:text-red-300">
             Upload your {deadline.trainingYear} form to the SBOA gateway by {longDate(deadline.due)}.
             {!hasDueYear && (
               <span className="font-normal text-gray-600 dark:text-gray-400"> (No ITA training in {deadline.trainingYear}.)</span>
             )}
           </span>
+        ) : (
+          <span className="text-gray-700 dark:text-gray-300">
+            <span className="font-semibold text-[#2E5F7F] dark:text-[#9CC7E0]">
+              Your {deadline.trainingYear} form is due {longDate(deadline.due)}.
+            </span>{' '}
+            {deadline.first
+              ? `${deadline.trainingYear} is the first year the form is required. Your hours fill in as you get certificates.`
+              : 'Your hours fill in as you get certificates.'}
+          </span>
         )}
       </div>
 
       {/* Hours per year of the term. */}
       <div className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-3">
-        <label className="text-sm text-gray-700 dark:text-gray-300">
-          <span className="block text-xs font-semibold uppercase tracking-wide mb-1">Term</span>
-          <select
-            value={termStart}
-            onChange={(e) => onTerm(Number(e.target.value))}
-            className="px-2.5 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950"
-          >
-            {termOptions.map((t) => (
-              <option key={t} value={t}>
-                {t}–{t + 3}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div>
+          <div className="text-xs font-semibold uppercase tracking-wide text-gray-700 dark:text-gray-300">Term</div>
+          <div className="text-xl font-bold text-[#2E5F7F] dark:text-white">
+            {termYears[0]}–{termYears[3]}
+          </div>
+        </div>
         {termYears.map((y, i) => (
           <div key={y} className="text-center">
             <div className="text-xs font-semibold uppercase tracking-wide text-gray-700 dark:text-gray-300">
@@ -651,12 +644,11 @@ function EoctcPanel({
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={onMake}
-          disabled={making}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2E5F7F] text-white font-semibold hover:bg-[#244B65] dark:bg-[#3A7699] dark:hover:bg-[#2E5F7F] disabled:opacity-60"
+          onClick={onOpen}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2E5F7F] text-white font-semibold hover:bg-[#244B65] dark:bg-[#3A7699] dark:hover:bg-[#2E5F7F]"
         >
-          {making ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-          Download my filled-in form
+          <FileText className="w-4 h-4" />
+          Preview &amp; download my form
         </button>
         <a
           href={SBOA_UPLOAD_URL}
@@ -672,12 +664,12 @@ function EoctcPanel({
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1 px-2 text-sm text-gray-600 dark:text-gray-400 underline"
         >
-          <FileText className="w-4 h-4" /> Blank form
+          Blank form
         </a>
       </div>
       <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">
-        We fill in your name, township and ITA training hours for each year of the term. Add any training from other
-        providers, then date and sign it before you upload it. The form can still be edited.
+        We fill in your name, township and ITA training hours for each year of the term. Check it, add any training
+        from other providers, then download, sign and upload it.
       </p>
     </div>
   );

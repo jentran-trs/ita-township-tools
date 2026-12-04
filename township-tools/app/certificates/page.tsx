@@ -64,12 +64,13 @@ export default async function CertificatesLookupPage() {
         <ol className="space-y-1.5 text-gray-700 dark:text-gray-300 list-decimal pl-5 marker:text-[#8B0000] dark:marker:text-red-300 marker:font-bold">
           <li>Find your certificates above. Download them for your records.</li>
           <li>
-            Click <strong>Download my filled-in form</strong>. We fill in the SBOA&apos;s EOCTC form with your ITA
-            training hours for each year of your term.
+            Click <strong>Preview &amp; download my form</strong>. We fill in the SBOA&apos;s EOCTC form with your
+            ITA training hours for each year of your term.
           </li>
-          <li>Add any training from other providers, then date and sign it.</li>
+          <li>Check it and add any training from other providers. Download it and sign it.</li>
           <li>
-            Upload it to the SBOA gateway by <strong>March 1</strong> each year.
+            Upload it to the SBOA gateway by <strong>March 1</strong> each year, starting with your 2027 training
+            (due March 1, 2028).
           </li>
           <li>
             Click <strong>Mark filed</strong> so you know it&apos;s done.

@@ -313,8 +313,10 @@ export function EoctcEditor({
         otherFiles: validOthers.filter((o) => files[o.id]).map((o) => files[o.id]),
       });
       const who = f.name.replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim();
-      // The year being filed goes first so SBOA can tell which year it is for.
-      downloadPdf(out, `EOCTC ${filingYear} training${who ? ` - ${who}` : ''}.pdf`);
+      // The year being filed goes in the name so SBOA can tell which year it is for.
+      // The last year of the term is the full-term filing, so it names every year.
+      const years = filingYear >= termYears[3] ? `${termYears[0]}-${termYears[3]}` : `${filingYear}`;
+      downloadPdf(out, `EOCTC ${years} training${who ? ` - ${who}` : ''}.pdf`);
     } catch (e: any) {
       setError(e.message || 'Could not make the PDF');
     } finally {

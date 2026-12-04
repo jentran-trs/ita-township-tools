@@ -455,12 +455,25 @@ export function CertificateLookupClient({
 
             {/* Year filter + search. */}
             {(years.length > 1 || results.length > 12) && (
-              <div className="flex flex-wrap items-center justify-end gap-3 mt-6 -mb-2">
+              <div className="flex flex-col sm:flex-row gap-2 mt-5">
+                {results.length > 12 && (
+                  <label className="relative flex-1">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                    <input
+                      type="search"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Search your training by name"
+                      aria-label="Search your training"
+                      className="w-full pl-9 pr-3 py-2.5 text-base bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2E5F7F]/40 focus:border-[#2E5F7F]"
+                    />
+                  </label>
+                )}
                 {years.length > 1 && (
                   <select
                     value={year}
                     onChange={(e) => setYear(e.target.value)}
-                    className="text-sm bg-transparent border-0 text-gray-700 dark:text-gray-300 focus:ring-0 cursor-pointer"
+                    className={`${results.length > 12 ? 'sm:w-48' : 'sm:w-64'} pl-3 pr-9 py-2.5 text-base font-medium bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#2E5F7F]/40 focus:border-[#2E5F7F]`}
                     aria-label="Year"
                   >
                     <option value="all">All years</option>
@@ -470,15 +483,6 @@ export function CertificateLookupClient({
                       </option>
                     ))}
                   </select>
-                )}
-                {results.length > 12 && (
-                  <input
-                    type="search"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search"
-                    className="text-sm w-36 px-2 py-1 bg-transparent border-b border-gray-300 focus:outline-none focus:border-[#2E5F7F]"
-                  />
                 )}
               </div>
             )}

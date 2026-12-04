@@ -187,13 +187,13 @@ export function EoctcEditor({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/50 flex items-stretch sm:items-center justify-center sm:p-4"
+      className="fixed inset-0 z-[60] bg-black/50 flex items-stretch sm:items-center justify-center sm:p-3"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
       role="dialog"
       aria-modal="true"
       aria-label="Your EOCTC form"
     >
-      <div className="bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 w-full max-w-5xl sm:rounded-xl shadow-xl flex flex-col max-h-full sm:max-h-[94vh]">
+      <div className="bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 w-full max-w-[1400px] sm:rounded-xl shadow-xl flex flex-col max-h-full sm:max-h-[94vh]">
         <div className="flex items-center gap-3 px-5 py-3 border-b border-gray-200 dark:border-gray-800">
           <div className="min-w-0">
             <h2 className="text-lg font-bold text-[#2E5F7F] dark:text-white">Check your EOCTC form</h2>
@@ -206,11 +206,11 @@ export function EoctcEditor({
           </button>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto md:grid md:grid-cols-[1fr_340px]">
+        <div className="flex-1 min-h-0 overflow-y-auto md:grid md:grid-cols-[1fr_440px]">
           {/* Preview of the real form. */}
           <div className="bg-gray-100 dark:bg-gray-900 p-4 md:p-6 md:overflow-y-auto">
             <div
-              className="relative mx-auto max-w-[560px] bg-white shadow ring-1 ring-black/5"
+              className="relative mx-auto max-w-[680px] bg-white shadow ring-1 ring-black/5"
               style={{ containerType: 'inline-size' }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 export const metadata = {
   title: 'Find your training certificate · Indiana Township Association',
   description:
-    'Look up your ITA training certificates by email, download PDFs, and track which ones you have uploaded to the SBOA gateway.',
+    'Look up your ITA training certificates and hours, download them, and get your SBOA EOCTC form filled in with your training hours.',
 };
 
 export default async function CertificatesLookupPage() {
@@ -30,9 +30,8 @@ export default async function CertificatesLookupPage() {
     course_date: c.course_date,
   }));
 
-  // QR code for the SBOA Election Official Certification of Training Courses
-  // Upload Tool. Rendered as a data URL inline so attendees can scan it
-  // straight from the page to submit their training completion proof.
+  // QR code for the SBOA Elected Official Certification of Training Courses
+  // (EOCTC) upload tool, where the signed form is uploaded once a year.
   const sboaQrDataUrl = await QRCode.toDataURL(SBOA_UPLOAD_URL, {
     errorCorrectionLevel: 'M',
     margin: 1,
@@ -47,7 +46,7 @@ export default async function CertificatesLookupPage() {
         Your training <span className="text-[#8B0000] dark:text-red-300">certificates</span>
       </h1>
       <p className="text-gray-600 dark:text-gray-400 mt-2">
-        Download your ITA certificates and keep track of the ones you&apos;ve uploaded to the State Board of Accounts.
+        Download your ITA certificates, see your training hours, and get your SBOA training form filled in.
       </p>
       <p className="text-sm text-gray-600 dark:text-gray-400 mt-2">
         Questions? Email{' '}
@@ -63,11 +62,17 @@ export default async function CertificatesLookupPage() {
       <div>
         <h2 className="font-semibold text-gray-900 dark:text-gray-100 mb-2">How it works</h2>
         <ol className="space-y-1.5 text-gray-700 dark:text-gray-300 list-decimal pl-5 marker:text-[#8B0000] dark:marker:text-red-300 marker:font-bold">
-          <li>Find your certificates above.</li>
-          <li>Download a certificate.</li>
-          <li>Upload it to the SBOA gateway.</li>
+          <li>Find your certificates above. Download them for your records.</li>
           <li>
-            Click <strong>Mark uploaded</strong> so you know it&apos;s done.
+            Click <strong>Download my filled-in form</strong>. We fill in the SBOA&apos;s EOCTC form with your ITA
+            training hours for each year of your term.
+          </li>
+          <li>Add any training from other providers, then date and sign it.</li>
+          <li>
+            Upload it to the SBOA gateway by <strong>March 1</strong> each year.
+          </li>
+          <li>
+            Click <strong>Mark filed</strong> so you know it&apos;s done.
           </li>
         </ol>
       </div>
@@ -80,7 +85,7 @@ export default async function CertificatesLookupPage() {
           </a>
         )}
         <div>
-          <h2 className="font-semibold text-gray-900 dark:text-gray-100">SBOA upload tool</h2>
+          <h2 className="font-semibold text-gray-900 dark:text-gray-100">SBOA upload tool (EOCTC)</h2>
           <a
             href={SBOA_UPLOAD_URL}
             target="_blank"
@@ -95,10 +100,10 @@ export default async function CertificatesLookupPage() {
 
       <p className="text-xs leading-relaxed text-gray-500">
         The Indiana Township Association certifies that all training courses are designed to meet applicable
-        educational standards outlined in Indiana Code IC&nbsp;36-6-4-20. Attendees are responsible for submitting
-        proof of training completion through the Indiana State Board of Accounts Election Official Certification of
-        Training Courses Upload Tool. &ldquo;Mark uploaded&rdquo; is your own checklist; ITA can&apos;t see the SBOA
-        gateway.
+        educational standards outlined in Indiana Code IC&nbsp;36-6-4-20. Elected officials are responsible for filing
+        the Elected Official Certification of Training Courses (EOCTC) form with the Indiana State Board of Accounts
+        each year. Please check the filled-in form before you sign it. &ldquo;Mark filed&rdquo; is your own checklist;
+        ITA can&apos;t see the SBOA gateway.
       </p>
 
     </div>

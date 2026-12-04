@@ -1,11 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, Check, Clock, ExternalLink, Loader2, Mail, Search, User, X } from 'lucide-react';
+import { Award, Check, Clock, Download, ExternalLink, FileText, Loader2, Mail, Search, User, X } from 'lucide-react';
 import { CertificateDownloadButton } from '@/components/certificates/CertificateDownloadButton';
 import { townshipLabel } from '@/lib/certificates/township';
 import { formatCourseDates } from '@/lib/certificates/date-range';
-import { SBOA_UPLOAD_URL } from '@/lib/certificates/sboa';
+import {
+  EOCTC_FORM_URL,
+  EOCTC_IC,
+  SBOA_UPLOAD_URL,
+  nextEoctcDeadline,
+  termStartFor,
+} from '@/lib/certificates/sboa';
+import { downloadFilledEoctc } from '@/lib/certificates/eoctc-pdf';
 
 type Sig = {
   signer_name: string;
@@ -48,8 +55,6 @@ type AvailableCourse = {
   course_date: string;
 };
 
-type Show = 'all' | 'todo' | 'done';
-
 const EMAIL_KEY = 'ita_cert_lookup_email';
 
 function certHours(c: CertCard) {
@@ -63,6 +68,17 @@ function fmtHours(h: number) {
 }
 function shortDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+function longDate(d: Date) {
+  return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+}
+const ORDINAL = ['First', 'Second', 'Third', 'Fourth'];
+
+// A year counts as filed when every certificate in it is ticked.
+function filedInfo(certs: CertCard[]) {
+  const ticked = certs.filter((c) => c.sboa_uploaded_at);
+  const latest = ticked.map((c) => c.sboa_uploaded_at!).sort().pop() || null;
+  return { filedAt: ticked.length === certs.length && certs.length ? latest : null };
 }
 function plural(n: number, one: string, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`;
@@ -86,10 +102,11 @@ export function CertificateLookupClient({
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<CertCard[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [show, setShow] = useState<Show>('all');
   const [year, setYear] = useState('all');
   const [query, setQuery] = useState('');
-  const [savingId, setSavingId] = useState<string | null>(null);
+  const [savingYear, setSavingYear] = useState<string | null>(null);
+  const [term, setTerm] = useState<number | null>(null);
+  const [making, setMaking] = useState(false);
   // The lookup the results came from; sent again to save a tick.
   const [searchedBody, setSearchedBody] = useState<Record<string, string> | null>(null);
   const resultsRef = useRef<HTMLElement>(null);
@@ -103,27 +120,42 @@ export function CertificateLookupClient({
 
   const years = useMemo(() => Array.from(new Set(results.map(yearOf))).sort((a, b) => b.localeCompare(a)), [results]);
 
-  const totals = useMemo(() => {
-    const done = results.filter((c) => c.sboa_uploaded_at);
-    return {
-      count: results.length,
-      hours: results.reduce((s, c) => s + certHours(c), 0),
-      done: done.length,
-      todo: results.length - done.length,
-    };
+  const totals = useMemo(
+    () => ({ count: results.length, hours: results.reduce((s, c) => s + certHours(c), 0) }),
+    [results]
+  );
+
+  const certsByYear = useMemo(() => {
+    const map = new Map<string, CertCard[]>();
+    for (const c of results) map.set(yearOf(c), [...(map.get(yearOf(c)) || []), c]);
+    return map;
   }, [results]);
+
+  // EOCTC: the next form due, and the term it belongs to.
+  const deadline = useMemo(() => nextEoctcDeadline(), []);
+  const termOptions = useMemo(() => {
+    const ys = results.map((c) => Number(yearOf(c))).filter(Boolean);
+    const lo = termStartFor(Math.min(deadline.trainingYear, ...ys));
+    const hi = termStartFor(Math.max(deadline.trainingYear, ...ys));
+    const out: number[] = [];
+    for (let t = hi; t >= lo; t -= 4) out.push(t);
+    return out;
+  }, [results, deadline]);
+  const termStart = term ?? termStartFor(deadline.trainingYear);
+  const termYears = [0, 1, 2, 3].map((i) => termStart + i);
+  const hoursFor = (y: number) => (certsByYear.get(String(y)) || []).reduce((s, c) => s + certHours(c), 0);
+  const dueYearCerts = certsByYear.get(String(deadline.trainingYear)) || [];
+  const dueFiled = filedInfo(dueYearCerts).filedAt;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return results.filter((c) => {
-      if (show === 'done' && !c.sboa_uploaded_at) return false;
-      if (show === 'todo' && c.sboa_uploaded_at) return false;
       if (year !== 'all' && yearOf(c) !== year) return false;
       if (q && !`${c.course.name} ${c.attendee_first} ${c.attendee_last} ${c.credential_id}`.toLowerCase().includes(q))
         return false;
       return true;
     });
-  }, [results, show, year, query]);
+  }, [results, year, query]);
 
   const byYear = useMemo(() => {
     const map = new Map<string, CertCard[]>();
@@ -161,7 +193,7 @@ export function CertificateLookupClient({
       setSearchedLabel(mode === 'email' ? email.trim() : `${first.trim()} ${last.trim()}`);
       setSearchedBody(body);
       setSubmitted(true);
-      setShow('all');
+      setTerm(null);
       setYear('all');
       setQuery('');
       if (window.innerWidth < 1024) {
@@ -179,25 +211,49 @@ export function CertificateLookupClient({
     }
   };
 
-  const saveUploaded = async (cert: CertCard, uploaded: boolean) => {
-    if (!searchedBody) return;
-    setSavingId(cert.credential_id);
+  const saveFiled = async (y: string, filed: boolean) => {
+    const certs = certsByYear.get(y) || [];
+    if (!searchedBody || !certs.length) return;
+    setSavingYear(y);
     setError(null);
     try {
-      const res = await fetch(`/api/certificates/${encodeURIComponent(cert.credential_id)}/sboa`, {
+      const res = await fetch('/api/certificates/eoctc', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...searchedBody, uploaded }),
+        body: JSON.stringify({ ...searchedBody, filed, credential_ids: certs.map((c) => c.credential_id) }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || 'Could not save');
-      setResults((rs) =>
-        rs.map((r) => (r.credential_id === cert.credential_id ? { ...r, sboa_uploaded_at: json.sboa_uploaded_at } : r))
-      );
+      const done = new Set<string>(json.credential_ids || []);
+      setResults((rs) => rs.map((r) => (done.has(r.credential_id) ? { ...r, sboa_uploaded_at: json.sboa_uploaded_at } : r)));
     } catch (e: any) {
       setError(`Couldn't save that. ${e.message || ''}`.trim());
     } finally {
-      setSavingId(null);
+      setSavingYear(null);
+    }
+  };
+
+  const makeForm = async () => {
+    // Name and place from the latest certificate.
+    const latest = [...results].sort((a, b) => (b.course.course_date || '').localeCompare(a.course.course_date || ''))[0];
+    if (!latest) return;
+    setMaking(true);
+    setError(null);
+    try {
+      const twp = townshipLabel(latest.attendee_township);
+      const county = latest.attendee_county ? `${latest.attendee_county} County` : '';
+      await downloadFilledEoctc({
+        name: `${latest.attendee_first} ${latest.attendee_last}`.trim(),
+        title: 'Township Trustee',
+        subdivision: [twp, county].filter(Boolean).join(', '),
+        ic: EOCTC_IC,
+        hours: termYears.map((y) => (hoursFor(y) ? fmtHours(hoursFor(y)) : '')) as [string, string, string, string],
+        fileName: `EOCTC ${termYears[0]}-${termYears[3]} ${latest.attendee_last}.pdf`,
+      });
+    } catch (e: any) {
+      setError(`Couldn't make the form. ${e.message || ''}`.trim());
+    } finally {
+      setMaking(false);
     }
   };
 
@@ -312,39 +368,24 @@ export function CertificateLookupClient({
               <div className="text-2xl sm:text-3xl font-bold text-[#2E5F7F] dark:text-gray-100">
                 {plural(totals.count, 'certificate')} · {fmtHours(totals.hours)} training hours
               </div>
-              <div className="mt-1 text-base text-gray-600 dark:text-gray-400">
-                <span className="text-green-700 dark:text-green-400 font-semibold">{totals.done} uploaded to SBOA</span>
-                {' · '}
-                <span className={totals.todo ? 'text-[#8B0000] dark:text-red-300 font-semibold' : ''}>
-                  {totals.todo} still to upload
-                </span>
-              </div>
             </div>
 
-            {/* Show: All / Still to upload / Uploaded, plus year. */}
-            <div className="flex flex-wrap items-center gap-2 mb-3">
-              {(
-                [
-                  ['all', `All (${totals.count})`],
-                  ['todo', `Still to upload (${totals.todo})`],
-                  ['done', `Uploaded (${totals.done})`],
-                ] as [Show, string][]
-              ).map(([k, label]) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setShow(k)}
-                  aria-pressed={show === k}
-                  className={`px-4 py-2 text-sm rounded-lg border-2 transition-colors ${
-                    show === k
-                      ? 'border-[#2E5F7F] bg-[#2E5F7F] text-white font-semibold dark:border-[#9CC7E0] dark:bg-[#9CC7E0] dark:text-gray-950'
-                      : 'border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 text-gray-700 dark:text-gray-300 hover:border-[#2E5F7F]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-              <div className="ml-auto flex items-center gap-3">
+            <EoctcPanel
+              deadline={deadline}
+              dueFiled={dueFiled}
+              hasDueYear={dueYearCerts.length > 0}
+              termStart={termStart}
+              termOptions={termOptions}
+              onTerm={setTerm}
+              termYears={termYears}
+              hoursFor={hoursFor}
+              making={making}
+              onMake={makeForm}
+            />
+
+            {/* Year filter + search. */}
+            {(years.length > 1 || results.length > 12) && (
+              <div className="flex flex-wrap items-center justify-end gap-3 mt-6 -mb-2">
                 {years.length > 1 && (
                   <select
                     value={year}
@@ -370,40 +411,40 @@ export function CertificateLookupClient({
                   />
                 )}
               </div>
-            </div>
+            )}
 
             {filtered.length === 0 ? (
               <p className="py-10 text-center text-gray-500">
-                {show === 'todo' ? 'Nothing left to upload. Nice work!' : 'Nothing to show here.'}
+                Nothing to show here.
               </p>
             ) : (
               <div>
                 {/* Column labels (larger screens). */}
-                <div className="hidden md:grid grid-cols-[1fr_70px_130px_290px] gap-4 px-1 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-800 dark:text-gray-200">
+                <div className="hidden md:grid grid-cols-[1fr_70px_130px] gap-4 px-1 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-800 dark:text-gray-200">
                   <div>Training</div>
                   <div className="text-center">Hours</div>
                   <div>Certificate</div>
-                  <div>Uploaded to SBOA?</div>
                 </div>
                 {byYear.map((g) => (
                   <div key={g.year} className="mt-6 first:mt-3">
                     {/* Year band: tinted, and pinned while scrolling through that year. */}
-                    <div className="lg:sticky lg:top-0 z-10 flex items-baseline justify-between gap-3 rounded-lg bg-[#E8F0F5] dark:bg-[#1C3444] px-4 py-2.5">
+                    <div className="lg:sticky lg:top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg bg-[#E8F0F5] dark:bg-[#1C3444] px-4 py-2.5">
                       <span className="text-xl font-bold text-[#2E5F7F] dark:text-white">{g.year}</span>
                       <span className="text-sm font-medium text-[#2E5F7F] dark:text-[#9CC7E0]">
-                        {plural(g.certs.length, 'certificate')} · {fmtHours(g.hours)} hours ·{' '}
-                        {g.certs.filter((c) => c.sboa_uploaded_at).length} uploaded
+                        {plural(g.certs.length, 'certificate')} · {fmtHours(g.hours)} hours
+                      </span>
+                      <span className="ml-auto">
+                        <FiledToggle
+                          year={g.year}
+                          certs={certsByYear.get(g.year) || g.certs}
+                          saving={savingYear === g.year}
+                          onSet={(v) => saveFiled(g.year, v)}
+                        />
                       </span>
                     </div>
                     <ul className="divide-y divide-gray-100 dark:divide-gray-800 border-t border-gray-100 dark:border-gray-800">
                       {g.certs.map((c) => (
-                        <Row
-                          key={c.credential_id}
-                          cert={c}
-                          showName={multipleNames}
-                          saving={savingId === c.credential_id}
-                          onSet={(v) => saveUploaded(c, v)}
-                        />
+                        <Row key={c.credential_id} cert={c} showName={multipleNames} />
                       ))}
                     </ul>
                   </div>
@@ -418,17 +459,7 @@ export function CertificateLookupClient({
   );
 }
 
-function Row({
-  cert,
-  showName,
-  saving,
-  onSet,
-}: {
-  cert: CertCard;
-  showName: boolean;
-  saving: boolean;
-  onSet: (uploaded: boolean) => void;
-}) {
+function Row({ cert, showName }: { cert: CertCard; showName: boolean }) {
   const verifyUrl =
     typeof window !== 'undefined'
       ? `${window.location.origin}/certificates/verify/${encodeURIComponent(cert.credential_id)}`
@@ -439,7 +470,7 @@ function Row({
     .join(', ');
 
   return (
-    <li className="py-3 px-1 md:grid md:grid-cols-[1fr_70px_130px_290px] md:gap-4 md:items-center">
+    <li className="py-3 px-1 md:grid md:grid-cols-[1fr_70px_130px] md:gap-4 md:items-center">
       <div className="min-w-0">
         <div className="font-semibold leading-snug">{cert.course.name}</div>
         <div className="text-sm text-gray-500">
@@ -494,52 +525,160 @@ function Row({
             className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#2E5F7F] dark:text-[#9CC7E0] hover:underline disabled:opacity-60"
           />
         )}
-        <div className="md:hidden ml-auto">
-          <SboaCell cert={cert} saving={saving} onSet={onSet} />
-        </div>
-      </div>
-
-      <div className="hidden md:block">
-        <SboaCell cert={cert} saving={saving} onSet={onSet} />
       </div>
     </li>
   );
 }
 
-function SboaCell({ cert, saving, onSet }: { cert: CertCard; saving: boolean; onSet: (v: boolean) => void }) {
+// "Filed my EOCTC form" for one year — the person's own checklist.
+function FiledToggle({
+  year,
+  certs,
+  saving,
+  onSet,
+}: {
+  year: string;
+  certs: CertCard[];
+  saving: boolean;
+  onSet: (filed: boolean) => void;
+}) {
   if (saving) return <Loader2 className="w-4 h-4 animate-spin text-gray-400" />;
-  if (cert.sboa_uploaded_at) {
+  const { filedAt } = filedInfo(certs);
+  if (filedAt) {
     return (
-      <div className="flex items-center gap-2 text-sm">
+      <span className="flex items-center gap-2 text-sm">
         <span className="inline-flex items-center gap-1 text-green-700 dark:text-green-400 font-semibold">
-          <Check className="w-4 h-4" /> Yes, {shortDate(cert.sboa_uploaded_at)}
+          <Check className="w-4 h-4" /> {year} form filed {shortDate(filedAt)}
         </span>
-        <button type="button" onClick={() => onSet(false)} className="text-xs text-gray-400 hover:text-gray-700 underline">
+        <button type="button" onClick={() => onSet(false)} className="text-xs text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 underline">
           Undo
         </button>
-      </div>
+      </span>
     );
   }
   return (
-    <div className="flex items-center gap-2 text-sm">
-      {!cert.payment_hold && (
+    <span className="flex items-center gap-2 text-sm">
+      <button
+        type="button"
+        onClick={() => onSet(true)}
+        className="px-3 py-1 rounded-full border border-[#2E5F7F]/40 dark:border-[#9CC7E0]/40 bg-white dark:bg-gray-950 text-[#2E5F7F] dark:text-[#9CC7E0] hover:border-green-600 hover:text-green-700 dark:hover:text-green-400 font-medium whitespace-nowrap"
+      >
+        Mark {year} form filed
+      </button>
+    </span>
+  );
+}
+
+// The SBOA Elected Official Certification of Training Courses form: hours
+// per year of the term, filled in from ITA certificates, due March 1.
+function EoctcPanel({
+  deadline,
+  dueFiled,
+  hasDueYear,
+  termStart,
+  termOptions,
+  onTerm,
+  termYears,
+  hoursFor,
+  making,
+  onMake,
+}: {
+  deadline: { trainingYear: number; due: Date };
+  dueFiled: string | null;
+  hasDueYear: boolean;
+  termStart: number;
+  termOptions: number[];
+  onTerm: (t: number) => void;
+  termYears: number[];
+  hoursFor: (y: number) => number;
+  making: boolean;
+  onMake: () => void;
+}) {
+  return (
+    <div className="rounded-xl bg-[#FBF8EF] dark:bg-gray-900 px-5 py-4">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 className="text-lg font-bold text-[#2E5F7F] dark:text-white">Your EOCTC form</h2>
+        <span className="text-sm text-gray-600 dark:text-gray-400">
+          SBOA&apos;s Elected Official Certification of Training Courses
+        </span>
+      </div>
+
+      {/* Reminder for the next form due. */}
+      <div className="mt-2 text-base">
+        {dueFiled ? (
+          <span className="inline-flex items-center gap-1.5 text-green-700 dark:text-green-400 font-semibold">
+            <Check className="w-4 h-4" /> Your {deadline.trainingYear} form is filed. Your {deadline.trainingYear + 1} form is
+            due March 1, {deadline.due.getFullYear() + 1}.
+          </span>
+        ) : (
+          <span className="font-semibold text-[#8B0000] dark:text-red-300">
+            Upload your {deadline.trainingYear} form to the SBOA gateway by {longDate(deadline.due)}.
+            {!hasDueYear && (
+              <span className="font-normal text-gray-600 dark:text-gray-400"> (No ITA training in {deadline.trainingYear}.)</span>
+            )}
+          </span>
+        )}
+      </div>
+
+      {/* Hours per year of the term. */}
+      <div className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-3">
+        <label className="text-sm text-gray-700 dark:text-gray-300">
+          <span className="block text-xs font-semibold uppercase tracking-wide mb-1">Term</span>
+          <select
+            value={termStart}
+            onChange={(e) => onTerm(Number(e.target.value))}
+            className="px-2.5 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950"
+          >
+            {termOptions.map((t) => (
+              <option key={t} value={t}>
+                {t}–{t + 3}
+              </option>
+            ))}
+          </select>
+        </label>
+        {termYears.map((y, i) => (
+          <div key={y} className="text-center">
+            <div className="text-xs font-semibold uppercase tracking-wide text-gray-700 dark:text-gray-300">
+              {ORDINAL[i]} year · {y}
+            </div>
+            <div className="text-xl font-bold tabular-nums text-[#2E5F7F] dark:text-white">
+              {fmtHours(hoursFor(y))} <span className="text-sm font-medium text-gray-500">hrs</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={onMake}
+          disabled={making}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2E5F7F] text-white font-semibold hover:bg-[#244B65] dark:bg-[#3A7699] dark:hover:bg-[#2E5F7F] disabled:opacity-60"
+        >
+          {making ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+          Download my filled-in form
+        </button>
         <a
           href={SBOA_UPLOAD_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#2E5F7F] text-white font-medium hover:bg-[#244B65] dark:bg-[#3A7699] dark:hover:bg-[#2E5F7F] whitespace-nowrap"
-          title="Open the SBOA upload tool in a new tab"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border-2 border-[#2E5F7F] dark:border-[#9CC7E0] text-[#2E5F7F] dark:text-[#9CC7E0] font-semibold hover:bg-[#2E5F7F]/10"
         >
-          Upload to SBOA <ExternalLink className="w-3.5 h-3.5" />
+          Upload at the SBOA gateway <ExternalLink className="w-4 h-4" />
         </a>
-      )}
-      <button
-        type="button"
-        onClick={() => onSet(true)}
-        className="px-3 py-1.5 rounded-full border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:border-green-600 hover:text-green-700 dark:hover:text-green-400 font-medium whitespace-nowrap"
-      >
-        Mark uploaded
-      </button>
+        <a
+          href={EOCTC_FORM_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 px-2 text-sm text-gray-600 dark:text-gray-400 underline"
+        >
+          <FileText className="w-4 h-4" /> Blank form
+        </a>
+      </div>
+      <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">
+        We fill in your name, township and ITA training hours for each year of the term. Add any training from other
+        providers, then date and sign it before you upload it. The form can still be edited.
+      </p>
     </div>
   );
 }

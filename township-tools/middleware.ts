@@ -17,6 +17,8 @@ const isPublicRoute = createRouteMatcher([
   '/api/live-qa(.*)',
   '/tools/scoring-tool(.*)',
   '/certificates(.*)',
+  // Public forms (e.g. the SBOA EOCTC form the certificate page fills in).
+  '/forms(.*)',
   '/qa(.*)',
   // Badge scanner: volunteers use it without a Township Tools login; the
   // per-event PIN (checked in /api/scan) is the gate.
@@ -43,7 +45,7 @@ export const config = {
     // `/certificates` (public lookup + verify) is also excluded so signed-out users
     // don't get redirected. The /admin/certificates routes still go through Clerk.
     // `/scan` (badge scanner, PIN-gated) is excluded for the same reason.
-    "/((?!_next|tools/scoring-tool|certificates|qa|scan|print|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)",
+    "/((?!_next|tools/scoring-tool|certificates|qa|scan|print|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|pdf|zip|webmanifest)).*)",
     "/(api|trpc)(.*)",
   ],
 };

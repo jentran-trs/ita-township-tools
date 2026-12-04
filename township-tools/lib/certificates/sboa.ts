@@ -7,8 +7,18 @@ export const SBOA_UPLOAD_URL = 'https://gateway.ifionline.org/sboa_EOTC/';
 // The SBOA's fillable form, copied into public/ so we can fill it in.
 export const EOCTC_FORM_URL = '/forms/EOCTC.pdf';
 
-// Township trustees: IC 36-6-4-20. Due March 1 for the year before.
-export const EOCTC_IC = '36-6-4-20';
+// The official positions SBOA's upload tool lets people pick, with the
+// Indiana Code each one cites on the form. Due March 1 for the year before.
+export const EOCTC_POSITIONS: { title: string; ic: string }[] = [
+  { title: 'County Auditor', ic: '36-2-9-2.5' },
+  { title: 'County Treasurer', ic: '36-2-10-2.5' },
+  { title: 'County Recorder', ic: '36-2-11-2.5' },
+  { title: 'County Clerk', ic: '33-32-2-9' },
+  { title: 'City Clerk Treasurer/Controller', ic: '36-4-10-8' },
+  { title: 'Town Clerk Treasurer', ic: '36-5-6-10' },
+  { title: 'Township Trustee', ic: '36-6-4-20' },
+];
+export const EOCTC_IC = '36-6-4-20'; // Township Trustee
 export const EOCTC_DUE_MONTH = 3; // March
 export const EOCTC_DUE_DAY = 1;
 
@@ -18,7 +28,8 @@ export function termStartFor(year: number) {
   return year - ((((year - TERM_ANCHOR) % 4) + 4) % 4);
 }
 
-// The form is first required for 2027 training (due March 1, 2028).
+// Every township trustee must file it starting with 2027 training (due
+// March 1, 2028).
 export const EOCTC_FIRST_YEAR = 2027;
 
 // The next form due: the training year it covers, the date it's due, and

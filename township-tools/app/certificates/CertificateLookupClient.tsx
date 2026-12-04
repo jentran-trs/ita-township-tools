@@ -615,7 +615,7 @@ function EoctcPanel({
               Your {deadline.trainingYear} form is due {longDate(deadline.due)}.
             </span>{' '}
             {deadline.first
-              ? `${deadline.trainingYear} is the first year the form is required. Your hours fill in as you get certificates.`
+              ? `Starting with ${deadline.trainingYear}, every township trustee must file this form each year. Your hours fill in as you get certificates.`
               : 'Your hours fill in as you get certificates.'}
           </span>
         )}

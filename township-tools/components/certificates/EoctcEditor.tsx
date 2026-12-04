@@ -10,7 +10,7 @@ import {
   downloadFilledEoctc,
   eoctcValue,
 } from '@/lib/certificates/eoctc-pdf';
-import { SBOA_UPLOAD_URL } from '@/lib/certificates/sboa';
+import { EOCTC_POSITIONS, SBOA_UPLOAD_URL } from '@/lib/certificates/sboa';
 
 const ORDINAL = ['First', 'Second', 'Third', 'Fourth'];
 
@@ -163,9 +163,34 @@ export function EoctcEditor({
           {/* Fields. */}
           <div className="p-5 space-y-3 md:overflow-y-auto">
             {input('name', 'Your name')}
-            {input('title', 'Title', 'the office you were elected to')}
+            <label className="block">
+              <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">Official position</span>
+              <select
+                value={EOCTC_POSITIONS.some((p) => p.title === f.title) ? f.title : ''}
+                onChange={(e) => {
+                  const pos = EOCTC_POSITIONS.find((p) => p.title === e.target.value);
+                  setF((cur) => ({ ...cur, title: pos?.title || '', ic: pos?.ic || '' }));
+                }}
+                onFocus={() => setFocus('title')}
+                onBlur={() => setFocus(null)}
+                className="mt-1 w-full px-3 py-2 text-base bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2E5F7F]/40 dark:focus:ring-[#9CC7E0]/50"
+              >
+                <option value="">Select official position</option>
+                {EOCTC_POSITIONS.map((p) => (
+                  <option key={p.title} value={p.title}>
+                    {p.title}
+                  </option>
+                ))}
+              </select>
+            </label>
             {input('subdivision', 'Political subdivision', 'e.g. Center Township, Marion County')}
-            {input('ic', 'Indiana Code', 'trustees: 36-6-4-20')}
+            <div>
+              <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">Indiana Code</span>
+              <div className="mt-1 px-3 py-2 text-base rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300">
+                {f.ic ? `IC ${f.ic}` : <span className="text-gray-400">Pick your position</span>}
+              </div>
+              <div className="text-xs text-gray-500 mt-0.5">Filled in from your position.</div>
+            </div>
             <div className="pt-1">
               <div className="text-sm font-semibold text-gray-800 dark:text-gray-200">Training hours</div>
               <div className="grid grid-cols-2 gap-3 mt-1">

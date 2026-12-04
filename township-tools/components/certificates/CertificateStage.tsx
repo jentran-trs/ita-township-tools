@@ -56,6 +56,12 @@ export function useCertificateStage(items: StagedCertificate[]) {
     return out;
   };
 
+  const render = (it: StagedCertificate) => (
+    <Certificate
+      data={{ ...it.data, qrDataUrl: qr[it.data.credential_id] || null, sboaQrDataUrl: sboaQr, verifyUrl: it.verifyUrl }}
+    />
+  );
+
   const stage = (
     <div
       aria-hidden
@@ -69,13 +75,36 @@ export function useCertificateStage(items: StagedCertificate[]) {
           }}
           style={{ width: CERT_WIDTH, height: CERT_HEIGHT }}
         >
-          <Certificate
-            data={{ ...it.data, qrDataUrl: qr[it.data.credential_id] || null, sboaQrDataUrl: sboaQr, verifyUrl: it.verifyUrl }}
-          />
+          {render(it)}
         </div>
       ))}
     </div>
   );
 
-  return { stage, capture, ready: Object.keys(qr).length === items.length };
+  return { stage, capture, render, ready: Object.keys(qr).length === items.length };
+}
+
+// A certificate shrunk to fit the width of its container (for previews).
+export function ScaledCertificate({ children }: { children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setScale(el.clientWidth / CERT_WIDTH));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div ref={box} className="relative overflow-hidden" style={{ aspectRatio: `${CERT_WIDTH} / ${CERT_HEIGHT}` }}>
+      {scale > 0 && (
+        <div
+          style={{ width: CERT_WIDTH, height: CERT_HEIGHT, transform: `scale(${scale})`, transformOrigin: 'top left' }}
+          className="absolute left-0 top-0 pointer-events-none"
+        >
+          {children}
+        </div>
+      )}
+    </div>
+  );
 }

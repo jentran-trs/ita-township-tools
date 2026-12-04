@@ -12,7 +12,7 @@ import {
   fitSignature,
 } from '@/lib/certificates/eoctc-pdf';
 import { EOCTC_POSITIONS, SBOA_UPLOAD_URL } from '@/lib/certificates/sboa';
-import { useCertificateStage, type StagedCertificate } from './CertificateStage';
+import { ScaledCertificate, useCertificateStage, type StagedCertificate } from './CertificateStage';
 import { SignaturePad } from './SignaturePad';
 
 const ORDINAL = ['First', 'Second', 'Third', 'Fourth'];
@@ -102,7 +102,7 @@ export function EoctcEditor({
       cur.date ? cur : { ...cur, date: new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) }
     );
   };
-  const { stage, capture } = useCertificateStage(proofNow);
+  const { stage, capture, render } = useCertificateStage(proofNow);
 
   useEffect(() => {
     try {
@@ -193,7 +193,7 @@ export function EoctcEditor({
       aria-modal="true"
       aria-label="Your EOCTC form"
     >
-      <div className="bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 w-full max-w-[1400px] sm:rounded-xl shadow-xl flex flex-col max-h-full sm:max-h-[94vh]">
+      <div className="bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 w-full max-w-[1200px] sm:rounded-xl shadow-xl flex flex-col max-h-full sm:max-h-[94vh]">
         <div className="flex items-center gap-3 px-5 py-3 border-b border-gray-200 dark:border-gray-800">
           <div className="min-w-0">
             <h2 className="text-lg font-bold text-[#2E5F7F] dark:text-white">Check your EOCTC form</h2>
@@ -210,7 +210,7 @@ export function EoctcEditor({
           {/* Preview of the real form. */}
           <div className="bg-gray-100 dark:bg-gray-900 p-4 md:p-6 md:overflow-y-auto">
             <div
-              className="relative mx-auto max-w-[680px] bg-white shadow ring-1 ring-black/5"
+              className="relative mx-auto max-w-[620px] bg-white shadow ring-1 ring-black/5"
               style={{ containerType: 'inline-size' }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -256,6 +256,24 @@ export function EoctcEditor({
                   );
                 })()}
             </div>
+            {/* The certificates that will be attached after the form. */}
+            {withProof && proofNow.length > 0 && (
+              <div className="mx-auto max-w-[620px] mt-6 space-y-4">
+                <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">
+                  Attached as proof ({proofNow.length} {proofNow.length === 1 ? 'certificate' : 'certificates'})
+                </p>
+                {proofNow.map((it, i) => (
+                  <div key={it.data.credential_id}>
+                    <div className="bg-white shadow ring-1 ring-black/5">
+                      <ScaledCertificate>{render(it)}</ScaledCertificate>
+                    </div>
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      Page {i + 2}: {it.data.course.name}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Fields. */}

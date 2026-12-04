@@ -117,12 +117,20 @@ export function EoctcEditor({
     }
   };
 
-  const input = (key: EoctcKey, label: string, hint?: React.ReactNode, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+  const input = (
+    key: EoctcKey,
+    label: string,
+    hint?: React.ReactNode,
+    props: React.InputHTMLAttributes<HTMLInputElement> = {},
+    // A longer hint on its own line under the label.
+    hintBelow?: React.ReactNode
+  ) => (
     <label className="block">
       <span className="flex items-baseline justify-between gap-2 text-sm font-semibold text-gray-800 dark:text-gray-200">
         {label}
         {hint && <span className="text-xs font-normal text-gray-500">{hint}</span>}
       </span>
+      {hintBelow && <span className="block text-xs text-gray-500">{hintBelow}</span>}
       <input
         value={eoctcValue(f, key)}
         onChange={(e) => set(key, e.target.value)}
@@ -230,7 +238,13 @@ export function EoctcEditor({
                 ))}
               </select>
             </label>
-            {input('subdivision', 'Political subdivision', 'e.g. Center Township, Marion County')}
+            {input(
+              'subdivision',
+              'Political subdivision',
+              undefined,
+              {},
+              'e.g. Center Township, Marion County'
+            )}
             <div>
               <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">Indiana Code</span>
               <div className="mt-1 px-3 py-2 text-base rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300">

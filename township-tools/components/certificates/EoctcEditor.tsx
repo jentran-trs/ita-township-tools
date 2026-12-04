@@ -166,8 +166,7 @@ export function EoctcEditor({
   const totals = termYears.map((_, i) => itaTotals[i] + otherTotals[i]);
   const formFields: EoctcFields = {
     ...f,
-    // The fourth year of the term is never filed, so its line stays blank.
-    hours: totals.map((t, i) => (t && i < 3 ? fmt(t) : '')) as EoctcFields['hours'],
+    hours: totals.map((t) => (t ? fmt(t) : '')) as EoctcFields['hours'],
   };
 
   const pickedIta = ita.filter((t) => picked.has(t.data.credential_id));
@@ -315,7 +314,9 @@ export function EoctcEditor({
       });
       const who = f.name.replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim();
       // The year being filed goes in the name so SBOA can tell which year it is for.
-      downloadPdf(out, `EOCTC ${filingYear} training${who ? ` - ${who}` : ''}.pdf`);
+      // The last year of the term is the full-term filing, so it names every year.
+      const years = filingYear >= termYears[3] ? `${termYears[0]}-${termYears[3]}` : `${filingYear}`;
+      downloadPdf(out, `EOCTC ${years} training${who ? ` - ${who}` : ''}.pdf`);
     } catch (e: any) {
       setError(e.message || 'Could not make the PDF');
     } finally {
@@ -802,7 +803,6 @@ export function EoctcEditor({
                 <div key={y} className="rounded-lg bg-gray-50 dark:bg-gray-900 px-3 py-2">
                   <div className="text-xs text-gray-600 dark:text-gray-400">
                     {ORDINAL[i]} year · {y}
-                    {i === 3 && ' · not filed'}
                   </div>
                   <div className="text-xl font-bold tabular-nums text-[#2E5F7F] dark:text-white">
                     {fmt(totals[i])} <span className="text-sm font-medium text-gray-500">hrs</span>

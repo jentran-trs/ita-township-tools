@@ -727,7 +727,7 @@ function EoctcPanel({
   onOpen,
   filedControl,
 }: {
-  deadline: { trainingYear: number; due: Date; yearOver: boolean; first: boolean; lastOfTerm: boolean };
+  deadline: { trainingYear: number; due: Date; yearOver: boolean; first: boolean };
   dueFiled: string | null;
   hasDueYear: boolean;
   termYears: number[];
@@ -766,16 +766,12 @@ function EoctcPanel({
           </span>
         )}{' '}
         {dueFiled
-          ? deadline.lastOfTerm
-            ? `That's the last form for this term. ${deadline.trainingYear + 1} isn't filed: the term ends after the November ${deadline.trainingYear + 1} election.`
-            : `Your ${deadline.trainingYear + 1} form is due March 1, ${deadline.due.getFullYear() + 1}.`
+          ? `Your ${deadline.trainingYear + 1} form is due March 1, ${deadline.due.getFullYear() + 1}.`
           : deadline.yearOver && !hasDueYear
             ? `No ITA training on file for ${deadline.trainingYear}.`
             : deadline.first
-              ? `Starting with ${deadline.trainingYear}, every township trustee must file it for the first three years of the term.`
-              : deadline.lastOfTerm
-                ? `That's the last form for this term. ${deadline.trainingYear + 1} isn't filed: the term ends after the November ${deadline.trainingYear + 1} election.`
-                : 'One form each year, due March 1.'}
+              ? `Starting with ${deadline.trainingYear}, every township trustee must file it each year.`
+              : 'One form each year, due March 1.'}
       </p>
 
       {/* ITA hours per year of the term, on one line. */}
@@ -785,9 +781,9 @@ function EoctcPanel({
         </span>
         {termYears.map((y, i) => {
           const due = !dueFiled && y === deadline.trainingYear;
-          const future = y > deadline.trainingYear || i === 3;
+          const future = y > deadline.trainingYear;
           return (
-            <span key={y} className={future ? 'opacity-60' : ''} title={`${ORDINAL[i]} year of term${i === 3 ? ' · not filed' : ''}`}>
+            <span key={y} className={future ? 'opacity-60' : ''} title={`${ORDINAL[i]} year of term`}>
               <span className={due ? 'font-semibold text-[#B07A1E]' : 'text-gray-600 dark:text-gray-400'}>{y}</span>
               <span className="mx-1.5 text-gray-400">–</span>
               <span className="text-lg font-bold tabular-nums text-[#2E5F7F] dark:text-white">{fmtHours(hoursFor(y))}</span>{' '}

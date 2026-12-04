@@ -7,7 +7,7 @@ export const DEFAULT_PARTICIPATION_STATEMENT =
 
 // Shown above the SBOA upload QR when a participation course opts in.
 export const DEFAULT_PARTICIPATION_SBOA_TEXT =
-  'Attendees may upload this certificate to the Indiana SBOA Election Official Certification of Training Courses Upload Tool as practice for the 2027 requirement.';
+  'Attendees may list this training on the Indiana SBOA Elected Official Certification of Training Courses (EOCTC) form as practice for the 2027 requirement.';
 
 // Keep custom text short enough that it can't push the layout around.
 export const PARTICIPATION_STATEMENT_MAX = 250;

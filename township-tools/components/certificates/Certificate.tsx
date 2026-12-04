@@ -541,9 +541,9 @@ export function Certificate({ data, innerRef }: Props) {
               participationSboaText
             ) : (
               <>
-                Per IC&nbsp;36-6-4-20, attendees are responsible for submitting proof of
-                training completion via the Indiana SBOA Election Official Certification
-                of Training Courses Upload Tool.
+                Per IC&nbsp;36-6-4-20, elected officials record their training hours on the
+                Indiana SBOA Elected Official Certification of Training Courses (EOCTC)
+                form and upload it by March&nbsp;1 each year.
               </>
             )}
           </div>

@@ -610,6 +610,18 @@ export function EoctcEditor({
               </div>
             </div>
 
+            {/* Signature and date go on the form, the first page. */}
+            <div className="pt-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">Signature</span>
+                <span className="text-xs text-gray-500">optional — or sign it after printing</span>
+              </div>
+              <div className="mt-1">
+                <SignaturePad name={f.name} onChange={onSignature} />
+              </div>
+            </div>
+            {input('date', 'Date', sig ? 'filled in when you signed' : 'optional')}
+
             {/* ITA training. */}
             {sectionTitle('ITA training', 'Ticked training counts and its certificate is attached as proof.')}
             {itaGroups.length ? (
@@ -809,16 +821,6 @@ export function EoctcEditor({
             )}
             {!adding && draftError && <p className="text-sm text-[#8B0000] dark:text-red-300">{draftError}</p>}
 
-            <div className="pt-3">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">Signature</span>
-                <span className="text-xs text-gray-500">optional — or sign it after printing</span>
-              </div>
-              <div className="mt-1">
-                <SignaturePad name={f.name} onChange={onSignature} />
-              </div>
-            </div>
-            {input('date', 'Date', sig ? 'filled in when you signed' : 'optional')}
             <p className="text-xs text-gray-500">
               The PDF has the form, a training log, then every certificate. Files you add stay on this device; ITA
               doesn&apos;t receive them. {sig ? 'Download it, then upload it at the SBOA gateway.' : 'Sign it above or after you download it, then upload it at the SBOA gateway.'}

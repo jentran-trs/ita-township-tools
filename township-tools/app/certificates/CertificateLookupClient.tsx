@@ -462,7 +462,6 @@ export function CertificateLookupClient({
                 itaHours={termYears.map(hoursFor)}
                 termYears={termYears}
                 storageKey={`ita_eoctc_${searchedLabel.toLowerCase()}_${termStart}`}
-                fileName={`EOCTC ${termYears[0]}-${termYears[3]} ${latest.attendee_last}.pdf`}
                 proof={proofCerts}
                 heldYears={heldYears}
                 preTerm={preTermCerts}

@@ -29,7 +29,6 @@ export function EoctcEditor({
   itaHours,
   termYears,
   storageKey,
-  fileName,
   proof,
   heldYears,
   preTerm,
@@ -40,7 +39,6 @@ export function EoctcEditor({
   itaHours: number[];
   termYears: number[];
   storageKey: string;
-  fileName: string;
   // ITA certificates in the term, added behind the form as proof for the
   // years that have hours on the form.
   proof: (StagedCertificate & { year: number })[];
@@ -150,6 +148,9 @@ export function EoctcEditor({
         withProof && proofNow.length
           ? await capture((done, total) => setProgress(done < total ? `Adding certificate ${done + 1} of ${total}…` : 'Saving…'))
           : [];
+      // e.g. "EOCTC 2027-2030 Jane Smith.pdf", from the name on the form.
+      const who = f.name.replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim();
+      const fileName = `EOCTC ${termYears[0]}-${termYears[3]}${who ? ` ${who}` : ''}.pdf`;
       await downloadFilledEoctc(f, fileName, jpegs, sig?.png || null);
     } catch (e: any) {
       setError(e.message || 'Could not make the form');

@@ -394,10 +394,10 @@ export function EoctcEditor({
             {withProof && preTerm.length > 0 && (
               <div className="pl-[26px] -mt-1">
                 <div className="text-sm font-semibold text-gray-800 dark:text-gray-200">
-                  Training before your term began
+                  {termYears[0] - 1} training, before your term began
                 </div>
                 <div className="text-xs text-gray-500 mb-1">
-                  E.g. New Trustee Training before you took office. Tick the ones to add.
+                  E.g. New Trustee Training before you took office. Tick the ones you want to add.
                 </div>
                 <ul className="space-y-1">
                   {preTerm.map((p) => {

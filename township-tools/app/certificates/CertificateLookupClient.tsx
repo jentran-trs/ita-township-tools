@@ -283,7 +283,7 @@ export function CertificateLookupClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [termCerts]
   );
-  // Training between the election (November) and the start of the term,
+  // Training in the year before the term starts (e.g. 2026 for 2027–2030),
   // e.g. New Trustee Training in December before a January 1 start.
   const preTermCerts = useMemo(
     () =>
@@ -292,7 +292,7 @@ export function CertificateLookupClient({
           (c) =>
             !c.payment_hold &&
             certHours(c) > 0 &&
-            c.course.course_date >= `${termStart - 1}-11-01` &&
+            c.course.course_date >= `${termStart - 1}-01-01` &&
             c.course.course_date <= `${termStart - 1}-12-31`
         )
         .sort((a, b) => (a.course.course_date || '').localeCompare(b.course.course_date || ''))

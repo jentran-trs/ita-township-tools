@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, Check, Clock, ExternalLink, FileText, Loader2, Mail, Search, User, X } from 'lucide-react';
+import { Award, Check, ChevronDown, Clock, ExternalLink, FileText, Loader2, Mail, Search, User, X } from 'lucide-react';
 import { CertificateDownloadButton } from '@/components/certificates/CertificateDownloadButton';
 import { townshipLabel } from '@/lib/certificates/township';
 import { formatCourseDates } from '@/lib/certificates/date-range';
@@ -111,6 +111,26 @@ export function CertificateLookupClient({
   // The lookup the results came from; sent again to save a tick.
   const [searchedBody, setSearchedBody] = useState<Record<string, string> | null>(null);
   const resultsRef = useRef<HTMLElement>(null);
+  // Left pane scrolls on its own on wide screens: show a "More below" cue
+  // until it's scrolled to the end.
+  const asideRef = useRef<HTMLElement>(null);
+  const [moreBelow, setMoreBelow] = useState(false);
+  useEffect(() => {
+    const el = asideRef.current;
+    if (!el) return;
+    const check = () => setMoreBelow(el.scrollHeight - el.scrollTop - el.clientHeight > 24);
+    check();
+    el.addEventListener('scroll', check, { passive: true });
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    Array.from(el.children).forEach((c) => ro.observe(c));
+    window.addEventListener('resize', check);
+    return () => {
+      el.removeEventListener('scroll', check);
+      ro.disconnect();
+      window.removeEventListener('resize', check);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -304,7 +324,7 @@ export function CertificateLookupClient({
   return (
     <div className="lg:grid lg:grid-cols-[500px_1fr] lg:h-full lg:min-h-0">
       {/* Left: look up + how it works. */}
-      <aside className="bg-[#FBF8EF] dark:bg-gray-900 lg:overflow-y-auto lg:min-h-0 px-5 sm:px-8 py-6 space-y-6 border-b lg:border-b-0 lg:border-r border-gray-100 dark:border-gray-800">
+      <aside ref={asideRef} className="bg-[#FBF8EF] dark:bg-gray-900 lg:overflow-y-auto lg:min-h-0 px-5 sm:px-8 py-6 space-y-6 border-b lg:border-b-0 lg:border-r border-gray-100 dark:border-gray-800">
         {heading}
 
         <form onSubmit={onSubmit} className="space-y-3">
@@ -370,6 +390,20 @@ export function CertificateLookupClient({
         </form>
 
         {intro}
+
+        {/* "More below" cue (wide screens, while there's more to scroll). */}
+        <div className={`hidden lg:block sticky bottom-0 h-0 !mt-0 transition-opacity ${moreBelow ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
+          <div className="absolute inset-x-0 bottom-0 -mx-5 sm:-mx-8 -mb-6 h-24 bg-gradient-to-t from-[#FBF8EF] via-[#FBF8EF]/90 to-transparent dark:from-gray-900 dark:via-gray-900/90 flex items-end justify-center pb-4 pointer-events-none">
+            <button
+              type="button"
+              tabIndex={moreBelow ? 0 : -1}
+              onClick={() => asideRef.current?.scrollBy({ top: asideRef.current.clientHeight * 0.7, behavior: 'smooth' })}
+              className="pointer-events-auto inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white dark:bg-gray-800 shadow-md ring-1 ring-black/5 text-sm font-semibold text-[#2E5F7F] dark:text-[#9CC7E0] hover:bg-[#E8F0F5] dark:hover:bg-gray-700"
+            >
+              More below <ChevronDown className="w-4 h-4 animate-bounce" />
+            </button>
+          </div>
+        </div>
       </aside>
 
       {/* Right: the list. Scrolls on its own on larger screens. */}

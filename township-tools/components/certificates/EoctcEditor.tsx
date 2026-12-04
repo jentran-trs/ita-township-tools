@@ -582,34 +582,6 @@ export function EoctcEditor({
               <div className="text-xs text-gray-500 mt-0.5">Filled in from your position.</div>
             </div>
 
-            {/* Hours: worked out from the training below, not typed. */}
-            {sectionTitle('Training hours', 'Added up from the training you tick and add below.')}
-            <div className="grid grid-cols-2 gap-x-3 gap-y-2">
-              {termYears.map((y, i) => (
-                <div key={y} className="rounded-lg bg-gray-50 dark:bg-gray-900 px-3 py-2">
-                  <div className="text-xs text-gray-600 dark:text-gray-400">
-                    {ORDINAL[i]} year · {y}
-                  </div>
-                  <div className="text-xl font-bold tabular-nums text-[#2E5F7F] dark:text-white">
-                    {fmt(totals[i])} <span className="text-sm font-medium text-gray-500">hrs</span>
-                  </div>
-                  <div className="text-xs text-gray-500">
-                    ITA {fmt(itaTotals[i])}
-                    {otherTotals[i] > 0 && ` + other ${fmt(otherTotals[i])}`}
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="text-xs space-y-0.5">
-              <div className={totals[0] >= FIRST_YEAR_HOURS ? 'text-green-700 dark:text-green-400' : 'text-gray-600 dark:text-gray-400'}>
-                {totals[0] >= FIRST_YEAR_HOURS ? '✓ ' : ''}First year: {fmt(totals[0])} of {FIRST_YEAR_HOURS} hours
-                {totals[0] < FIRST_YEAR_HOURS && ` (${fmt(FIRST_YEAR_HOURS - totals[0])} to go)`}
-              </div>
-              <div className={threeYear >= THREE_YEAR_HOURS ? 'text-green-700 dark:text-green-400' : 'text-gray-600 dark:text-gray-400'}>
-                {threeYear >= THREE_YEAR_HOURS ? '✓ ' : ''}First three years: {fmt(threeYear)} of {THREE_YEAR_HOURS} hours
-              </div>
-            </div>
-
             {/* Signature and date go on the form, the first page. */}
             <div className="pt-3">
               <div className="flex items-baseline justify-between gap-2">
@@ -820,6 +792,34 @@ export function EoctcEditor({
               </button>
             )}
             {!adding && draftError && <p className="text-sm text-[#8B0000] dark:text-red-300">{draftError}</p>}
+
+            {/* Hours: worked out from the training above, not typed. */}
+            {sectionTitle('Training hours', 'Added up from the training you ticked and added above.')}
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+              {termYears.map((y, i) => (
+                <div key={y} className="rounded-lg bg-gray-50 dark:bg-gray-900 px-3 py-2">
+                  <div className="text-xs text-gray-600 dark:text-gray-400">
+                    {ORDINAL[i]} year · {y}
+                  </div>
+                  <div className="text-xl font-bold tabular-nums text-[#2E5F7F] dark:text-white">
+                    {fmt(totals[i])} <span className="text-sm font-medium text-gray-500">hrs</span>
+                  </div>
+                  <div className="text-xs text-gray-500">
+                    ITA {fmt(itaTotals[i])}
+                    {otherTotals[i] > 0 && ` + other ${fmt(otherTotals[i])}`}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="text-xs space-y-0.5">
+              <div className={totals[0] >= FIRST_YEAR_HOURS ? 'text-green-700 dark:text-green-400' : 'text-gray-600 dark:text-gray-400'}>
+                {totals[0] >= FIRST_YEAR_HOURS ? '✓ ' : ''}First year: {fmt(totals[0])} of {FIRST_YEAR_HOURS} hours
+                {totals[0] < FIRST_YEAR_HOURS && ` (${fmt(FIRST_YEAR_HOURS - totals[0])} to go)`}
+              </div>
+              <div className={threeYear >= THREE_YEAR_HOURS ? 'text-green-700 dark:text-green-400' : 'text-gray-600 dark:text-gray-400'}>
+                {threeYear >= THREE_YEAR_HOURS ? '✓ ' : ''}First three years: {fmt(threeYear)} of {THREE_YEAR_HOURS} hours
+              </div>
+            </div>
 
             <p className="text-xs text-gray-500">
               The PDF has the form, a training log, then every certificate. Files you add stay on this device; ITA

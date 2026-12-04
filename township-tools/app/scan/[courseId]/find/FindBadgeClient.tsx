@@ -435,7 +435,7 @@ function SignupQr({ courseId, title }: { courseId: string; title: string }) {
     <div className="flex justify-center">
       <div className="flex items-center gap-6 bg-white rounded-2xl border-2 border-gray-200 p-4 text-left">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt="QR code to sign up on your phone" className="w-44 h-44 flex-shrink-0" style={{ imageRendering: 'pixelated' }} />
+        <img src={src} alt="QR code to sign up on your phone" className="w-28 h-28 flex-shrink-0" style={{ imageRendering: 'pixelated' }} />
         <div className="pr-4">
           <p className="text-3xl font-bold" style={{ color: NAVY }}>
             {title}

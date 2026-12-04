@@ -59,6 +59,14 @@ export default async function CertificatesLookupPage() {
 
   const intro = (
     <div className="space-y-6 text-sm">
+      <div className="rounded-lg bg-[#F0AD4E]/15 dark:bg-[#F0AD4E]/10 px-4 py-3">
+        <h2 className="font-semibold text-gray-900 dark:text-gray-100 mb-1">Training requirement</h2>
+        <p className="text-gray-700 dark:text-gray-300 leading-relaxed">
+          Under Indiana Code 36-6-4-20, township trustees elected on or after November 5, 2023 must complete 5 hours
+          of training before taking office, along with 14 hours in one year and 36 hours over three years.
+        </p>
+      </div>
+
       <div>
         <h2 className="font-semibold text-gray-900 dark:text-gray-100 mb-2">How it works</h2>
         <ol className="space-y-1.5 text-gray-700 dark:text-gray-300 list-decimal pl-5 marker:text-[#8B0000] dark:marker:text-red-300 marker:font-bold">

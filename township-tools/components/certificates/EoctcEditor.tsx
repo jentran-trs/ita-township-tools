@@ -616,7 +616,7 @@ export function EoctcEditor({
               <div className="space-y-2">
                 {itaGroups.map((g) => (
                   <div key={g.label}>
-                    <div className="text-xs font-semibold text-gray-600 dark:text-gray-400">{g.label}</div>
+                    <div className="text-sm font-bold text-[#8B0000] dark:text-red-300">{g.label}</div>
                     <ul className="mt-0.5 space-y-1">
                       {g.items.map((t) => (
                         <li key={t.data.credential_id}>

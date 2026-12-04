@@ -455,6 +455,16 @@ export function CertificateLookupClient({
               termYears={termYears}
               hoursFor={hoursFor}
               onOpen={() => setEditing(true)}
+              filedControl={
+                deadline.yearOver && dueYearCerts.length ? (
+                  <FiledToggle
+                    year={String(deadline.trainingYear)}
+                    certs={dueYearCerts}
+                    saving={savingYear === String(deadline.trainingYear)}
+                    onSet={(v) => saveFiled(String(deadline.trainingYear), v)}
+                  />
+                ) : null
+              }
             />
             {editing && formInitial && latest && (
               <EoctcEditor
@@ -668,6 +678,7 @@ function EoctcPanel({
   termYears,
   hoursFor,
   onOpen,
+  filedControl,
 }: {
   deadline: { trainingYear: number; due: Date; yearOver: boolean; first: boolean };
   dueFiled: string | null;
@@ -675,6 +686,7 @@ function EoctcPanel({
   termYears: number[];
   hoursFor: (y: number) => number;
   onOpen: () => void;
+  filedControl: React.ReactNode;
 }) {
   const step = (n: number) => (
     <span className="shrink-0 w-6 h-6 rounded-full bg-[#2E5F7F] dark:bg-[#3A7699] text-white text-sm font-bold flex items-center justify-center">
@@ -773,8 +785,16 @@ function EoctcPanel({
               Upload at the SBOA gateway <ExternalLink className="w-4 h-4" />
             </a>
             <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-              Upload the signed form by March 1, then click &ldquo;Mark {deadline.trainingYear} form filed&rdquo; in your list below.
+              Upload the signed form by March 1, then mark it filed here so you know it&apos;s done.
             </p>
+            <div className="mt-2">
+              {filedControl ||
+                (!deadline.yearOver && (
+                  <span className="text-sm text-gray-500">
+                    You can mark your {deadline.trainingYear} form filed once {deadline.trainingYear} is over.
+                  </span>
+                ))}
+            </div>
           </div>
         </li>
       </ol>

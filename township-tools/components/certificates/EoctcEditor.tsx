@@ -659,8 +659,11 @@ export function EoctcEditor({
             {/* Other providers. */}
             {sectionTitle(
               'Training from other providers',
-              'E.g. SBOA, AIM or DLGF training. Add each one with its certificate; it is listed as self-reported.'
+              'Training from SBOA, AIM, DLGF or others. Add each one with its certificate. It is marked as self-reported.'
             )}
+            <p className="text-xs text-gray-600 dark:text-gray-400 -mt-1">
+              We don&apos;t upload or save your certificates. They are only added to the PDF you download.
+            </p>
             {others.length > 0 && (
               <ul className="space-y-2">
                 {others.map((o) => {
@@ -770,6 +773,7 @@ export function EoctcEditor({
                       </label>
                     )}
                   </div>
+                  <p className="text-xs text-gray-500 mt-1">Your file stays on your computer or phone.</p>
                 </div>
                 {draftError && <p className="text-sm text-[#8B0000] dark:text-red-300">{draftError}</p>}
                 <div className="flex gap-2 pt-1">

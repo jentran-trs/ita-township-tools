@@ -79,7 +79,8 @@ export function EoctcEditor({
       )
   );
   const preKey = Array.from(prePicked).sort().join(',');
-  const proofNow = useMemo(
+  // Every certificate offered as proof; people can untick any of them.
+  const proofOffered = useMemo(
     () => [
       ...preTerm.filter((p) => prePicked.has(p.data.credential_id)),
       ...proof.filter((p) => filledYears.includes(p.year)),
@@ -87,6 +88,18 @@ export function EoctcEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [proof, preTerm, filledKey, preKey]
   );
+  const [leftOut, setLeftOut] = useState<Set<string>>(() => new Set());
+  const proofNow = useMemo(
+    () => proofOffered.filter((p) => !leftOut.has(p.data.credential_id)),
+    [proofOffered, leftOut]
+  );
+  const toggleLeftOut = (id: string) =>
+    setLeftOut((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   const heldCount = heldYears.filter((y) => filledYears.includes(y)).length;
   const [withProof, setWithProof] = useState(true);
   const [progress, setProgress] = useState<string | null>(null);
@@ -102,7 +115,7 @@ export function EoctcEditor({
       cur.date ? cur : { ...cur, date: new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) }
     );
   };
-  const { stage, capture, render } = useCertificateStage(proofNow);
+  const { stage, capture, render } = useCertificateStage(proofOffered);
 
   useEffect(() => {
     try {
@@ -146,7 +159,10 @@ export function EoctcEditor({
     try {
       const jpegs =
         withProof && proofNow.length
-          ? await capture((done, total) => setProgress(done < total ? `Adding certificate ${done + 1} of ${total}…` : 'Saving…'))
+          ? await capture(
+              (done, total) => setProgress(done < total ? `Adding certificate ${done + 1} of ${total}…` : 'Saving…'),
+              new Set(proofNow.map((p) => p.data.credential_id))
+            )
           : [];
       // e.g. "EOCTC 2027-2030 Jane Smith.pdf", from the name on the form.
       const who = f.name.replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim();
@@ -256,22 +272,42 @@ export function EoctcEditor({
                   );
                 })()}
             </div>
-            {/* The certificates that will be attached after the form. */}
-            {withProof && proofNow.length > 0 && (
-              <div className="mx-auto max-w-[620px] mt-6 space-y-4">
-                <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">
-                  Attached as proof ({proofNow.length} {proofNow.length === 1 ? 'certificate' : 'certificates'})
-                </p>
-                {proofNow.map((it, i) => (
-                  <div key={it.data.credential_id}>
-                    <div className="bg-white shadow ring-1 ring-black/5">
-                      <ScaledCertificate>{render(it)}</ScaledCertificate>
+            {/* The certificates offered as proof, each with a tick box. */}
+            {withProof && proofOffered.length > 0 && (
+              <div className="mx-auto max-w-[620px] mt-6 space-y-5">
+                <div>
+                  <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">
+                    Attached as proof ({proofNow.length} of {proofOffered.length})
+                  </p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">Untick any certificate you don&apos;t want to attach.</p>
+                </div>
+                {proofOffered.map((it) => {
+                  const id = it.data.credential_id;
+                  const on = !leftOut.has(id);
+                  const page = on ? proofNow.findIndex((p) => p.data.credential_id === id) + 2 : null;
+                  return (
+                    <div key={id}>
+                      <label className="flex items-center gap-2.5 mb-1.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={on}
+                          onChange={() => toggleLeftOut(id)}
+                          className="w-4 h-4 accent-[#2E5F7F]"
+                        />
+                        <span className={`text-sm ${on ? 'font-semibold text-gray-800 dark:text-gray-200' : 'text-gray-500'}`}>
+                          {it.data.course.name}
+                        </span>
+                        <span className="text-xs text-gray-500">{on ? `Page ${page}` : 'Not attached'}</span>
+                      </label>
+                      <div
+                        onClick={() => toggleLeftOut(id)}
+                        className={`cursor-pointer bg-white shadow ring-1 ring-black/5 transition-opacity ${on ? '' : 'opacity-30 grayscale'}`}
+                      >
+                        <ScaledCertificate>{render(it)}</ScaledCertificate>
+                      </div>
                     </div>
-                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                      Page {i + 2}: {it.data.course.name}
-                    </p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -339,7 +375,7 @@ export function EoctcEditor({
                 type="checkbox"
                 checked={withProof}
                 onChange={(e) => setWithProof(e.target.checked)}
-                disabled={!proofNow.length}
+                disabled={!proofOffered.length}
                 className="mt-1 w-4 h-4 accent-[#2E5F7F]"
               />
               <span className="text-sm">

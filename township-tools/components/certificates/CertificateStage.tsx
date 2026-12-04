@@ -44,15 +44,17 @@ export function useCertificateStage(items: StagedCertificate[]) {
     };
   }, [items]);
 
-  const capture = async (onProgress?: (done: number, total: number) => void) => {
+  // Capture the staged certificates in order (only those in `only`, if given).
+  const capture = async (onProgress?: (done: number, total: number) => void, only?: Set<string>) => {
+    const picked = items.map((it, i) => [it, i] as const).filter(([it]) => !only || only.has(it.data.credential_id));
     const out: string[] = [];
-    for (let i = 0; i < items.length; i++) {
-      onProgress?.(i, items.length);
-      const node = nodes.current[i];
+    for (let k = 0; k < picked.length; k++) {
+      onProgress?.(k, picked.length);
+      const node = nodes.current[picked[k][1]];
       if (!node) throw new Error('Certificates not ready');
       out.push(await captureCertificate(node));
     }
-    onProgress?.(items.length, items.length);
+    onProgress?.(picked.length, picked.length);
     return out;
   };
 

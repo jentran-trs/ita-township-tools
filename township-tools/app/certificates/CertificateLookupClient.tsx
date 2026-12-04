@@ -772,7 +772,8 @@ function EoctcPanel({
           const future = y > deadline.trainingYear;
           return (
             <span key={y} className={future ? 'opacity-60' : ''} title={`${ORDINAL[i]} year of term`}>
-              <span className={due ? 'font-semibold text-[#B07A1E]' : 'text-gray-600 dark:text-gray-400'}>{y}</span>{' '}
+              <span className={due ? 'font-semibold text-[#B07A1E]' : 'text-gray-600 dark:text-gray-400'}>{y}</span>
+              <span className="mx-1.5 text-gray-400">–</span>
               <span className="text-lg font-bold tabular-nums text-[#2E5F7F] dark:text-white">{fmtHours(hoursFor(y))}</span>{' '}
               <span className="text-gray-500">hrs</span>
             </span>

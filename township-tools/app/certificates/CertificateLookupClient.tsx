@@ -226,6 +226,39 @@ export function CertificateLookupClient({
     }
   };
 
+  // Certificates behind the term's ITA hours, to add after the form as proof.
+  const termCerts = useMemo(
+    () =>
+      results
+        .filter((c) => termYears.includes(Number(yearOf(c))) && certHours(c) > 0)
+        .sort((a, b) => (a.course.course_date || '').localeCompare(b.course.course_date || '')),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [results, termStart]
+  );
+  const proofCerts = useMemo(
+    () =>
+      termCerts
+        .filter((c) => !c.payment_hold)
+        .map((c) => ({
+          data: {
+            recipient: {
+              first: c.attendee_first,
+              last: c.attendee_last,
+              township: c.attendee_township,
+              county: c.attendee_county,
+            },
+            course: c.course,
+            credential_id: c.credential_id,
+            signatures: c.signatures,
+            org_name: c.course.org_name,
+            logo_url: c.course.logo_url,
+          },
+          verifyUrl: `${typeof window !== 'undefined' ? window.location.origin : ''}/certificates/verify/${encodeURIComponent(c.credential_id)}`,
+        })),
+    [termCerts]
+  );
+  const heldInTerm = termCerts.length - proofCerts.length;
+
   // The form as ITA would fill it in: name and place from the latest
   // certificate, ITA hours for each year of the term.
   const latest = useMemo(
@@ -376,6 +409,8 @@ export function CertificateLookupClient({
                 termYears={termYears}
                 storageKey={`ita_eoctc_${searchedLabel.toLowerCase()}_${termStart}`}
                 fileName={`EOCTC ${termYears[0]}-${termYears[3]} ${latest.attendee_last}.pdf`}
+                proof={proofCerts}
+                heldCount={heldInTerm}
                 onClose={() => setEditing(false)}
               />
             )}
@@ -668,8 +703,8 @@ function EoctcPanel({
         </a>
       </div>
       <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">
-        We fill in your name, township and ITA training hours for each year of the term. Check it, add any training
-        from other providers, then download, sign and upload it.
+        We fill in your name, township and ITA training hours for each year of the term, and add your ITA certificates
+        behind the form as proof. Check it, add any training from other providers, then download, sign and upload it.
       </p>
     </div>
   );

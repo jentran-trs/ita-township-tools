@@ -9,8 +9,11 @@ import {
   EoctcKey,
   downloadFilledEoctc,
   eoctcValue,
+  fitSignature,
 } from '@/lib/certificates/eoctc-pdf';
 import { EOCTC_POSITIONS, SBOA_UPLOAD_URL } from '@/lib/certificates/sboa';
+import { useCertificateStage, type StagedCertificate } from './CertificateStage';
+import { SignaturePad } from './SignaturePad';
 
 const ORDINAL = ['First', 'Second', 'Third', 'Fourth'];
 
@@ -27,6 +30,8 @@ export function EoctcEditor({
   termYears,
   storageKey,
   fileName,
+  proof,
+  heldCount,
   onClose,
 }: {
   initial: EoctcFields;
@@ -34,6 +39,10 @@ export function EoctcEditor({
   termYears: number[];
   storageKey: string;
   fileName: string;
+  // ITA certificates for the term's hours, added behind the form as proof.
+  proof: StagedCertificate[];
+  // Certificates in the term still waiting on payment (not added).
+  heldCount: number;
   onClose: () => void;
 }) {
   const [f, setF] = useState<EoctcFields>(() => {
@@ -46,6 +55,21 @@ export function EoctcEditor({
   const [focus, setFocus] = useState<EoctcKey | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [withProof, setWithProof] = useState(proof.length > 0);
+  const [progress, setProgress] = useState<string | null>(null);
+  // Signature image (PNG data URL) and its pixel size; never saved.
+  const [sig, setSig] = useState<{ png: string; w: number; h: number } | null>(null);
+  const onSignature = (png: string | null) => {
+    if (!png) return setSig(null);
+    const img = new Image();
+    img.onload = () => setSig({ png, w: img.naturalWidth, h: img.naturalHeight });
+    img.src = png;
+    // Date it today when they sign, unless they've typed a date.
+    setF((cur) =>
+      cur.date ? cur : { ...cur, date: new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) }
+    );
+  };
+  const { stage, capture } = useCertificateStage(proof);
 
   useEffect(() => {
     try {
@@ -80,11 +104,16 @@ export function EoctcEditor({
     setBusy(true);
     setError(null);
     try {
-      await downloadFilledEoctc(f, fileName);
+      const jpegs =
+        withProof && proof.length
+          ? await capture((done, total) => setProgress(done < total ? `Adding certificate ${done + 1} of ${total}…` : 'Saving…'))
+          : [];
+      await downloadFilledEoctc(f, fileName, jpegs, sig?.png || null);
     } catch (e: any) {
       setError(e.message || 'Could not make the form');
     } finally {
       setBusy(false);
+      setProgress(null);
     }
   };
 
@@ -157,6 +186,24 @@ export function EoctcEditor({
                   </div>
                 );
               })}
+              {sig &&
+                (() => {
+                  const b = fitSignature(sig.w, sig.h);
+                  return (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={sig.png}
+                      alt="Your signature"
+                      className="absolute"
+                      style={{
+                        left: `${(b.x / EOCTC_PAGE.w) * 100}%`,
+                        top: `${((EOCTC_PAGE.h - b.y - b.height) / EOCTC_PAGE.h) * 100}%`,
+                        width: `${(b.width / EOCTC_PAGE.w) * 100}%`,
+                        height: `${(b.height / EOCTC_PAGE.h) * 100}%`,
+                      }}
+                    />
+                  );
+                })()}
             </div>
           </div>
 
@@ -202,8 +249,38 @@ export function EoctcEditor({
                 ))}
               </div>
             </div>
-            {input('date', 'Date', 'optional — or write it when you sign')}
-            <p className="text-xs text-gray-500">Sign the form after you download it, then upload it at the SBOA gateway.</p>
+            <div className="pt-1">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">Signature</span>
+                <span className="text-xs text-gray-500">optional — or sign it after printing</span>
+              </div>
+              <div className="mt-1">
+                <SignaturePad name={f.name} onChange={onSignature} />
+              </div>
+            </div>
+            {input('date', 'Date', sig ? 'filled in when you signed' : 'optional')}
+            <label className="flex items-start gap-2.5 pt-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={withProof}
+                onChange={(e) => setWithProof(e.target.checked)}
+                disabled={!proof.length}
+                className="mt-1 w-4 h-4 accent-[#2E5F7F]"
+              />
+              <span className="text-sm">
+                <span className="font-semibold text-gray-800 dark:text-gray-200">
+                  Add my ITA certificates as proof ({proof.length})
+                </span>
+                <span className="block text-xs text-gray-500">
+                  One PDF: the form first, then a page for each certificate behind your ITA hours.
+                  {heldCount > 0 &&
+                    ` ${heldCount} certificate${heldCount === 1 ? ' is' : 's are'} waiting on payment and can't be added yet.`}
+                </span>
+              </span>
+            </label>
+            <p className="text-xs text-gray-500">
+              {sig ? 'Download it, then upload the PDF at the SBOA gateway.' : 'Sign it above, or after you download it. Then upload the PDF at the SBOA gateway.'}
+            </p>
             {edited && (
               <button
                 type="button"
@@ -218,6 +295,7 @@ export function EoctcEditor({
 
         <div className="flex flex-wrap items-center gap-2 px-5 py-3 border-t border-gray-200 dark:border-gray-800">
           {error && <span className="text-sm text-red-700 dark:text-red-300 mr-2">{error}</span>}
+          {progress && <span className="text-sm text-gray-600 dark:text-gray-400 mr-2">{progress}</span>}
           <a
             href={SBOA_UPLOAD_URL}
             target="_blank"
@@ -240,10 +318,11 @@ export function EoctcEditor({
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2E5F7F] text-white font-semibold hover:bg-[#244B65] dark:bg-[#3A7699] dark:hover:bg-[#2E5F7F] disabled:opacity-60"
           >
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-            Download PDF
+            {withProof && proof.length ? 'Download form + certificates' : 'Download form'}
           </button>
         </div>
       </div>
+      {withProof && stage}
     </div>
   );
 }

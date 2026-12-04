@@ -1,0 +1,81 @@
+"use client";
+
+import { useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
+import { Certificate, type CertificateData } from './Certificate';
+import { captureCertificate } from './CertificateDownloadButton';
+import { CERT_HEIGHT, CERT_WIDTH } from '@/lib/certificates/theme';
+import { SBOA_UPLOAD_URL } from '@/lib/certificates/sboa';
+
+export type StagedCertificate = { data: Omit<CertificateData, 'qrDataUrl'>; verifyUrl: string };
+
+// Renders several certificates off-screen so they can be captured as images
+// one after another (e.g. to put them behind the EOCTC form). Returns the
+// hidden stage to mount and a capture function.
+export function useCertificateStage(items: StagedCertificate[]) {
+  const nodes = useRef<(HTMLDivElement | null)[]>([]);
+  const [qr, setQr] = useState<Record<string, string>>({});
+  const [sboaQr, setSboaQr] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(
+      items.map((it) =>
+        QRCode.toDataURL(it.verifyUrl, {
+          errorCorrectionLevel: 'M',
+          margin: 1,
+          color: { dark: '#11204A', light: '#00000000' },
+          width: 240,
+        }).then((url) => [it.data.credential_id, url] as const)
+      )
+    )
+      .then((pairs) => !cancelled && setQr(Object.fromEntries(pairs)))
+      .catch(() => {});
+    QRCode.toDataURL(SBOA_UPLOAD_URL, {
+      errorCorrectionLevel: 'M',
+      margin: 1,
+      color: { dark: '#11204A', light: '#FFFFFF' },
+      width: 200,
+    })
+      .then((url) => !cancelled && setSboaQr(url))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [items]);
+
+  const capture = async (onProgress?: (done: number, total: number) => void) => {
+    const out: string[] = [];
+    for (let i = 0; i < items.length; i++) {
+      onProgress?.(i, items.length);
+      const node = nodes.current[i];
+      if (!node) throw new Error('Certificates not ready');
+      out.push(await captureCertificate(node));
+    }
+    onProgress?.(items.length, items.length);
+    return out;
+  };
+
+  const stage = (
+    <div
+      aria-hidden
+      style={{ position: 'fixed', left: -99999, top: 0, width: CERT_WIDTH, pointerEvents: 'none', opacity: 0 }}
+    >
+      {items.map((it, i) => (
+        <div
+          key={it.data.credential_id}
+          ref={(el) => {
+            nodes.current[i] = el;
+          }}
+          style={{ width: CERT_WIDTH, height: CERT_HEIGHT }}
+        >
+          <Certificate
+            data={{ ...it.data, qrDataUrl: qr[it.data.credential_id] || null, sboaQrDataUrl: sboaQr, verifyUrl: it.verifyUrl }}
+          />
+        </div>
+      ))}
+    </div>
+  );
+
+  return { stage, capture, ready: Object.keys(qr).length === items.length };
+}

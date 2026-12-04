@@ -29,11 +29,32 @@ export const EOCTC_FIELDS: { key: EoctcKey; pdf: string; rect: [number, number, 
   { key: 'date', pdf: 'Date', rect: [102.12, 319.2, 243.24, 338.4] },
 ];
 
+// Where a signature image goes: on the signature line, allowed to rise a
+// little above it.
+export const EOCTC_SIGNATURE_BOX: [number, number, number, number] = [306, 321, 546, 362];
+
+// Fit an image of w×h inside the signature box, sitting on the line, centred.
+export function fitSignature(w: number, h: number) {
+  const [x1, y1, x2, y2] = EOCTC_SIGNATURE_BOX;
+  const s = Math.min((x2 - x1) / w, (y2 - y1) / h);
+  const width = w * s;
+  const height = h * s;
+  return { x: x1 + (x2 - x1 - width) / 2, y: y1, width, height };
+}
+
 export function eoctcValue(f: EoctcFields, key: EoctcKey) {
   return key[0] === 'h' && key.length === 2 ? f.hours[Number(key[1])] : (f as any)[key] || '';
 }
 
-export async function downloadFilledEoctc(f: EoctcFields, fileName: string) {
+// The filled-in form, followed by one landscape page per certificate image
+// (JPEG data URLs from captureCertificate) as proof of the hours. The form
+// fields stay fillable.
+export async function downloadFilledEoctc(
+  f: EoctcFields,
+  fileName: string,
+  certificateJpegs: string[] = [],
+  signaturePng: string | null = null
+) {
   const { PDFDocument } = await import('pdf-lib');
   const bytes = await fetch(EOCTC_FORM_URL).then((r) => {
     if (!r.ok) throw new Error('Could not load the form');
@@ -45,6 +66,15 @@ export async function downloadFilledEoctc(f: EoctcFields, fileName: string) {
     try {
       form.getTextField(field.pdf).setText(eoctcValue(f, field.key));
     } catch {}
+  }
+  if (signaturePng) {
+    const png = await pdf.embedPng(signaturePng);
+    pdf.getPage(0).drawImage(png, fitSignature(png.width, png.height));
+  }
+  for (const dataUrl of certificateJpegs) {
+    const jpg = await pdf.embedJpg(dataUrl);
+    const page = pdf.addPage([792, 612]); // 11 × 8.5 in, landscape
+    page.drawImage(jpg, { x: 0, y: 0, width: 792, height: 612 });
   }
   const out = await pdf.save();
   const url = URL.createObjectURL(new Blob([out as BlobPart], { type: 'application/pdf' }));

@@ -67,7 +67,10 @@ export default async function CertificatesLookupPage() {
             Click <strong>Preview &amp; download my form</strong>. We fill in the SBOA&apos;s EOCTC form with your
             ITA training hours for each year of your term.
           </li>
-          <li>Check it and add any training from other providers. Download it and sign it.</li>
+          <li>
+            Check it and add any training from other providers. Download it with your ITA certificates attached as
+            proof, then sign the form.
+          </li>
           <li>
             Upload it to the SBOA gateway by <strong>March 1</strong> each year.
           </li>

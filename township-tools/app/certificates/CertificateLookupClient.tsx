@@ -111,26 +111,11 @@ export function CertificateLookupClient({
   // The lookup the results came from; sent again to save a tick.
   const [searchedBody, setSearchedBody] = useState<Record<string, string> | null>(null);
   const resultsRef = useRef<HTMLElement>(null);
-  // Left pane scrolls on its own on wide screens: show a "More below" cue
-  // until it's scrolled to the end.
+  // Both panes scroll on their own on wide screens: show a "More below" cue
+  // until each is scrolled to the end.
   const asideRef = useRef<HTMLElement>(null);
-  const [moreBelow, setMoreBelow] = useState(false);
-  useEffect(() => {
-    const el = asideRef.current;
-    if (!el) return;
-    const check = () => setMoreBelow(el.scrollHeight - el.scrollTop - el.clientHeight > 24);
-    check();
-    el.addEventListener('scroll', check, { passive: true });
-    const ro = new ResizeObserver(check);
-    ro.observe(el);
-    Array.from(el.children).forEach((c) => ro.observe(c));
-    window.addEventListener('resize', check);
-    return () => {
-      el.removeEventListener('scroll', check);
-      ro.disconnect();
-      window.removeEventListener('resize', check);
-    };
-  }, []);
+  const moreBelow = useMoreBelow(asideRef, []);
+  const moreResults = useMoreBelow(resultsRef, [results, year, query]);
 
   useEffect(() => {
     try {
@@ -391,19 +376,7 @@ export function CertificateLookupClient({
 
         {intro}
 
-        {/* "More below" cue (wide screens, while there's more to scroll). */}
-        <div className={`hidden lg:block sticky bottom-0 h-0 !mt-0 transition-opacity ${moreBelow ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
-          <div className="absolute inset-x-0 bottom-0 -mx-5 sm:-mx-8 -mb-6 h-24 bg-gradient-to-t from-[#FBF8EF] via-[#FBF8EF]/90 to-transparent dark:from-gray-900 dark:via-gray-900/90 flex items-end justify-center pb-4 pointer-events-none">
-            <button
-              type="button"
-              tabIndex={moreBelow ? 0 : -1}
-              onClick={() => asideRef.current?.scrollBy({ top: asideRef.current.clientHeight * 0.7, behavior: 'smooth' })}
-              className="pointer-events-auto inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white dark:bg-gray-800 shadow-md ring-1 ring-black/5 text-sm font-semibold text-[#2E5F7F] dark:text-[#9CC7E0] hover:bg-[#E8F0F5] dark:hover:bg-gray-700"
-            >
-              More below <ChevronDown className="w-4 h-4 animate-bounce" />
-            </button>
-          </div>
-        </div>
+        <MoreBelowCue show={moreBelow} target={asideRef} fade="from-[#FBF8EF] via-[#FBF8EF]/90 dark:from-gray-900 dark:via-gray-900/90" />
       </aside>
 
       {/* Right: the list. Scrolls on its own on larger screens. */}
@@ -553,6 +526,7 @@ export function CertificateLookupClient({
             )}
           </>
         )}
+        <MoreBelowCue show={moreResults} target={resultsRef} fade="from-white via-white/90 dark:from-gray-950 dark:via-gray-950/90" />
       </section>
 
     </div>
@@ -689,122 +663,136 @@ function EoctcPanel({
   filedControl: React.ReactNode;
 }) {
   const step = (n: number) => (
-    <span className="shrink-0 w-6 h-6 rounded-full bg-[#2E5F7F] dark:bg-[#3A7699] text-white text-sm font-bold flex items-center justify-center">
+    <span className="shrink-0 w-5 h-5 rounded-full bg-[#2E5F7F] dark:bg-[#3A7699] text-white text-xs font-bold flex items-center justify-center">
       {n}
     </span>
   );
   return (
-    <div className="rounded-xl bg-[#FBF8EF] dark:bg-gray-900 px-5 py-5">
-      <h2 className="text-lg font-bold text-[#2E5F7F] dark:text-white leading-tight">Your EOCTC form</h2>
-      <p className="text-sm text-gray-600 dark:text-gray-400">SBOA&apos;s Elected Official Certification of Training Courses</p>
+    <div className="rounded-xl bg-[#FBF8EF] dark:bg-gray-900 px-5 py-4">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <h2 className="text-lg font-bold text-[#2E5F7F] dark:text-white">Your EOCTC form</h2>
+        <span className="text-sm text-gray-600 dark:text-gray-400">SBOA&apos;s Elected Official Certification of Training Courses</span>
+      </div>
 
       {/* Reminder for the next form due. */}
-      <div className="mt-4">
+      <p className="mt-1.5 text-sm text-gray-600 dark:text-gray-400">
         {dueFiled ? (
-          <p className="flex items-center gap-2 text-base font-semibold text-green-700 dark:text-green-400">
-            <Check className="w-5 h-5 shrink-0" /> Your {deadline.trainingYear} form is filed.
-          </p>
+          <span className="inline-flex items-center gap-1 text-base font-semibold text-green-700 dark:text-green-400">
+            <Check className="w-4 h-4" /> Your {deadline.trainingYear} form is filed.
+          </span>
         ) : (
-          <p
-            className={`flex items-center gap-2 text-base font-semibold ${
+          <span
+            className={`inline-flex items-center gap-1.5 text-base font-semibold ${
               deadline.yearOver ? 'text-[#8B0000] dark:text-red-300' : 'text-[#2E5F7F] dark:text-[#9CC7E0]'
             }`}
           >
-            <CalendarDays className="w-5 h-5 shrink-0" />
+            <CalendarDays className="w-4 h-4" />
             {deadline.yearOver ? 'Upload your' : 'Your'} {deadline.trainingYear} form {deadline.yearOver ? 'by' : 'is due'}{' '}
-            {longDate(deadline.due)}
-          </p>
-        )}
-        <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-          {dueFiled
-            ? `Your ${deadline.trainingYear + 1} form is due March 1, ${deadline.due.getFullYear() + 1}.`
-            : deadline.yearOver && !hasDueYear
-              ? `No ITA training on file for ${deadline.trainingYear}. Add training from other providers on the form.`
-              : deadline.first
-                ? `Starting with ${deadline.trainingYear}, every township trustee must file this form each year.`
-                : 'File one form each year by March 1 for the year before.'}
-        </p>
-      </div>
+            {longDate(deadline.due)}.
+          </span>
+        )}{' '}
+        {dueFiled
+          ? `Your ${deadline.trainingYear + 1} form is due March 1, ${deadline.due.getFullYear() + 1}.`
+          : deadline.yearOver && !hasDueYear
+            ? `No ITA training on file for ${deadline.trainingYear}.`
+            : deadline.first
+              ? `Starting with ${deadline.trainingYear}, every township trustee must file it each year.`
+              : 'One form each year, due March 1.'}
+      </p>
 
-      {/* ITA hours per year of the term. */}
-      <div className="mt-5">
-        <div className="text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-400">
-          ITA training hours · Term {termYears[0]}–{termYears[3]}
-        </div>
-        <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-y-3 border-y border-black/10 dark:border-white/10 py-3">
-          {termYears.map((y, i) => {
-            const due = !dueFiled && y === deadline.trainingYear;
-            const future = y > deadline.trainingYear;
-            return (
-              <div key={y} className={`px-1 ${future ? 'opacity-60' : ''}`}>
-                <div className="text-sm text-gray-600 dark:text-gray-400">
-                  {ORDINAL[i]} year · <span className="font-semibold text-gray-800 dark:text-gray-200">{y}</span>
-                </div>
-                <div className="text-2xl font-bold tabular-nums text-[#2E5F7F] dark:text-white leading-tight">
-                  {fmtHours(hoursFor(y))} <span className="text-sm font-medium text-gray-500">hrs</span>
-                </div>
-                {due && (
-                  <div className="mt-0.5 text-xs font-semibold text-[#B07A1E]">
-                    Due {deadline.due.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+      {/* ITA hours per year of the term, on one line. */}
+      <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm">
+        <span className="text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-400">
+          ITA hours · Term {termYears[0]}–{termYears[3]}
+        </span>
+        {termYears.map((y, i) => {
+          const due = !dueFiled && y === deadline.trainingYear;
+          const future = y > deadline.trainingYear;
+          return (
+            <span key={y} className={future ? 'opacity-60' : ''} title={`${ORDINAL[i]} year of term`}>
+              <span className={due ? 'font-semibold text-[#B07A1E]' : 'text-gray-600 dark:text-gray-400'}>{y}</span>{' '}
+              <span className="text-lg font-bold tabular-nums text-[#2E5F7F] dark:text-white">{fmtHours(hoursFor(y))}</span>{' '}
+              <span className="text-gray-500">hrs</span>
+            </span>
+          );
+        })}
       </div>
 
       {/* Two steps: get the form, then upload it. */}
-      <ol className="mt-5 grid gap-5 sm:grid-cols-2">
-        <li className="flex gap-3">
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="inline-flex items-center gap-2">
           {step(1)}
-          <div>
-            <button
-              type="button"
-              onClick={onOpen}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2E5F7F] text-white font-semibold hover:bg-[#244B65] dark:bg-[#3A7699] dark:hover:bg-[#2E5F7F]"
-            >
-              <FileText className="w-4 h-4" />
-              Preview &amp; download my form
-            </button>
-            <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-              We fill in your name, township and ITA hours and attach your certificates as proof. Add any other
-              training, then sign.
-            </p>
-          </div>
-        </li>
-        <li className="flex gap-3">
+          <button
+            type="button"
+            onClick={onOpen}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2E5F7F] text-white font-semibold hover:bg-[#244B65] dark:bg-[#3A7699] dark:hover:bg-[#2E5F7F]"
+          >
+            <FileText className="w-4 h-4" />
+            Preview &amp; download my form
+          </button>
+        </span>
+        <span className="inline-flex items-center gap-2">
           {step(2)}
-          <div>
-            <a
-              href={SBOA_UPLOAD_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border-2 border-[#2E5F7F] dark:border-[#9CC7E0] text-[#2E5F7F] dark:text-[#9CC7E0] font-semibold hover:bg-[#2E5F7F]/10"
-            >
-              Upload at the SBOA gateway <ExternalLink className="w-4 h-4" />
-            </a>
-            <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-              Upload the signed form by March 1, then mark it filed here so you know it&apos;s done.
-            </p>
-            <div className="mt-2">
-              {filedControl ||
-                (!deadline.yearOver && (
-                  <span className="text-sm text-gray-500">
-                    You can mark your {deadline.trainingYear} form filed once {deadline.trainingYear} is over.
-                  </span>
-                ))}
-            </div>
-          </div>
-        </li>
-      </ol>
-
-      <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">
-        Rather fill it in yourself?{' '}
+          <a
+            href={SBOA_UPLOAD_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg border-2 border-[#2E5F7F] dark:border-[#9CC7E0] text-[#2E5F7F] dark:text-[#9CC7E0] font-semibold hover:bg-[#2E5F7F]/10"
+          >
+            Upload at the SBOA gateway <ExternalLink className="w-4 h-4" />
+          </a>
+        </span>
+        {filedControl}
+      </div>
+      <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+        We fill in your details and ITA hours and attach your certificates as proof. Add other training, sign, upload
+        by March 1{filedControl ? ', then mark it filed' : ''}.{' '}
         <a href={EOCTC_FORM_URL} target="_blank" rel="noopener noreferrer" className="underline text-[#2E5F7F] dark:text-[#9CC7E0]">
-          Download the blank form
+          Blank form
         </a>
       </p>
+    </div>
+  );
+}
+
+// True while a pane that scrolls on its own has more content below.
+function useMoreBelow(ref: React.RefObject<HTMLElement>, deps: unknown[]) {
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 24);
+    check();
+    el.addEventListener('scroll', check, { passive: true });
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    Array.from(el.children).forEach((c) => ro.observe(c));
+    window.addEventListener('resize', check);
+    return () => {
+      el.removeEventListener('scroll', check);
+      ro.disconnect();
+      window.removeEventListener('resize', check);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return more;
+}
+
+// "More below" button pinned to the bottom of a scrolling pane (wide screens).
+// Must be the pane's last child; the pane has px-5 sm:px-8 py-6.
+function MoreBelowCue({ show, target, fade }: { show: boolean; target: React.RefObject<HTMLElement>; fade: string }) {
+  return (
+    <div className={`hidden lg:block sticky bottom-0 h-0 !mt-0 transition-opacity ${show ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
+      <div className={`absolute inset-x-0 bottom-0 -mx-5 sm:-mx-8 -mb-6 h-24 bg-gradient-to-t ${fade} to-transparent flex items-end justify-center pb-4 pointer-events-none`}>
+        <button
+          type="button"
+          tabIndex={show ? 0 : -1}
+          onClick={() => target.current?.scrollBy({ top: target.current.clientHeight * 0.7, behavior: 'smooth' })}
+          className="pointer-events-auto inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white dark:bg-gray-800 shadow-md ring-1 ring-black/5 text-sm font-semibold text-[#2E5F7F] dark:text-[#9CC7E0] hover:bg-[#E8F0F5] dark:hover:bg-gray-700"
+        >
+          More below <ChevronDown className="w-4 h-4 animate-bounce" />
+        </button>
+      </div>
     </div>
   );
 }

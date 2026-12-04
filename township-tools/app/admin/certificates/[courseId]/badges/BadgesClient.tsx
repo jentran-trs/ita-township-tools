@@ -620,7 +620,7 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
         </label>
       </div>
 
-      {course.badge_checkin_enabled && course.has_pin && <ScannerLink courseId={course.id} />}
+      {course.badge_checkin_enabled && course.has_pin && <ScannerLink courseId={course.id} eventName={course.name} />}
 
       <div className="flex items-center gap-3 mt-5">
         <button type="button" onClick={save} disabled={saving} className={btn + ' bg-amber-500 text-white hover:bg-amber-600'}>
@@ -2005,7 +2005,7 @@ function PartialCreditCell({
   );
 }
 
-function ScannerLink({ courseId }: { courseId: string }) {
+function ScannerLink({ courseId, eventName }: { courseId: string; eventName: string }) {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   return (
     <div className="mt-5 bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-lg p-3 text-sm space-y-3">
@@ -2024,7 +2024,72 @@ function ScannerLink({ courseId }: { courseId: string }) {
         url={`${origin}/scan/${courseId}/find`}
         note="Open it on a touchscreen tablet at check-in and enter the same PIN once. Attendees type their last name to see their badge number; it clears itself 7 seconds after the last touch. It shows only name, township/company and badge number, and records nothing."
       />
+      <SignupLinkRow courseId={courseId} eventName={eventName} />
       <p className="text-xs text-gray-500">No Township Tools login needed for any of these. Send the PIN separately from the link.</p>
+    </div>
+  );
+}
+
+/** Walk-in sign-up on their own phone: the link, its QR code and a sign to print for the registration table. */
+function SignupLinkRow({ courseId, eventName }: { courseId: string; eventName: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [qr, setQr] = useState<string | null>(null);
+  useEffect(() => {
+    fetch(`/api/admin/certificates/courses/${courseId}/register-link`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => j?.url && setUrl(j.url))
+      .catch(() => {});
+  }, [courseId]);
+  useEffect(() => {
+    if (!url) return;
+    import('qrcode')
+      .then((m) => m.default.toDataURL(url, { margin: 1, width: 800, errorCorrectionLevel: 'M' }))
+      .then(setQr)
+      .catch(() => setQr(null));
+  }, [url]);
+  if (!url) return null;
+  const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  const printSign = () => {
+    if (!qr) return;
+    const w = window.open('', '_blank');
+    if (!w) return;
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Walk-in sign-up</title><style>
+      @page { size: letter portrait; margin: 0.6in; }
+      body { font-family: Arial, Helvetica, sans-serif; color: #1B2E5B; text-align: center; margin: 0; }
+      h1 { font-size: 54pt; margin: 0.3in 0 0.1in; } p { font-size: 22pt; margin: 0.08in 0; color: #333; }
+      .ev { font-size: 18pt; font-weight: bold; color: #1B2E5B; margin-bottom: 0.25in; }
+      img { width: 5.2in; height: 5.2in; image-rendering: pixelated; margin: 0.2in auto; display: block; }
+    </style></head><body>
+      <div class="ev">${esc(eventName)}</div>
+      <h1>Not registered?</h1>
+      <p>Scan with your phone camera to sign up.</p>
+      <img src="${qr}" alt="">
+      <p>Then come to the Registration Table to pay and pick up your badge.</p>
+      <script>window.onload = () => { window.print(); };</script>
+    </body></html>`);
+    w.document.close();
+  };
+  return (
+    <div>
+      <ShareLinkRow
+        title="Walk-in sign-up on their own phone (QR code)"
+        url={url}
+        note="Walk-ins scan the QR code and fill in the form on their phone, so nobody waits for the tablet. They appear in the scanner's Pending walk-in registrations. The same QR code is on the Find my badge number screen and the scanner. Anyone with this link can add themselves as a walk-in for this event, nothing else."
+      />
+      {qr && (
+        <div className="mt-2 flex items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={qr} alt="Sign-up QR code" className="w-28 h-28 border border-gray-200 bg-white" style={{ imageRendering: 'pixelated' }} />
+          <div className="flex flex-col items-start gap-1.5">
+            <button type="button" onClick={printSign} className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline">
+              <Printer className="w-3.5 h-3.5" /> Print a sign for the table
+            </button>
+            <a href={qr} download="walk-in-sign-up-qr.png" className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline">
+              <Download className="w-3.5 h-3.5" /> Download QR code
+            </a>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

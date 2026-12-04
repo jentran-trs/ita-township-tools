@@ -1,26 +1,49 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'crypto';
 import { createServerSupabaseClient } from '@/lib/supabase';
-import { requireScanSession } from '@/lib/badges/scan-session';
+import { isRegisterKey, loadScanCourse, requireScanSession } from '@/lib/badges/scan-session';
 import { generateBadgeToken } from '@/lib/badges/token';
 import { assignWalkInNumbers } from '@/lib/badges/badge-numbers';
+import { formatCourseDates } from '@/lib/certificates/date-range';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const TYPES = ['Attendee', 'Sponsor', 'Speaker', 'Resource Vendor', 'Staff'];
 const text = (v: unknown, max: number) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
+const badLink = () =>
+  NextResponse.json({ error: "This sign-up link doesn't work. Please ask at the Registration Table." }, { status: 403 });
 
-// POST — a walk-in registers themselves on the check-in tablet (the Find My
-// Badge Number screen, unlocked with the event PIN). No payment here: they
-// wait in the scanner's "Waiting at the desk" list until the desk records
-// payment, checks them in and prints their label.
-// Body: { first_name, last_name, email, title?, registrant_type?, township?, county?, organization? }
-export async function POST(req: Request, { params }: { params: { courseId: string } }) {
-  const s = await requireScanSession(params.courseId);
+// GET ?k= — the event name and date for the phone sign-up page.
+export async function GET(req: Request, { params }: { params: { courseId: string } }) {
+  const k = new URL(req.url).searchParams.get('k');
+  if (!isRegisterKey(params.courseId, k)) return badLink();
+  const s = await loadScanCourse(params.courseId);
   if (s.error) return s.error;
+  return NextResponse.json(
+    { name: s.course.name, tagline: s.course.badge_tagline || null, dates: formatCourseDates(s.course.course_date, s.course.course_end_date) },
+    { headers: { 'Cache-Control': 'no-store' } }
+  );
+}
+
+// POST — a walk-in registers themselves, either on the check-in tablet (the
+// Find My Badge Number screen, unlocked with the event PIN) or on their own
+// phone from the sign-up QR code (body.k, the link's key). No payment here:
+// they wait in the scanner's "Pending walk-in registrations" until the desk
+// records payment, checks them in and prints their label.
+// Body: { first_name, last_name, email, title?, registrant_type?, township?, county?, organization?, k? }
+export async function POST(req: Request, { params }: { params: { courseId: string } }) {
   const body = await req.json().catch(() => null);
   if (!body) return NextResponse.json({ error: 'Missing details' }, { status: 400 });
+
+  let s;
+  if (body.k !== undefined) {
+    if (!isRegisterKey(params.courseId, body.k)) return badLink();
+    s = await loadScanCourse(params.courseId);
+  } else {
+    s = await requireScanSession(params.courseId);
+  }
+  if (s.error) return s.error;
 
   const first = text(body.first_name, 100);
   const last = text(body.last_name, 100);
@@ -32,6 +55,20 @@ export async function POST(req: Request, { params }: { params: { courseId: strin
   const type = TYPES.includes(body.registrant_type) ? body.registrant_type : 'Attendee';
 
   const supabase = createServerSupabaseClient();
+
+  // Already on the list (sent the form twice, or registered ahead in AMO):
+  // don't add them again.
+  const { data: same } = await supabase
+    .from('cert_registrants')
+    .select('id, email, first_name, last_name, self_registered_at, cancelled_at')
+    .eq('course_id', s.course.id)
+    .ilike('email', email);
+  const lc = (v: string | null) => (v || '').trim().toLowerCase();
+  const match = (same || []).find((r: any) => !r.cancelled_at && lc(r.email) === email && lc(r.first_name) === lc(first) && lc(r.last_name) === lc(last));
+  if (match) {
+    return NextResponse.json({ ok: true, first_name: first, already: match.self_registered_at ? 'walk_in' : 'registered' });
+  }
+
   // Events that track payment (AMO file had Balance Due): walk-ins owe until the desk records it.
   const { count } = await supabase
     .from('cert_registrants')

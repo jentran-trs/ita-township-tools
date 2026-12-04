@@ -11,6 +11,7 @@ import { badgeNumberLabel } from '@/lib/badges/badge-numbers';
 import { formatCourseDates } from '@/lib/certificates/date-range';
 import { deliverLabel, renderNiimbotLabel } from '@/lib/badges/niimbot-label';
 import { DOOR_METHOD_LABEL, DoorPayment, PaymentSheet, PriorDebtSheet } from './PaymentFields';
+import { useSignupQr } from './signup-qr';
 import {
   ScannerState,
   RosterPerson,
@@ -377,6 +378,30 @@ function ScanScreen({
     return state.roster.filter((p) => p.self_registered && !scanned.has(p.id) && !p.cancelled);
   }, [state.roster, state.scans]);
   const [finishFor, setFinishFor] = useState<RosterPerson | null>(null);
+  // The list of pending walk-ins (tablet or phone sign-ups), and the sign-up QR code.
+  const [pendingOpen, setPendingOpen] = useState(false);
+  const [signupOpen, setSignupOpen] = useState(false);
+  // Their NIIMBOT label (shared to the NIIMBOT app, or downloaded).
+  const saveLabel = async (p: RosterPerson) => {
+    try {
+      const fresh = state.roster.find((x) => x.id === p.id) || p;
+      const blob = await renderNiimbotLabel({
+        numberLabel: badgeNumberLabel(fresh) || null,
+        firstName: fresh.first_name,
+        lastName: fresh.last_name,
+        title: fresh.title,
+        township: fresh.township,
+        county: fresh.county,
+        organization: fresh.organization,
+        badgeToken: fresh.badge_token,
+        eventName: event.name,
+        tagline: event.tagline ?? null,
+      });
+      await deliverLabel(blob, `label-${fresh.last_name}-${fresh.first_name}.png`.replace(/\s+/g, '-'));
+    } catch (e: any) {
+      show({ kind: 'error', title: 'Could not make the label', detail: e.message });
+    }
+  };
   const audio = useRef<AudioContext | null>(null);
   const today = easternDate(new Date());
   const isEventDay = event.days.includes(today);
@@ -645,42 +670,38 @@ function ScanScreen({
         </div>
       )}
 
-      {waiting.length > 0 && (
-        <div className="px-3 pt-2">
-          <div className="bg-amber-50 border-2 border-amber-400 rounded-xl p-3">
-            <div className="flex items-center gap-2 text-xl font-bold text-amber-900">
-              <Tablet className="w-6 h-6" /> Waiting at the desk ({waiting.length})
-            </div>
-            <p className="text-base text-amber-900 mb-2">Registered on the tablet. Tap a name to take payment, check in and print their label.</p>
-            <div className="flex flex-col gap-2">
-              {waiting.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setFinishFor(p)}
-                  className="w-full flex items-center justify-between gap-3 px-4 py-3 bg-white border-2 border-amber-300 rounded-xl text-left"
-                >
-                  <span className="min-w-0">
-                    <span className="block text-xl font-bold leading-tight">
-                      {p.first_name} {p.last_name}
-                    </span>
-                    <span className="block text-base text-gray-600">
-                      {[p.registrant_type && p.registrant_type !== 'Attendee' ? p.registrant_type : null, townshipLabel(p.township) || p.organization]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                  </span>
-                  {badgeNumberLabel(p) && <span className="flex-shrink-0 text-lg font-extrabold text-[#C1272D]">{badgeNumberLabel(p)}</span>}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Walk-ins who signed up on the tablet or their phone, waiting for payment and their label. */}
+      <div className="px-3 pt-2">
+        <button
+          type="button"
+          onClick={() => setPendingOpen(true)}
+          className={`w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl border-2 text-left ${
+            waiting.length ? 'bg-amber-50 border-amber-400 text-amber-900' : 'bg-white border-gray-200 text-gray-600'
+          }`}
+        >
+          <span className="flex items-center gap-2 text-xl font-bold">
+            <Tablet className="w-6 h-6 shrink-0" /> Pending walk-in registrations
+          </span>
+          <span
+            className={`shrink-0 min-w-[2.5rem] px-2.5 py-1 rounded-full text-center text-xl font-extrabold ${
+              waiting.length ? 'bg-amber-500 text-white' : 'bg-gray-100 text-gray-500'
+            }`}
+          >
+            {waiting.length}
+          </span>
+        </button>
+      </div>
 
       <div className="px-3 pt-2">
         <button type="button" onClick={() => setSheet('walkin')} className="w-full flex items-center justify-center gap-2.5 py-2 bg-white rounded-xl font-bold text-2xl shadow-sm">
           <UserPlus className="w-7 h-7" /> Add walk-in
+        </button>
+        <button
+          type="button"
+          onClick={() => setSignupOpen(true)}
+          className="w-full mt-2 flex items-center justify-center gap-2 py-2 text-lg font-semibold text-[#1B2E5B] underline underline-offset-2"
+        >
+          <QrCode className="w-5 h-5" /> Walk-in sign-up QR code
         </button>
       </div>
 
@@ -698,26 +719,7 @@ function ScanScreen({
         <div className="px-3 pt-2">
           <button
             type="button"
-            onClick={async () => {
-              try {
-                const fresh = state.roster.find((x) => x.id === lastWalkIn.id) || lastWalkIn;
-                const blob = await renderNiimbotLabel({
-                  numberLabel: badgeNumberLabel(fresh) || null,
-                  firstName: lastWalkIn.first_name,
-                  lastName: lastWalkIn.last_name,
-                  title: lastWalkIn.title,
-                  township: lastWalkIn.township,
-                  county: lastWalkIn.county,
-                  organization: lastWalkIn.organization,
-                  badgeToken: lastWalkIn.badge_token,
-                  eventName: event.name,
-                  tagline: event.tagline ?? null,
-                });
-                await deliverLabel(blob, `label-${lastWalkIn.last_name}-${lastWalkIn.first_name}.png`.replace(/\s+/g, '-'));
-              } catch (e: any) {
-                show({ kind: 'error', title: 'Could not make the label', detail: e.message });
-              }
-            }}
+            onClick={() => saveLabel(lastWalkIn)}
             className="w-full py-3 px-4 bg-amber-500 text-white rounded-xl text-center leading-snug"
           >
             <span className="block font-semibold">Save NIIMBOT label with QR code</span>
@@ -745,6 +747,11 @@ function ScanScreen({
           onDone={(checkIn, pay) => {
             const person = finishFor;
             setFinishFor(null);
+            // Save their label now, then back to the list for the next one.
+            const left = waiting.filter((x) => x.id !== person.id).length + (checkIn ? 0 : 1);
+            saveLabel(person).finally(() => {
+              if (left > 0) setPendingOpen(true);
+            });
             if (pay) queuePayment(person.id, pay);
             setLastWalkIn(person);
             if (checkIn) {
@@ -765,11 +772,28 @@ function ScanScreen({
               title: `${person.first_name} ${person.last_name} ${checkIn ? 'checked in' : 'saved'}`,
               detail:
                 (tracksPayment && !pay && person.payment_status === 'due' ? 'No payment collected; listed for follow-up. ' : '') +
-                'Print their NIIMBOT label below.',
+                'Label sent to NIIMBOT. To print it again, use the button below.',
             });
           }}
         />
       )}
+
+      {pendingOpen && (
+        <PendingWalkInsSheet
+          people={waiting}
+          onClose={() => setPendingOpen(false)}
+          onPick={(p) => {
+            setPendingOpen(false);
+            setFinishFor(p);
+          }}
+          onShowQr={() => {
+            setPendingOpen(false);
+            setSignupOpen(true);
+          }}
+        />
+      )}
+
+      {signupOpen && <SignupQrSheet courseId={event.id} eventName={event.name} onClose={() => setSignupOpen(false)} />}
 
       {shareOpen && <ShareScannerSheet courseId={event.id} eventName={event.name} onClose={() => setShareOpen(false)} />}
 
@@ -1198,8 +1222,88 @@ function FinishWalkInSheet({
           onClick={() => onDone(checkIn, owes && payMethod !== 'none' ? { method: payMethod } : null)}
           className="w-full py-3.5 text-2xl font-bold bg-[#1B2E5B] text-white rounded-xl"
         >
-          {checkIn ? 'Check in' : 'Save'}
+          {checkIn ? 'Check in & print label' : 'Save & print label'}
         </button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Walk-ins who signed up on the tablet or their phone: pick one to take payment, check in and print their label. */
+function PendingWalkInsSheet({
+  people,
+  onClose,
+  onPick,
+  onShowQr,
+}: {
+  people: RosterPerson[];
+  onClose: () => void;
+  onPick: (p: RosterPerson) => void;
+  onShowQr: () => void;
+}) {
+  return (
+    <Sheet title={`Pending walk-in registrations (${people.length})`} onClose={onClose}>
+      {people.length ? (
+        <>
+          <p className="text-base text-gray-600 mb-3">Signed up on the tablet or their phone. Tap a name to take payment, check in and print their label.</p>
+          <div className="flex flex-col gap-2">
+            {people.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => onPick(p)}
+                className="w-full flex items-center justify-between gap-3 px-4 py-3 bg-white border-2 border-amber-300 rounded-xl text-left"
+              >
+                <span className="min-w-0">
+                  <span className="block text-xl font-bold leading-tight">
+                    {p.first_name} {p.last_name}
+                  </span>
+                  <span className="block text-base text-gray-600">
+                    {[p.registrant_type && p.registrant_type !== 'Attendee' ? p.registrant_type : null, townshipLabel(p.township) || p.organization]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </span>
+                {badgeNumberLabel(p) && <span className="flex-shrink-0 text-lg font-extrabold text-[#C1272D]">{badgeNumberLabel(p)}</span>}
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="text-center space-y-3 py-2">
+          <p className="text-xl font-semibold">No one waiting right now.</p>
+          <p className="text-base text-gray-600">Walk-ins who sign up on the tablet or their phone show up here within a few seconds.</p>
+          <button type="button" onClick={onShowQr} className="inline-flex items-center gap-2 text-lg font-semibold text-[#1B2E5B] underline underline-offset-2">
+            <QrCode className="w-5 h-5" /> Show the sign-up QR code
+          </button>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+/** Big QR code for walk-ins to sign up on their own phone. Kept on the phone for when there's no signal. */
+function SignupQrSheet({ courseId, eventName, onClose }: { courseId: string; eventName: string; onClose: () => void }) {
+  const { src, error } = useSignupQr(courseId);
+  return (
+    <Sheet title="Walk-in sign-up" onClose={onClose}>
+      <div className="text-center space-y-3">
+        <div>
+          <p className="text-2xl font-bold">Not registered?</p>
+          <p className="text-xl">Scan to sign up on your phone</p>
+          <p className="text-base text-gray-600 truncate">{eventName}</p>
+        </div>
+        <div className="flex justify-center">
+          {src ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={src} alt="QR code to sign up" className="w-80 h-80 max-w-full" style={{ imageRendering: 'pixelated' }} />
+          ) : (
+            <div className="w-80 h-80 max-w-full bg-gray-100 rounded-xl flex items-center justify-center p-6 text-lg text-gray-600">
+              {error || 'Loading…'}
+            </div>
+          )}
+        </div>
+        <p className="text-base text-gray-600">Then come to the desk to pay and get your badge.</p>
       </div>
     </Sheet>
   );

@@ -44,9 +44,10 @@ export function setSessionCookie(res: NextResponse, courseId: string, pinVersion
  * Route guard for scanner APIs. Returns the course row when the request has a
  * valid session for it, or a 401/404/409 response to return as-is.
  */
-export async function requireScanSession(
-  courseId: string
-): Promise<{ course: any; error?: never } | { course?: never; error: NextResponse }> {
+type CourseResult = { course: any; error?: never } | { course?: never; error: NextResponse };
+
+/** The event, if it exists and has badge check-in turned on with a PIN. */
+export async function loadScanCourse(courseId: string): Promise<CourseResult> {
   const supabase = createServerSupabaseClient();
   const { data: course } = await supabase
     .from('cert_courses')
@@ -57,6 +58,32 @@ export async function requireScanSession(
   if (!course.badge_checkin_enabled || !course.scanner_pin_hash) {
     return { error: NextResponse.json({ error: 'Scanning is turned off for this event' }, { status: 409 }) };
   }
+  return { course };
+}
+
+// Walk-in sign-up on their own phone (the QR code on the registration sign).
+// The link carries this key, so only people who see the sign can use it. It
+// lets them add themselves as a walk-in and nothing else. It doesn't change
+// with the PIN, so a printed sign keeps working.
+export function registerKey(courseId: string): string {
+  return sign(`register.${courseId}`).slice(0, 24);
+}
+
+export function isRegisterKey(courseId: string, key: unknown): boolean {
+  if (typeof key !== 'string' || !key) return false;
+  const a = Buffer.from(key);
+  const b = Buffer.from(registerKey(courseId));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+export function registerUrl(origin: string, courseId: string): string {
+  return `${origin}/scan/${courseId}/register?k=${registerKey(courseId)}`;
+}
+
+export async function requireScanSession(courseId: string): Promise<CourseResult> {
+  const loaded = await loadScanCourse(courseId);
+  if (loaded.error) return loaded;
+  const course = loaded.course;
 
   const raw = cookies().get(cookieName(courseId))?.value;
   const unauthorized = { error: NextResponse.json({ error: 'Enter the event PIN', code: 'pin_required' }, { status: 401 }) };

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronUp, Delete, Maximize, Minimize, Search, UserPlus, X } from 'lucide-react';
 import { RegisterForm } from './RegisterForm';
+import { useSignupQr } from '../signup-qr';
 
 type Person = { first: string; last: string; place: string; number: number };
 type Data = { event: { name: string }; people: Person[]; savedAt: number };
@@ -316,12 +317,16 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
 
       <main className="flex-1 min-h-0 overflow-y-auto px-6 py-4">
         {term.replace(/[^a-z]/g, '').length < MIN_LETTERS ? (
-          <div className="text-center pt-8 text-gray-500">
-            <p className="text-3xl font-semibold">Type your last name on the keyboard below.</p>
-            <p className="text-xl mt-3">Your badge number will appear here.</p>
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-x-12 gap-y-4 text-gray-500">
+            <div className="text-center">
+              <p className="text-3xl font-semibold">Type your last name on the keyboard below.</p>
+              <p className="text-xl mt-3">Your badge number will appear here.</p>
+            </div>
+            <SignupQr courseId={courseId} />
           </div>
         ) : matches.length === 0 ? (
-          <div className="text-center pt-8">
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-x-12 gap-y-4">
+          <div className="text-center max-w-2xl">
             <p className="text-4xl font-bold" style={{ color: NAVY }}>
               Can&apos;t find your name?
             </p>
@@ -337,6 +342,8 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
             >
               <UserPlus className="w-9 h-9" /> Register
             </button>
+          </div>
+            <SignupQr courseId={courseId} />
           </div>
         ) : matches.length === 1 ? (
           <BigResult p={matches[0]} />
@@ -440,6 +447,25 @@ function BigResult({ p }: { p: Person }) {
         <div className="font-extrabold leading-none" style={{ color: RED, fontSize: 'clamp(6rem, 18vw, 13rem)' }}>
           #{p.number}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Walk-ins can scan this and sign up on their own phone instead of waiting for the tablet. */
+function SignupQr({ courseId }: { courseId: string }) {
+  const { src } = useSignupQr(courseId);
+  if (!src) return null;
+  return (
+    <div className="flex items-center gap-4 bg-white rounded-2xl border-2 border-gray-200 p-3 text-left flex-shrink-0">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="QR code to sign up on your phone" className="w-32 h-32 flex-shrink-0" style={{ imageRendering: 'pixelated' }} />
+      <div className="pr-2">
+        <p className="text-2xl font-bold" style={{ color: NAVY }}>
+          Not registered?
+        </p>
+        <p className="text-xl text-gray-700 mt-1">Scan to sign up</p>
+        <p className="text-xl text-gray-700">on your phone</p>
       </div>
     </div>
   );

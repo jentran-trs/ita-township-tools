@@ -69,8 +69,7 @@ export default async function CertificatesLookupPage() {
           </li>
           <li>Check it and add any training from other providers. Download it and sign it.</li>
           <li>
-            Upload it to the SBOA gateway by <strong>March 1</strong> each year, starting with your 2027 training
-            (due March 1, 2028).
+            Upload it to the SBOA gateway by <strong>March 1</strong> each year.
           </li>
           <li>
             Click <strong>Mark filed</strong> so you know it&apos;s done.

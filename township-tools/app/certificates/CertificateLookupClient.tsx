@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, Check, ChevronDown, Clock, ExternalLink, FileText, Loader2, Mail, Search, User, X } from 'lucide-react';
+import { Award, CalendarDays, Check, ChevronDown, Clock, ExternalLink, FileText, Loader2, Mail, Search, User, X } from 'lucide-react';
 import { CertificateDownloadButton } from '@/components/certificates/CertificateDownloadButton';
 import { townshipLabel } from '@/lib/certificates/township';
 import { formatCourseDates } from '@/lib/certificates/date-range';
@@ -676,90 +676,114 @@ function EoctcPanel({
   hoursFor: (y: number) => number;
   onOpen: () => void;
 }) {
+  const step = (n: number) => (
+    <span className="shrink-0 w-6 h-6 rounded-full bg-[#2E5F7F] dark:bg-[#3A7699] text-white text-sm font-bold flex items-center justify-center">
+      {n}
+    </span>
+  );
   return (
-    <div className="rounded-xl bg-[#FBF8EF] dark:bg-gray-900 px-5 py-4">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className="text-lg font-bold text-[#2E5F7F] dark:text-white">Your EOCTC form</h2>
-        <span className="text-sm text-gray-600 dark:text-gray-400">
-          SBOA&apos;s Elected Official Certification of Training Courses
-        </span>
-      </div>
+    <div className="rounded-xl bg-[#FBF8EF] dark:bg-gray-900 px-5 py-5">
+      <h2 className="text-lg font-bold text-[#2E5F7F] dark:text-white leading-tight">Your EOCTC form</h2>
+      <p className="text-sm text-gray-600 dark:text-gray-400">SBOA&apos;s Elected Official Certification of Training Courses</p>
 
       {/* Reminder for the next form due. */}
-      <div className="mt-2 text-base">
+      <div className="mt-4">
         {dueFiled ? (
-          <span className="inline-flex items-center gap-1.5 text-green-700 dark:text-green-400 font-semibold">
-            <Check className="w-4 h-4" /> Your {deadline.trainingYear} form is filed. Your {deadline.trainingYear + 1} form is
-            due March 1, {deadline.due.getFullYear() + 1}.
-          </span>
-        ) : deadline.yearOver ? (
-          <span className="font-semibold text-[#8B0000] dark:text-red-300">
-            Upload your {deadline.trainingYear} form to the SBOA gateway by {longDate(deadline.due)}.
-            {!hasDueYear && (
-              <span className="font-normal text-gray-600 dark:text-gray-400"> (No ITA training in {deadline.trainingYear}.)</span>
-            )}
-          </span>
+          <p className="flex items-center gap-2 text-base font-semibold text-green-700 dark:text-green-400">
+            <Check className="w-5 h-5 shrink-0" /> Your {deadline.trainingYear} form is filed.
+          </p>
         ) : (
-          <span className="text-gray-700 dark:text-gray-300">
-            <span className="font-semibold text-[#2E5F7F] dark:text-[#9CC7E0]">
-              Your {deadline.trainingYear} form is due {longDate(deadline.due)}.
-            </span>{' '}
-            {deadline.first
-              ? `Starting with ${deadline.trainingYear}, every township trustee must file this form each year. Your hours fill in as you get certificates.`
-              : 'Your hours fill in as you get certificates.'}
-          </span>
+          <p
+            className={`flex items-center gap-2 text-base font-semibold ${
+              deadline.yearOver ? 'text-[#8B0000] dark:text-red-300' : 'text-[#2E5F7F] dark:text-[#9CC7E0]'
+            }`}
+          >
+            <CalendarDays className="w-5 h-5 shrink-0" />
+            {deadline.yearOver ? 'Upload your' : 'Your'} {deadline.trainingYear} form {deadline.yearOver ? 'by' : 'is due'}{' '}
+            {longDate(deadline.due)}
+          </p>
         )}
+        <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+          {dueFiled
+            ? `Your ${deadline.trainingYear + 1} form is due March 1, ${deadline.due.getFullYear() + 1}.`
+            : deadline.yearOver && !hasDueYear
+              ? `No ITA training on file for ${deadline.trainingYear}. Add training from other providers on the form.`
+              : deadline.first
+                ? `Starting with ${deadline.trainingYear}, every township trustee must file this form each year.`
+                : 'File one form each year by March 1 for the year before.'}
+        </p>
       </div>
 
-      {/* Hours per year of the term. */}
-      <div className="mt-4 flex flex-wrap items-end gap-x-6 gap-y-3">
-        <div>
-          <div className="text-xs font-semibold uppercase tracking-wide text-gray-700 dark:text-gray-300">Term</div>
-          <div className="text-xl font-bold text-[#2E5F7F] dark:text-white">
-            {termYears[0]}–{termYears[3]}
-          </div>
+      {/* ITA hours per year of the term. */}
+      <div className="mt-5">
+        <div className="text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-400">
+          ITA training hours · Term {termYears[0]}–{termYears[3]}
         </div>
-        {termYears.map((y, i) => (
-          <div key={y} className="text-center">
-            <div className="text-xs font-semibold uppercase tracking-wide text-gray-700 dark:text-gray-300">
-              {ORDINAL[i]} year · {y}
-            </div>
-            <div className="text-xl font-bold tabular-nums text-[#2E5F7F] dark:text-white">
-              {fmtHours(hoursFor(y))} <span className="text-sm font-medium text-gray-500">hrs</span>
-            </div>
-          </div>
-        ))}
+        <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-y-3 border-y border-black/10 dark:border-white/10 py-3">
+          {termYears.map((y, i) => {
+            const due = !dueFiled && y === deadline.trainingYear;
+            const future = y > deadline.trainingYear;
+            return (
+              <div key={y} className={`px-1 ${future ? 'opacity-60' : ''}`}>
+                <div className="text-sm text-gray-600 dark:text-gray-400">
+                  {ORDINAL[i]} year · <span className="font-semibold text-gray-800 dark:text-gray-200">{y}</span>
+                </div>
+                <div className="text-2xl font-bold tabular-nums text-[#2E5F7F] dark:text-white leading-tight">
+                  {fmtHours(hoursFor(y))} <span className="text-sm font-medium text-gray-500">hrs</span>
+                </div>
+                {due && (
+                  <div className="mt-0.5 text-xs font-semibold text-[#B07A1E]">
+                    Due {deadline.due.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={onOpen}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2E5F7F] text-white font-semibold hover:bg-[#244B65] dark:bg-[#3A7699] dark:hover:bg-[#2E5F7F]"
-        >
-          <FileText className="w-4 h-4" />
-          Preview &amp; download my form
-        </button>
-        <a
-          href={SBOA_UPLOAD_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border-2 border-[#2E5F7F] dark:border-[#9CC7E0] text-[#2E5F7F] dark:text-[#9CC7E0] font-semibold hover:bg-[#2E5F7F]/10"
-        >
-          Upload at the SBOA gateway <ExternalLink className="w-4 h-4" />
+      {/* Two steps: get the form, then upload it. */}
+      <ol className="mt-5 grid gap-5 sm:grid-cols-2">
+        <li className="flex gap-3">
+          {step(1)}
+          <div>
+            <button
+              type="button"
+              onClick={onOpen}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2E5F7F] text-white font-semibold hover:bg-[#244B65] dark:bg-[#3A7699] dark:hover:bg-[#2E5F7F]"
+            >
+              <FileText className="w-4 h-4" />
+              Preview &amp; download my form
+            </button>
+            <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+              We fill in your name, township and ITA hours and attach your certificates as proof. Add any other
+              training, then sign.
+            </p>
+          </div>
+        </li>
+        <li className="flex gap-3">
+          {step(2)}
+          <div>
+            <a
+              href={SBOA_UPLOAD_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border-2 border-[#2E5F7F] dark:border-[#9CC7E0] text-[#2E5F7F] dark:text-[#9CC7E0] font-semibold hover:bg-[#2E5F7F]/10"
+            >
+              Upload at the SBOA gateway <ExternalLink className="w-4 h-4" />
+            </a>
+            <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+              Upload the signed form by March 1, then click &ldquo;Mark {deadline.trainingYear} form filed&rdquo; in your list below.
+            </p>
+          </div>
+        </li>
+      </ol>
+
+      <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">
+        Rather fill it in yourself?{' '}
+        <a href={EOCTC_FORM_URL} target="_blank" rel="noopener noreferrer" className="underline text-[#2E5F7F] dark:text-[#9CC7E0]">
+          Download the blank form
         </a>
-        <a
-          href={EOCTC_FORM_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 px-2 text-sm text-gray-600 dark:text-gray-400 underline"
-        >
-          Blank form
-        </a>
-      </div>
-      <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">
-        We fill in your name, township and ITA training hours for each year of the term, and add your ITA certificates
-        behind the form as proof. Check it, add any training from other providers, then download, sign and upload it.
       </p>
     </div>
   );

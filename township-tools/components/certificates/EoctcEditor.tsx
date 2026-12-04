@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Download, ExternalLink, Loader2, RotateCcw, X } from 'lucide-react';
 import {
   EOCTC_FIELDS,
@@ -31,7 +31,7 @@ export function EoctcEditor({
   storageKey,
   fileName,
   proof,
-  heldCount,
+  heldYears,
   onClose,
 }: {
   initial: EoctcFields;
@@ -39,10 +39,11 @@ export function EoctcEditor({
   termYears: number[];
   storageKey: string;
   fileName: string;
-  // ITA certificates for the term's hours, added behind the form as proof.
-  proof: StagedCertificate[];
-  // Certificates in the term still waiting on payment (not added).
-  heldCount: number;
+  // ITA certificates in the term, added behind the form as proof for the
+  // years that have hours on the form.
+  proof: (StagedCertificate & { year: number })[];
+  // Years of certificates in the term still waiting on payment (not added).
+  heldYears: number[];
   onClose: () => void;
 }) {
   const [f, setF] = useState<EoctcFields>(() => {
@@ -55,7 +56,16 @@ export function EoctcEditor({
   const [focus, setFocus] = useState<EoctcKey | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [withProof, setWithProof] = useState(proof.length > 0);
+  // Attach certificates only for the years with hours filled in on the form.
+  const filledYears = termYears.filter((_, i) => f.hours[i].trim() !== '');
+  const filledKey = filledYears.join(',');
+  const proofNow = useMemo(
+    () => proof.filter((p) => filledYears.includes(p.year)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [proof, filledKey]
+  );
+  const heldCount = heldYears.filter((y) => filledYears.includes(y)).length;
+  const [withProof, setWithProof] = useState(true);
   const [progress, setProgress] = useState<string | null>(null);
   // Signature image (PNG data URL) and its pixel size; never saved.
   const [sig, setSig] = useState<{ png: string; w: number; h: number } | null>(null);
@@ -69,7 +79,7 @@ export function EoctcEditor({
       cur.date ? cur : { ...cur, date: new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) }
     );
   };
-  const { stage, capture } = useCertificateStage(proof);
+  const { stage, capture } = useCertificateStage(proofNow);
 
   useEffect(() => {
     try {
@@ -105,7 +115,7 @@ export function EoctcEditor({
     setError(null);
     try {
       const jpegs =
-        withProof && proof.length
+        withProof && proofNow.length
           ? await capture((done, total) => setProgress(done < total ? `Adding certificate ${done + 1} of ${total}…` : 'Saving…'))
           : [];
       await downloadFilledEoctc(f, fileName, jpegs, sig?.png || null);
@@ -278,15 +288,16 @@ export function EoctcEditor({
                 type="checkbox"
                 checked={withProof}
                 onChange={(e) => setWithProof(e.target.checked)}
-                disabled={!proof.length}
+                disabled={!proofNow.length}
                 className="mt-1 w-4 h-4 accent-[#2E5F7F]"
               />
               <span className="text-sm">
                 <span className="font-semibold text-gray-800 dark:text-gray-200">
-                  Add my ITA certificates as proof ({proof.length})
+                  Add my ITA certificates as proof ({proofNow.length})
                 </span>
                 <span className="block text-xs text-gray-500">
-                  One PDF: the form first, then a page for each certificate behind your ITA hours.
+                  One PDF: the form first, then your ITA certificates for each year with hours on the form
+                  {filledYears.length ? ` (${filledYears.join(', ')})` : ''}.
                   {heldCount > 0 &&
                     ` ${heldCount} certificate${heldCount === 1 ? ' is' : 's are'} waiting on payment and can't be added yet.`}
                 </span>
@@ -332,7 +343,7 @@ export function EoctcEditor({
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2E5F7F] text-white font-semibold hover:bg-[#244B65] dark:bg-[#3A7699] dark:hover:bg-[#2E5F7F] disabled:opacity-60"
           >
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-            {withProof && proof.length ? 'Download form + certificates' : 'Download form'}
+            {withProof && proofNow.length ? 'Download form + certificates' : 'Download form'}
           </button>
         </div>
       </div>

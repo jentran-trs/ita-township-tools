@@ -240,6 +240,7 @@ export function CertificateLookupClient({
       termCerts
         .filter((c) => !c.payment_hold)
         .map((c) => ({
+          year: Number(yearOf(c)),
           data: {
             recipient: {
               first: c.attendee_first,
@@ -257,7 +258,7 @@ export function CertificateLookupClient({
         })),
     [termCerts]
   );
-  const heldInTerm = termCerts.length - proofCerts.length;
+  const heldYears = termCerts.filter((c) => c.payment_hold).map((c) => Number(yearOf(c)));
 
   // The form as ITA would fill it in: name and place from the latest
   // certificate, ITA hours for each year of the term.
@@ -276,7 +277,10 @@ export function CertificateLookupClient({
           .filter(Boolean)
           .join(', '),
         ic: EOCTC_IC,
-        hours: termYears.map((y) => (hoursFor(y) ? fmtHours(hoursFor(y)) : '')) as EoctcFields['hours'],
+        // Only years up to the one being filed; later years start blank.
+        hours: termYears.map((y) =>
+          y <= deadline.trainingYear && hoursFor(y) ? fmtHours(hoursFor(y)) : ''
+        ) as EoctcFields['hours'],
         date: '',
       }
     : null;
@@ -410,7 +414,7 @@ export function CertificateLookupClient({
                 storageKey={`ita_eoctc_${searchedLabel.toLowerCase()}_${termStart}`}
                 fileName={`EOCTC ${termYears[0]}-${termYears[3]} ${latest.attendee_last}.pdf`}
                 proof={proofCerts}
-                heldCount={heldInTerm}
+                heldYears={heldYears}
                 onClose={() => setEditing(false)}
               />
             )}

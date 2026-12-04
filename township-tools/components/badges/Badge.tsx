@@ -113,6 +113,8 @@ export function BadgeFront({ badge, event }: { badge: BadgeData; event: BadgeEve
   const when = [event.dates, event.times].filter(Boolean).join(' · ');
   const type = badgeTypeStyle(badge.registrantType);
   const num = badge.isWalkIn ? badge.walkinNumber : badge.badgeNumber;
+  // Smaller ITA logo when a sponsor logo takes room at the bottom.
+  const logoSize = event.sponsorLogoUrl ? '0.36in' : '0.48in';
 
   return (
     <div
@@ -132,7 +134,7 @@ export function BadgeFront({ badge, event }: { badge: BadgeData; event: BadgeEve
       {/* Event header: logo + event name, tagline, date and time */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.09in' }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={event.logoUrl} alt="ITA" style={{ height: '0.48in', width: '0.48in', objectFit: 'contain', flexShrink: 0 }} />
+        <img src={event.logoUrl} alt="ITA" style={{ height: logoSize, width: logoSize, objectFit: 'contain', flexShrink: 0 }} />
         <div style={{ minWidth: 0, lineHeight: 1.18 }}>
           <div style={{ fontSize: eventNameSize(event.name), fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.02em', maxHeight: '2.4em', overflow: 'hidden' }}>
             {event.name}
@@ -171,7 +173,7 @@ export function BadgeFront({ badge, event }: { badge: BadgeData; event: BadgeEve
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.06in', marginTop: '0.02in', flexShrink: 0 }}>
           <span style={{ fontSize: '5.5pt', fontWeight: 600, color: MUTED, letterSpacing: '0.04em', whiteSpace: 'nowrap' }}>NAME BADGES SPONSORED BY</span>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={event.sponsorLogoUrl} alt={event.sponsorName || 'Sponsor'} style={{ height: '0.2in', maxWidth: '1.1in', objectFit: 'contain' }} />
+          <img src={event.sponsorLogoUrl} alt={event.sponsorName || 'Sponsor'} style={{ height: '0.34in', maxWidth: '1.7in', objectFit: 'contain' }} />
         </div>
       )}
 

@@ -76,8 +76,8 @@ export default async function CertificatesLookupPage() {
             ITA training hours for each year of your term.
           </li>
           <li>
-            Check it and add any training from other providers. Download it with your ITA certificates attached as
-            proof, then sign the form.
+            Tick the training to count and add training from other providers with their certificates. Sign it and
+            download one PDF: the form, a training log and every certificate.
           </li>
           <li>
             Upload it to the SBOA gateway by <strong>March 1</strong> each year.

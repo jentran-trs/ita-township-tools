@@ -278,11 +278,6 @@ export function CertificateLookupClient({
           },
           verifyUrl: `${typeof window !== 'undefined' ? window.location.origin : ''}/certificates/verify/${encodeURIComponent(c.credential_id)}`,
         });
-  const proofCerts = useMemo(
-    () => termCerts.filter((c) => !c.payment_hold).map(stageOf),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [termCerts]
-  );
   // Training in the year before the term starts (e.g. 2026 for 2027–2030),
   // e.g. New Trustee Training in December before a January 1 start.
   const preTermCerts = useMemo(
@@ -304,6 +299,18 @@ export function CertificateLookupClient({
   // the first year's hours under IC 36-6-4-20.
   const preOfficeHours = preTermCerts.filter((p) => isPreOffice(p.data.course.name)).reduce((t, p) => t + p.hours, 0);
   const termHours = (y: number) => hoursFor(y) + (y === termStart ? preOfficeHours : 0);
+  // Every ITA certificate that can count on the form: the year before the
+  // term (first year) and each year of it.
+  const itaTrainings = useMemo(
+    () => [
+      ...preTermCerts.map((p) => ({ ...p, termIndex: 0, preTerm: true })),
+      ...termCerts
+        .filter((c) => !c.payment_hold)
+        .map((c) => ({ ...stageOf(c), hours: certHours(c), termIndex: Number(yearOf(c)) - termStart, preTerm: false })),
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [preTermCerts, termCerts, termStart]
+  );
   const heldYears = termCerts.filter((c) => c.payment_hold).map((c) => Number(yearOf(c)));
 
   // The form as ITA would fill it in: name and place from the latest
@@ -505,12 +512,11 @@ export function CertificateLookupClient({
             {editing && formInitial && latest && (
               <EoctcEditor
                 initial={formInitial}
-                itaHours={termYears.map(hoursFor)}
                 termYears={termYears}
+                filingYear={deadline.trainingYear}
                 storageKey={`ita_eoctc_${searchedLabel.toLowerCase()}${activePerson ? `_${activePerson}` : ''}_${termStart}`}
-                proof={proofCerts}
+                ita={itaTrainings}
                 heldYears={heldYears}
-                preTerm={preTermCerts}
                 onClose={() => setEditing(false)}
               />
             )}

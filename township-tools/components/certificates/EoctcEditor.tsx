@@ -32,6 +32,8 @@ export function EoctcEditor({
   fileName,
   proof,
   heldYears,
+  preTerm,
+  firstFiling,
   onClose,
 }: {
   initial: EoctcFields;
@@ -44,12 +46,23 @@ export function EoctcEditor({
   proof: (StagedCertificate & { year: number })[];
   // Years of certificates in the term still waiting on payment (not added).
   heldYears: number[];
+  // Training after the election but before the term began (e.g. New Trustee
+  // Training in December); people choose which to add.
+  preTerm: (StagedCertificate & { hours: number })[];
+  // Filing for the first year of the term: pre-term New Trustee/Official
+  // training is ticked by default.
+  firstFiling: boolean;
   onClose: () => void;
 }) {
+  // Only what the person changed is remembered (hours by calendar year), so
+  // next year the form still fills in the new year's ITA hours.
   const [f, setF] = useState<EoctcFields>(() => {
     try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) return { ...initial, ...JSON.parse(saved) };
+      const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+      if (saved && saved.v === 2) {
+        const hours = initial.hours.map((h, i) => saved.hours?.[termYears[i]] ?? h) as EoctcFields['hours'];
+        return { ...initial, ...saved.fields, hours };
+      }
     } catch {}
     return initial;
   });
@@ -59,10 +72,22 @@ export function EoctcEditor({
   // Attach certificates only for the years with hours filled in on the form.
   const filledYears = termYears.filter((_, i) => f.hours[i].trim() !== '');
   const filledKey = filledYears.join(',');
+  const [prePicked, setPrePicked] = useState<Set<string>>(
+    () =>
+      new Set(
+        firstFiling
+          ? preTerm.filter((p) => /new (trustee|elected|official)/i.test(p.data.course.name)).map((p) => p.data.credential_id)
+          : []
+      )
+  );
+  const preKey = Array.from(prePicked).sort().join(',');
   const proofNow = useMemo(
-    () => proof.filter((p) => filledYears.includes(p.year)),
+    () => [
+      ...preTerm.filter((p) => prePicked.has(p.data.credential_id)),
+      ...proof.filter((p) => filledYears.includes(p.year)),
+    ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [proof, filledKey]
+    [proof, preTerm, filledKey, preKey]
   );
   const heldCount = heldYears.filter((y) => filledYears.includes(y)).length;
   const [withProof, setWithProof] = useState(true);
@@ -83,8 +108,15 @@ export function EoctcEditor({
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(f));
+      const fields: Partial<EoctcFields> = {};
+      for (const k of ['name', 'title', 'subdivision', 'ic'] as const) if (f[k] !== initial[k]) fields[k] = f[k];
+      const hours: Record<number, string> = {};
+      termYears.forEach((y, i) => {
+        if (f.hours[i] !== initial.hours[i]) hours[y] = f.hours[i];
+      });
+      localStorage.setItem(storageKey, JSON.stringify({ v: 2, fields, hours }));
     } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [f, storageKey]);
 
   useEffect(() => {
@@ -297,12 +329,54 @@ export function EoctcEditor({
                 </span>
                 <span className="block text-xs text-gray-500">
                   One PDF: the form first, then your ITA certificates for each year with hours on the form
-                  {filledYears.length ? ` (${filledYears.join(', ')})` : ''}.
+                  {filledYears.length ? ` (${filledYears.join(', ')})` : ''}
+                  {prePicked.size > 0 ? ', plus the training before your term you tick below' : ''}.
                   {heldCount > 0 &&
                     ` ${heldCount} certificate${heldCount === 1 ? ' is' : 's are'} waiting on payment and can't be added yet.`}
                 </span>
               </span>
             </label>
+            {withProof && preTerm.length > 0 && (
+              <div className="pl-[26px] -mt-1">
+                <div className="text-sm font-semibold text-gray-800 dark:text-gray-200">
+                  Training before your term began
+                </div>
+                <div className="text-xs text-gray-500 mb-1">
+                  E.g. New Trustee Training before you took office. Tick the ones to add.
+                </div>
+                <ul className="space-y-1">
+                  {preTerm.map((p) => {
+                    const id = p.data.credential_id;
+                    return (
+                      <li key={id}>
+                        <label className="flex items-start gap-2 text-sm cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={prePicked.has(id)}
+                            onChange={(e) =>
+                              setPrePicked((cur) => {
+                                const next = new Set(cur);
+                                if (e.target.checked) next.add(id);
+                                else next.delete(id);
+                                return next;
+                              })
+                            }
+                            className="mt-0.5 w-4 h-4 accent-[#2E5F7F]"
+                          />
+                          <span>
+                            {p.data.course.name}
+                            <span className="text-gray-500">
+                              {' '}
+                              · {new Date(p.data.course.course_date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} · {fmt(p.hours)} hrs
+                            </span>
+                          </span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
             <p className="text-xs text-gray-500">
               {sig ? 'Download it, then upload the PDF at the SBOA gateway.' : 'Sign it above, or after you download it. Then upload the PDF at the SBOA gateway.'}
             </p>

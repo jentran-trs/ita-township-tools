@@ -235,11 +235,7 @@ export function CertificateLookupClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [results, termStart]
   );
-  const proofCerts = useMemo(
-    () =>
-      termCerts
-        .filter((c) => !c.payment_hold)
-        .map((c) => ({
+  const stageOf = (c: CertCard) => ({
           year: Number(yearOf(c)),
           data: {
             recipient: {
@@ -255,8 +251,28 @@ export function CertificateLookupClient({
             logo_url: c.course.logo_url,
           },
           verifyUrl: `${typeof window !== 'undefined' ? window.location.origin : ''}/certificates/verify/${encodeURIComponent(c.credential_id)}`,
-        })),
+        });
+  const proofCerts = useMemo(
+    () => termCerts.filter((c) => !c.payment_hold).map(stageOf),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [termCerts]
+  );
+  // Training between the election (November) and the start of the term,
+  // e.g. New Trustee Training in December before a January 1 start.
+  const preTermCerts = useMemo(
+    () =>
+      results
+        .filter(
+          (c) =>
+            !c.payment_hold &&
+            certHours(c) > 0 &&
+            c.course.course_date >= `${termStart - 1}-11-01` &&
+            c.course.course_date <= `${termStart - 1}-12-31`
+        )
+        .sort((a, b) => (a.course.course_date || '').localeCompare(b.course.course_date || ''))
+        .map((c) => ({ ...stageOf(c), hours: certHours(c) })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [results, termStart]
   );
   const heldYears = termCerts.filter((c) => c.payment_hold).map((c) => Number(yearOf(c)));
 
@@ -415,6 +431,8 @@ export function CertificateLookupClient({
                 fileName={`EOCTC ${termYears[0]}-${termYears[3]} ${latest.attendee_last}.pdf`}
                 proof={proofCerts}
                 heldYears={heldYears}
+                preTerm={preTermCerts}
+                firstFiling={deadline.trainingYear === termStart}
                 onClose={() => setEditing(false)}
               />
             )}

@@ -14,7 +14,7 @@ import {
   termStartFor,
 } from '@/lib/certificates/sboa';
 import type { EoctcFields } from '@/lib/certificates/eoctc-pdf';
-import { EoctcEditor } from '@/components/certificates/EoctcEditor';
+import { EoctcEditor, isPreOffice } from '@/components/certificates/EoctcEditor';
 
 type Sig = {
   signer_name: string;
@@ -300,6 +300,10 @@ export function CertificateLookupClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mine, termStart]
   );
+  // Pre-office training (New Trustee Training before the term) counts toward
+  // the first year's hours under IC 36-6-4-20.
+  const preOfficeHours = preTermCerts.filter((p) => isPreOffice(p.data.course.name)).reduce((t, p) => t + p.hours, 0);
+  const termHours = (y: number) => hoursFor(y) + (y === termStart ? preOfficeHours : 0);
   const heldYears = termCerts.filter((c) => c.payment_hold).map((c) => Number(yearOf(c)));
 
   // The form as ITA would fill it in: name and place from the latest
@@ -321,7 +325,7 @@ export function CertificateLookupClient({
         ic: EOCTC_IC,
         // Only years up to the one being filed; later years start blank.
         hours: termYears.map((y) =>
-          y <= deadline.trainingYear && hoursFor(y) ? fmtHours(hoursFor(y)) : ''
+          y <= deadline.trainingYear && termHours(y) ? fmtHours(termHours(y)) : ''
         ) as EoctcFields['hours'],
         date: '',
       }
@@ -484,7 +488,8 @@ export function CertificateLookupClient({
               dueFiled={dueFiled}
               hasDueYear={dueYearCerts.length > 0}
               termYears={termYears}
-              hoursFor={hoursFor}
+              hoursFor={termHours}
+              preOfficeHours={preOfficeHours}
               onOpen={() => setEditing(true)}
               filedControl={
                 deadline.yearOver && dueYearCerts.length ? (
@@ -506,7 +511,6 @@ export function CertificateLookupClient({
                 proof={proofCerts}
                 heldYears={heldYears}
                 preTerm={preTermCerts}
-                firstFiling={deadline.trainingYear === termStart}
                 onClose={() => setEditing(false)}
               />
             )}
@@ -713,6 +717,7 @@ function EoctcPanel({
   hasDueYear,
   termYears,
   hoursFor,
+  preOfficeHours,
   onOpen,
   filedControl,
 }: {
@@ -721,6 +726,7 @@ function EoctcPanel({
   hasDueYear: boolean;
   termYears: number[];
   hoursFor: (y: number) => number;
+  preOfficeHours: number;
   onOpen: () => void;
   filedControl: React.ReactNode;
 }) {
@@ -776,6 +782,9 @@ function EoctcPanel({
               <span className="mx-1.5 text-gray-400">–</span>
               <span className="text-lg font-bold tabular-nums text-[#2E5F7F] dark:text-white">{fmtHours(hoursFor(y))}</span>{' '}
               <span className="text-gray-500">hrs</span>
+              {i === 0 && preOfficeHours > 0 && (
+                <span className="text-xs text-gray-500"> (incl. {fmtHours(preOfficeHours)} New Trustee Training)</span>
+              )}
             </span>
           );
         })}

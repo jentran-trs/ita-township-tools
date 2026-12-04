@@ -63,7 +63,7 @@ export default async function CertificatesLookupPage() {
         <h2 className="font-semibold text-gray-900 dark:text-gray-100 mb-1">Training requirement</h2>
         <p className="text-gray-700 dark:text-gray-300 leading-relaxed">
           Under Indiana Code 36-6-4-20, township trustees elected on or after November 5, 2023 must complete 5 hours
-          of training before taking office, along with 14 hours in one year and 36 hours over three years.
+          of training before taking office, along with 14 hours in one year and 36 hours over three years. The 5 hours before taking office count toward the 14 hours in the first year.
         </p>
       </div>
 

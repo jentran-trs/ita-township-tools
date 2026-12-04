@@ -17,6 +17,10 @@ import { SignaturePad } from './SignaturePad';
 
 const ORDINAL = ['First', 'Second', 'Third', 'Fourth'];
 
+export function isPreOffice(courseName: string) {
+  return /new (trustee|elected|official)/i.test(courseName);
+}
+
 function fmt(h: number) {
   return Number.isInteger(h) ? String(h) : h.toFixed(1);
 }
@@ -32,7 +36,6 @@ export function EoctcEditor({
   proof,
   heldYears,
   preTerm,
-  firstFiling,
   onClose,
 }: {
   initial: EoctcFields;
@@ -47,9 +50,6 @@ export function EoctcEditor({
   // Training after the election but before the term began (e.g. New Trustee
   // Training in December); people choose which to add.
   preTerm: (StagedCertificate & { hours: number })[];
-  // Filing for the first year of the term: pre-term New Trustee/Official
-  // training is ticked by default.
-  firstFiling: boolean;
   onClose: () => void;
 }) {
   // Only what the person changed is remembered (hours by calendar year), so
@@ -73,12 +73,17 @@ export function EoctcEditor({
   const [prePicked, setPrePicked] = useState<Set<string>>(
     () =>
       new Set(
-        firstFiling
-          ? preTerm.filter((p) => /new (trustee|elected|official)/i.test(p.data.course.name)).map((p) => p.data.credential_id)
-          : []
+        // Pre-office training (New Trustee/Official) is ticked by default:
+        // under IC 36-6-4-20 it counts toward the first year's 14 hours.
+        preTerm.filter((p) => isPreOffice(p.data.course.name)).map((p) => p.data.credential_id)
       )
   );
   const preKey = Array.from(prePicked).sort().join(',');
+  // First-year ITA hours: that year's training plus the ticked training from
+  // before the term.
+  const firstYearIta = (picked: Set<string>) =>
+    (itaHours[0] || 0) + preTerm.filter((p) => picked.has(p.data.credential_id)).reduce((t, p) => t + p.hours, 0);
+  const prePickedHours = firstYearIta(prePicked) - (itaHours[0] || 0);
   // Every certificate offered as proof; people can untick any of them.
   const proofOffered = useMemo(
     () => [
@@ -355,7 +360,10 @@ export function EoctcEditor({
                 {termYears.map((y, i) => (
                   <div key={y}>
                     {input(`h${i}` as EoctcKey, `${ORDINAL[i]} year · ${y}`, undefined, { inputMode: 'decimal' })}
-                    <div className="text-xs text-gray-500 mt-0.5">ITA: {fmt(itaHours[i] || 0)} hrs</div>
+                    <div className="text-xs text-gray-500 mt-0.5">
+                      ITA: {fmt(i === 0 ? firstYearIta(prePicked) : itaHours[i] || 0)} hrs
+                      {i === 0 && prePickedHours > 0 && ` (incl. ${fmt(prePickedHours)} before your term)`}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -397,7 +405,8 @@ export function EoctcEditor({
                   {termYears[0] - 1} training, before your term began
                 </div>
                 <div className="text-xs text-gray-500 mb-1">
-                  E.g. New Trustee Training before you took office. Tick the ones you want to add.
+                  New Trustee Training counts toward your first year&apos;s 14 hours (IC 36-6-4-20). Ticked hours are added to
+                  your first year.
                 </div>
                 <ul className="space-y-1">
                   {preTerm.map((p) => {
@@ -408,14 +417,20 @@ export function EoctcEditor({
                           <input
                             type="checkbox"
                             checked={prePicked.has(id)}
-                            onChange={(e) =>
-                              setPrePicked((cur) => {
-                                const next = new Set(cur);
-                                if (e.target.checked) next.add(id);
-                                else next.delete(id);
-                                return next;
-                              })
-                            }
+                            onChange={(e) => {
+                              const next = new Set(prePicked);
+                              if (e.target.checked) next.add(id);
+                              else next.delete(id);
+                              setPrePicked(next);
+                              // Keep the first year's hours in step, unless they typed their own.
+                              const before = fmt(firstYearIta(prePicked));
+                              const after = fmt(firstYearIta(next));
+                              setF((cur) =>
+                                cur.hours[0] === before || (before === '0' && cur.hours[0] === '')
+                                  ? { ...cur, hours: [after === '0' ? '' : after, cur.hours[1], cur.hours[2], cur.hours[3]] }
+                                  : cur
+                              );
+                            }}
                             className="mt-0.5 w-4 h-4 accent-[#2E5F7F]"
                           />
                           <span>

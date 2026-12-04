@@ -317,34 +317,9 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
 
       <main className="flex-1 min-h-0 overflow-y-auto px-6 py-4">
         {term.replace(/[^a-z]/g, '').length < MIN_LETTERS ? (
-          <div className="pt-2 flex flex-wrap items-center justify-center gap-x-12 gap-y-4 text-gray-500">
-            <div className="text-center">
-              <p className="text-3xl font-semibold">Type your last name on the keyboard below.</p>
-              <p className="text-xl mt-3">Your badge number will appear here.</p>
-            </div>
-            <SignupQr courseId={courseId} />
-          </div>
+          <SignupQr courseId={courseId} title="Not registered?" />
         ) : matches.length === 0 ? (
-          <div className="pt-2 flex flex-wrap items-center justify-center gap-x-12 gap-y-4">
-          <div className="text-center max-w-2xl">
-            <p className="text-4xl font-bold" style={{ color: NAVY }}>
-              Can&apos;t find your name?
-            </p>
-            <p className="text-3xl mt-3 text-gray-700">Not registered yet? Sign up here, then go to the Registration Table to pay and get your badge.</p>
-            <button
-              type="button"
-              onClick={() => {
-                clearName();
-                setRegistering(true);
-              }}
-              className="mt-6 inline-flex items-center gap-3 px-10 py-5 text-3xl font-bold text-white rounded-2xl active:scale-95 transition-transform"
-              style={{ background: NAVY }}
-            >
-              <UserPlus className="w-9 h-9" /> Register
-            </button>
-          </div>
-            <SignupQr courseId={courseId} />
-          </div>
+          <SignupQr courseId={courseId} title="Can&apos;t find your name?" />
         ) : matches.length === 1 ? (
           <BigResult p={matches[0]} />
         ) : (
@@ -453,19 +428,21 @@ function BigResult({ p }: { p: Person }) {
 }
 
 /** Walk-ins can scan this and sign up on their own phone instead of waiting for the tablet. */
-function SignupQr({ courseId }: { courseId: string }) {
+function SignupQr({ courseId, title }: { courseId: string; title: string }) {
   const { src } = useSignupQr(courseId);
   if (!src) return null;
   return (
-    <div className="flex items-center gap-4 bg-white rounded-2xl border-2 border-gray-200 p-3 text-left flex-shrink-0">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="QR code to sign up on your phone" className="w-32 h-32 flex-shrink-0" style={{ imageRendering: 'pixelated' }} />
-      <div className="pr-2">
-        <p className="text-2xl font-bold" style={{ color: NAVY }}>
-          Not registered?
-        </p>
-        <p className="text-xl text-gray-700 mt-1">Scan to sign up</p>
-        <p className="text-xl text-gray-700">on your phone</p>
+    <div className="flex justify-center">
+      <div className="flex items-center gap-6 bg-white rounded-2xl border-2 border-gray-200 p-4 text-left">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={src} alt="QR code to sign up on your phone" className="w-44 h-44 flex-shrink-0" style={{ imageRendering: 'pixelated' }} />
+        <div className="pr-4">
+          <p className="text-3xl font-bold" style={{ color: NAVY }}>
+            {title}
+          </p>
+          <p className="text-2xl text-gray-700 mt-2">Scan with your phone camera to sign up,</p>
+          <p className="text-2xl text-gray-700">then go to the Registration Table.</p>
+        </div>
       </div>
     </div>
   );

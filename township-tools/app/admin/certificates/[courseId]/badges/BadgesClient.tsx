@@ -2472,6 +2472,41 @@ function AttendanceCard({
     load();
   };
 
+  // Clear every check-in/out of the people ticked (e.g. test scans, or scanned by mistake).
+  const [clearingPicked, setClearingPicked] = useState(false);
+  const clearPicked = async () => {
+    const people = pickedShown;
+    if (!people.length) return;
+    const names = people.slice(0, 5).map((r) => `${r.first_name} ${r.last_name}`).join(', ') + (people.length > 5 ? ` and ${people.length - 5} more` : '');
+    const why = window.prompt(
+      `Clear every check-in and check-out for ${people.length} ${people.length === 1 ? 'person' : 'people'} (${names})?\n\nThey go back to not checked in. The times stay in each person's History as removed.\n\nWhy? (required)`,
+      'Test check-in'
+    );
+    if (why === null) return;
+    if (!why.trim()) {
+      setError('Clearing check-ins needs a reason. Nothing was changed.');
+      return;
+    }
+    setClearingPicked(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/certificates/courses/${course.id}/attendance`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ registrant_ids: people.map((r) => r.id), note: why.trim() }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Could not clear');
+      setPicked(new Set());
+      setMassNotice(`Cleared ${json.cleared} check-in${json.cleared === 1 ? '' : 's'}/out${json.cleared === 1 ? '' : 's'} for ${people.length} ${people.length === 1 ? 'person' : 'people'}.`);
+      load();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setClearingPicked(false);
+    }
+  };
+
   const [removing, setRemoving] = useState<string | null>(null);
   const removePerson = async (r: AttRow) => {
     if (
@@ -2591,6 +2626,17 @@ function AttendanceCard({
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700"
           >
             Check out {outTargets.length} {outTargets.length === 1 ? 'person' : 'people'}
+          </button>
+        )}
+        {pickedShown.length > 0 && (
+          <button
+            type="button"
+            onClick={clearPicked}
+            disabled={clearingPicked}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-semibold rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-100 hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-50"
+            title="Removes every check-in and check-out of the people ticked. Kept in their History as removed."
+          >
+            {clearingPicked ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />} Clear check-ins for {pickedShown.length}
           </button>
         )}
         {pickedShown.length > 0 && (

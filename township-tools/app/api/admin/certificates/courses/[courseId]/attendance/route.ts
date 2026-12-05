@@ -152,6 +152,25 @@ export async function DELETE(req: Request, { params }: RouteParams) {
     }
     return NextResponse.json({ ok: true, cleared: early.length });
   }
+  // JSON body { registrant_ids: [...], note } — clear every check-in/out of the
+  // people picked on the Attendance tab (kept, marked removed with the note).
+  const body = await req.json().catch(() => null);
+  if (body && Array.isArray(body.registrant_ids)) {
+    const note = typeof body.note === 'string' ? body.note.trim().slice(0, 300) : '';
+    if (!note) return NextResponse.json({ error: 'A reason is required' }, { status: 400 });
+    const ids = Array.from(new Set(body.registrant_ids.map(String))).slice(0, 2000) as string[];
+    if (!ids.length) return NextResponse.json({ ok: true, cleared: 0 });
+    const supabase = createServerSupabaseClient();
+    const { data, error } = await supabase
+      .from('cert_attendance_scans')
+      .update({ voided_at: new Date().toISOString(), voided_by: await adminName(), void_note: note })
+      .eq('course_id', params.courseId)
+      .in('registrant_id', ids)
+      .is('voided_at', null)
+      .select('id');
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ ok: true, cleared: (data || []).length });
+  }
   const registrantId = url.searchParams.get('registrant_id');
   const scanDate = url.searchParams.get('scan_date');
   const direction = url.searchParams.get('direction');

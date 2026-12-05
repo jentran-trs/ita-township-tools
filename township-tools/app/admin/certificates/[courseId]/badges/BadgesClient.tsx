@@ -107,6 +107,14 @@ type Preview = {
 };
 
 const card = 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-5';
+// Setup & import: each section has its own soft color so they're easy to tell apart.
+const tone = {
+  amber: 'bg-amber-50 border border-amber-200 dark:bg-amber-950/20 dark:border-amber-900/60 rounded-xl p-4',
+  violet: 'bg-violet-50 border border-violet-200 dark:bg-violet-950/20 dark:border-violet-900/60 rounded-xl p-4',
+  sky: 'bg-sky-50 border border-sky-200 dark:bg-sky-950/20 dark:border-sky-900/60 rounded-xl p-4',
+  emerald: 'bg-emerald-50 border border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-900/60 rounded-xl p-4',
+  rose: 'bg-rose-50 border border-rose-200 dark:bg-rose-950/20 dark:border-rose-900/60 rounded-xl p-4',
+};
 const inputCls =
   'px-3 py-2 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500';
 const btn = 'inline-flex items-center gap-2 px-3 py-2 text-sm font-semibold rounded-lg disabled:opacity-50';
@@ -334,7 +342,21 @@ export function BadgesClient({
 
       {tab === 'setup' && (
         <>
-          <SettingsCard course={course} onSaved={load} />
+          <div className="grid lg:grid-cols-2 gap-4 items-start">
+            <div className="space-y-4">
+              <SettingsCard course={course} onSaved={load} />
+              {enabled && <BadgeSponsorField course={course} onSaved={load} />}
+            </div>
+            {enabled && course.has_pin ? (
+              <ScannerLink courseId={course.id} eventName={course.name} />
+            ) : enabled ? (
+              <section className={tone.sky + ' text-sm text-sky-900 dark:text-sky-200'}>
+                <h2 className="text-base font-bold mb-1">Links for the event team</h2>
+                Set a scanner PIN in Event settings and save. The links for the check-in team, the printer, the badge number
+                screen and walk-in sign-up then show here.
+              </section>
+            ) : null}
+          </div>
           {!enabled && (
             <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 text-blue-900 dark:text-blue-200 text-sm rounded-lg px-4 py-3">
               Tick <strong>Use badges and QR check-in for this course</strong> and click <strong>Save settings</strong>. Then
@@ -538,70 +560,59 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
   const times = formatEventTimes(course.event_start_time, course.event_end_time);
 
   return (
-    <section className={card}>
-      <h2 className="text-base font-bold mb-1">Event settings</h2>
-      <p className="text-sm text-gray-500 mb-4">
-        {formatCourseDates(course.course_date, course.course_end_date)}
-        {times ? ` · ${times}` : ''} · All times Eastern
-      </p>
+    <section className={tone.amber}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 mb-3">
+        <h2 className="text-base font-bold">Event settings</h2>
+        <span className="text-xs text-gray-600 dark:text-gray-400">
+          {formatCourseDates(course.course_date, course.course_end_date)}
+          {times ? ` · ${times}` : ''} · Eastern
+        </span>
+      </div>
 
-      <label className="flex items-start gap-3 mb-5 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={enabled}
-          onChange={(e) => setEnabled(e.target.checked)}
-          className="mt-1 h-4 w-4 accent-amber-500"
-        />
-        <span>
-          <span className="font-semibold text-sm">Use badges and QR check-in for this course</span>
-          <span className="block text-xs text-gray-500">
-            Off by default. Turning this on does not change existing attendees or certificates.
-          </span>
+      <label className="flex items-start gap-2.5 mb-3 cursor-pointer">
+        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="mt-0.5 h-4 w-4 accent-amber-500" />
+        <span className="text-sm">
+          <span className="font-semibold">Use badges and QR check-in for this course</span>
+          <span className="text-xs text-gray-500"> · doesn&apos;t change existing attendees or certificates</span>
         </span>
       </label>
 
-      <label className="text-sm block mb-4">
-        <span className="block font-medium mb-1">Badge tagline</span>
-        <input
-          type="text"
-          maxLength={80}
-          value={tagline}
-          onChange={(e) => setTagline(e.target.value)}
-          placeholder="Optional, e.g. Ready Today, Resilient Tomorrow"
-          className={inputCls + ' w-full'}
-        />
-        <span className="block text-xs text-gray-500 mt-1">Printed in gold under the event name on every badge.</span>
-      </label>
-
-      <BadgeSponsorField course={course} onSaved={onSaved} />
-
-      <label className="text-sm block mb-4">
-        <span className="block font-medium mb-1">Registration fee</span>
-        <span className="flex items-center gap-1">
-          <span className="text-gray-500">$</span>
+      <div className="grid sm:grid-cols-2 gap-x-4 gap-y-3">
+        <label className="text-sm sm:col-span-2">
+          <span className="block font-medium mb-1">
+            Badge tagline <span className="font-normal text-xs text-gray-500">· gold line under the event name</span>
+          </span>
           <input
             type="text"
-            inputMode="decimal"
-            value={fee}
-            onChange={(e) => setFee(e.target.value.replace(/[^0-9.]/g, ''))}
-            placeholder="e.g. 100"
-            className={inputCls + ' w-32'}
+            maxLength={80}
+            value={tagline}
+            onChange={(e) => setTagline(e.target.value)}
+            placeholder="Optional, e.g. Ready Today, Resilient Tomorrow"
+            className={inputCls + ' w-full'}
           />
-        </span>
-        <span className="block text-xs text-gray-500 mt-1">
-          What a walk-in owes. People from the AMO file keep their AMO balance due. Used for amounts on the scanner, the
-          Attendance tab and Unpaid across events.
-        </span>
-      </label>
-
-      <div className="grid sm:grid-cols-3 gap-4">
+        </label>
         <label className="text-sm">
-          <span className="block font-medium mb-1">Event Start Time</span>
+          <span className="block font-medium mb-1">Event start time</span>
           <input type="time" value={start} onChange={(e) => setStart(e.target.value)} className={inputCls + ' w-full'} />
         </label>
         <label className="text-sm">
-          <span className="block font-medium mb-1">Event End Time</span>
+          <span className="block font-medium mb-1">Event end time</span>
           <input type="time" value={end} onChange={(e) => setEnd(e.target.value)} className={inputCls + ' w-full'} />
+        </label>
+        <label className="text-sm">
+          <span className="block font-medium mb-1">Registration fee</span>
+          <span className="flex items-center gap-1">
+            <span className="text-gray-500">$</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={fee}
+              onChange={(e) => setFee(e.target.value.replace(/[^0-9.]/g, ''))}
+              placeholder="e.g. 100"
+              className={inputCls + ' w-full'}
+            />
+          </span>
+          <span className="block text-xs text-gray-500 mt-1">What a walk-in owes. AMO registrants keep their AMO balance.</span>
         </label>
         <label className="text-sm">
           <span className="block font-medium mb-1">
@@ -615,19 +626,15 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
             maxLength={8}
             value={pin}
             onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-            placeholder={course.has_pin ? 'Enter a new PIN to change it' : '4–8 numbers'}
+            placeholder={course.has_pin ? 'New PIN to change it' : '4–8 numbers'}
             className={inputCls + ' w-full'}
           />
-          <span className="block text-xs text-gray-500 mt-1">
-            Numbers only. Share only with the people scanning. Changing it signs out every phone.
-          </span>
+          <span className="block text-xs text-gray-500 mt-1">Numbers only. Changing it signs out every phone.</span>
           {course.has_pin && <CurrentPin pin={course.pin ?? null} />}
         </label>
       </div>
 
-      {course.badge_checkin_enabled && course.has_pin && <ScannerLink courseId={course.id} eventName={course.name} />}
-
-      <div className="flex items-center gap-3 mt-5">
+      <div className="flex items-center gap-3 mt-4">
         <button type="button" onClick={save} disabled={saving} className={btn + ' bg-amber-500 text-white hover:bg-amber-600'}>
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
           Save settings
@@ -687,12 +694,11 @@ function BadgeSponsorField({ course, onSaved }: { course: Course; onSaved: () =>
   };
   const logo = course.badge_sponsor_logo_url;
   return (
-    <div className="text-sm mb-4 rounded-lg border border-gray-200 dark:border-gray-700 p-3">
-      <div className="font-medium mb-1">Name Badge sponsor (optional)</div>
-      <p className="text-xs text-gray-500 mb-2">
-        When a sponsor signs up as the Name Badge sponsor, upload their logo (PNG, JPG or WebP, up to 2 MB; a transparent PNG
-        looks best). It prints small on the front of every badge (&ldquo;Name badges sponsored by&rdquo;) and larger on the
-        back.
+    <section className={tone.violet + ' text-sm'}>
+      <h2 className="text-base font-bold mb-1">Name Badge sponsor <span className="text-sm font-normal text-gray-500">· optional</span></h2>
+      <p className="text-xs text-gray-600 dark:text-gray-400 mb-2">
+        Their logo prints on the front (&ldquo;Name badges sponsored by&rdquo;) and on the back of every badge. PNG, JPG or WebP up to 2 MB;
+        a transparent PNG looks best. Saves right away.
       </p>
       <div className="flex flex-wrap items-center gap-3">
         {logo && (
@@ -704,7 +710,7 @@ function BadgeSponsorField({ course, onSaved }: { course: Course; onSaved: () =>
           onChange={(e) => setName(e.target.value)}
           onBlur={() => logo && name.trim() !== (course.badge_sponsor_name || '') && save({ badge_sponsor_name: name }).catch((e) => setErr(e.message))}
           placeholder="Sponsor name, e.g. Summit Insurance Group"
-          className={inputCls + ' w-64'}
+          className={inputCls + ' flex-1 min-w-[12rem]'}
         />
         <label className={btn + ' bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 cursor-pointer'}>
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
@@ -726,7 +732,7 @@ function BadgeSponsorField({ course, onSaved }: { course: Course; onSaved: () =>
       </div>
       {err && <p className="text-sm text-red-600 mt-2">{err}</p>}
       {logo && <p className="text-xs text-green-700 dark:text-green-400 mt-2">On every badge. Reprint badges already printed if you want the logo on them.</p>}
-    </div>
+    </section>
   );
 }
 
@@ -848,13 +854,13 @@ function PrintFilesCard({ courseId }: { courseId: string }) {
   };
 
   return (
-    <section className={card}>
+    <section className={tone.rose}>
       <h2 className="text-base font-bold mb-1">Files to print</h2>
-      <p className="text-sm text-gray-500 mb-4">
-        Agendas, handouts, sign-in sheets… Upload them with the number of copies. They show on the badge print page (the
-        same link as the badges) where the printer downloads each one and ticks <strong>Printed</strong>. Up to 50 MB each.
+      <p className="text-xs text-gray-600 dark:text-gray-400 mb-3">
+        Agendas, handouts, sign-in sheets… They show on the badge print page, where the printer downloads each one and ticks{' '}
+        <strong>Printed</strong>. Up to 50 MB each.
       </p>
-      <div className="flex flex-wrap items-end gap-3 mb-4">
+      <div className="flex flex-wrap items-end gap-3 mb-3">
         <label className="text-sm">
           <span className="block font-medium mb-1">Copies of each</span>
           <input
@@ -882,7 +888,7 @@ function PrintFilesCard({ courseId }: { courseId: string }) {
       ) : !files.length ? (
         <p className="text-sm text-gray-500">No files yet.</p>
       ) : (
-        <ul className="divide-y divide-gray-100 dark:divide-gray-800 border border-gray-200 dark:border-gray-800 rounded-lg text-sm">
+        <ul className="divide-y divide-gray-100 dark:divide-gray-800 border border-gray-200 dark:border-gray-800 rounded-lg text-sm bg-white dark:bg-gray-900">
           {files.map((f) => (
             <li key={f.id} className="px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
               {/* One row per file: printed tick, name, notes, copies, paper, remove */}
@@ -995,16 +1001,12 @@ function ImportCard({ courseId, onImported }: { courseId: string; onImported: ()
   };
 
   return (
-    <section className={card}>
+    <section className={tone.emerald}>
       <h2 className="text-base font-bold mb-1">Import registrants</h2>
-      <p className="text-sm text-gray-500 mb-4">
-        Upload the AMO Excel export (same file as the certificate import). Columns used: First Name, Last Name, Email,
-        Title, Registrant Type, Balance Due ($0 = paid), Township/County or Organization. Re-uploading updates people already on the list and keeps their badge
-        QR codes the same.
-        <span className="block mt-1">
-          To update payments only, upload the event&apos;s <strong>Financial Report</strong> from AMO as it is (CSV or Excel): only
-          balances change, and nobody is added.
-        </span>
+      <p className="text-xs text-gray-600 dark:text-gray-400 mb-3">
+        The AMO Excel export (First Name, Last Name, Email, Title, Registrant Type, Balance Due, Township/County or Organization).
+        Re-uploading updates people already on the list and keeps their QR codes. For payments only, upload the event&apos;s{' '}
+        <strong>Financial Report</strong> from AMO as it is: only balances change, nobody is added.
       </p>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -2037,25 +2039,28 @@ function PartialCreditCell({
 function ScannerLink({ courseId, eventName }: { courseId: string; eventName: string }) {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   return (
-    <div className="mt-5 bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-lg p-3 text-sm space-y-3">
+    <section className={tone.sky + ' text-sm space-y-3'}>
+      <div>
+        <h2 className="text-base font-bold">Links for the event team</h2>
+        <p className="text-xs text-gray-600 dark:text-gray-400">No Township Tools login needed. Send the PIN separately from the link.</p>
+      </div>
       <ShareLinkRow
-        title="Scanner link for the check-in team"
+        title="Scanner (check-in team)"
         url={`${origin}/scan/${courseId}`}
-        note="They open it on their phone and unlock it with the PIN once while online, before the event; after that it works without signal."
+        note="Open on their phone and unlock with the PIN once while online, before the event; then it works without signal."
       />
       <ShareLinkRow
-        title="Print link for whoever prints the badges (e.g. Lydia)"
+        title="Print badges (e.g. Lydia)"
         url={`${origin}/print/${courseId}`}
-        note="They open it on a computer and enter the same PIN to print the badges, with printing instructions on the page."
+        note="Open on a computer, enter the same PIN; printing instructions are on the page."
       />
       <ShareLinkRow
-        title="“Find my badge number” screen for attendees"
+        title="“Find my badge number” tablet"
         url={`${origin}/scan/${courseId}/find`}
-        note="Open it on a touchscreen tablet at check-in and enter the same PIN once. Attendees type their last name to see their badge number; it clears itself 7 seconds after the last touch. It shows only name, township/company and badge number, and records nothing."
+        note="Touchscreen at check-in, same PIN once. Attendees type their last name to see their number; clears after 7 seconds and records nothing."
       />
       <SignupLinkRow courseId={courseId} eventName={eventName} />
-      <p className="text-xs text-gray-500">No Township Tools login needed for any of these. Send the PIN separately from the link.</p>
-    </div>
+    </section>
   );
 }
 
@@ -2093,14 +2098,14 @@ function SignupLinkRow({ courseId, eventName }: { courseId: string; eventName: s
   return (
     <div>
       <ShareLinkRow
-        title="Walk-in sign-up on their own phone (QR code)"
+        title="Walk-in sign-up (QR code)"
         url={url}
-        note="Walk-ins scan the QR code and fill in the form on their phone, so nobody waits for the tablet. They appear in the scanner's Pending Walk-in. The same QR code is on the Find my badge number screen and the scanner. Anyone with this link can add themselves as a walk-in for this event, nothing else."
+        note="Walk-ins scan it and sign up on their own phone; they show in the scanner's Pending Walk-in. Also on the badge number screen and the scanner."
       />
       {qr && (
         <div className="mt-2 flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={qr} alt="Sign-up QR code" className="w-28 h-28 border border-gray-200 bg-white" style={{ imageRendering: 'pixelated' }} />
+          <img src={qr} alt="Sign-up QR code" className="w-20 h-20 border border-gray-200 bg-white" style={{ imageRendering: 'pixelated' }} />
           <div className="flex flex-col items-start gap-1.5">
             <button type="button" onClick={printSign} className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline">
               <Printer className="w-3.5 h-3.5" /> Print a sign for the table
@@ -2119,9 +2124,9 @@ function ShareLinkRow({ title, url, note }: { title: string; url: string; note: 
   const [copied, setCopied] = useState(false);
   return (
     <div>
-      <div className="font-semibold mb-1">{title}</div>
-      <div className="flex flex-wrap items-center gap-2">
-        <code className="font-mono text-xs break-all">{url}</code>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span className="font-semibold">{title}</span>
+        <code className="font-mono text-xs break-all text-gray-600 dark:text-gray-400">{url}</code>
         <button
           type="button"
           onClick={async () => {
@@ -2141,7 +2146,7 @@ function ShareLinkRow({ title, url, note }: { title: string; url: string; note: 
           Open
         </a>
       </div>
-      <p className="text-xs text-gray-500 mt-1">{note}</p>
+      <p className="text-xs text-gray-500 mt-0.5">{note}</p>
     </div>
   );
 }

@@ -181,6 +181,8 @@ export function BadgeFront({ badge, event }: { badge: BadgeData; event: BadgeEve
             <br />
             SPONSORED BY
           </span>
+          {/* Thin gold line between the wording and the logo */}
+          <span style={{ width: '1px', alignSelf: 'stretch', background: GOLD, margin: '0.06in 0' }} />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={event.sponsorLogoUrl!} alt={event.sponsorName || 'Sponsor'} style={{ height: '0.5in', maxWidth: '2.3in', objectFit: 'contain' }} />
         </div>

@@ -33,12 +33,12 @@ export function signupSignHtml({ qr, eventName, logoUrl }: { qr: string; eventNa
   .half.bottom { top: 4.25in; }
   .fold { position: absolute; left: 0; right: 0; top: 4.25in; border-top: 1.5px dashed #9aa8bd; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 0.4in; height: 3.15in; }
-  .brand { display: flex; align-items: center; gap: 0.14in; margin-bottom: 0.08in; }
-  .logo { width: 0.62in; height: 0.62in; }
-  .pill { background: #E3A646; color: #1B2E5B; font-weight: 800; font-size: 15pt; letter-spacing: 0.04em; text-transform: uppercase; padding: 0.06in 0.2in; border-radius: 999px; }
-  h1 { font-size: 50pt; font-weight: 800; line-height: 1.05; margin: 0 0 0.12in; letter-spacing: -0.01em; }
-  .lead { font-size: 15pt; font-weight: 700; margin: 0 0 0.12in; }
-  .sub { font-size: 13pt; font-weight: 600; color: #4a5568; margin: 0; line-height: 1.35; }
+  .brand { display: flex; align-items: center; gap: 0.18in; margin-bottom: 0.1in; }
+  .logo { width: 0.9in; height: 0.9in; }
+  .pill { background: #E3A646; color: #1B2E5B; font-weight: 800; font-size: 21pt; letter-spacing: 0.04em; text-transform: uppercase; padding: 0.08in 0.26in; border-radius: 999px; }
+  h1 { font-size: 46pt; font-weight: 800; line-height: 1.05; margin: 0 0 0.1in; letter-spacing: -0.01em; }
+  .lead { font-size: 21pt; font-weight: 700; margin: 0 0 0.1in; line-height: 1.2; }
+  .sub { font-size: 18pt; font-weight: 600; color: #4a5568; margin: 0; line-height: 1.3; }
   .qr { flex: 0 0 auto; width: 2.35in; height: 2.35in; padding: 0.14in; border: 1.5px solid #d5dbe4; border-radius: 0.14in; background: #fff; }
   .qr img { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
   .bar { position: absolute; left: 0.55in; right: 0.55in; bottom: 0.4in; height: 0.2in; border-top: 0.06in solid #E3A646; background: #1B2E5B; border-radius: 0.04in; }

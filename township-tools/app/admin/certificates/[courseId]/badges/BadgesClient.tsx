@@ -341,12 +341,14 @@ export function BadgesClient({
       </div>
 
       {tab === 'setup' && (
-        <>
-          <div className="grid lg:grid-cols-2 gap-4 items-start">
-            <div className="space-y-4">
+        <div className="space-y-4">
+          {/* Both columns end level: the last box in each stretches to the bottom. */}
+          <div className="grid lg:grid-cols-2 gap-4 [&>*>*:last-child]:flex-1">
+            <div className="flex flex-col gap-4">
               <SettingsCard course={course} onSaved={load} />
               {enabled && <BadgeSponsorField course={course} onSaved={load} />}
             </div>
+            <div className="flex flex-col">
             {enabled && course.has_pin ? (
               <ScannerLink courseId={course.id} eventName={course.name} />
             ) : enabled ? (
@@ -356,6 +358,7 @@ export function BadgesClient({
                 screen and walk-in sign-up then show here.
               </section>
             ) : null}
+            </div>
           </div>
           {!enabled && (
             <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 text-blue-900 dark:text-blue-200 text-sm rounded-lg px-4 py-3">
@@ -383,7 +386,7 @@ export function BadgesClient({
             />
           )}
           {enabled && <PrintFilesCard courseId={courseId} />}
-        </>
+        </div>
       )}
       {tab === 'registrants' && enabled && <RegistrantsCard course={course} registrants={registrants} onChanged={load} query={query} setQuery={setQuery} />}
       {tab === 'attendance' && enabled && hasPeople && (

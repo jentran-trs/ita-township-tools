@@ -5,7 +5,7 @@ import { CheckCircle2 } from 'lucide-react';
 
 const NAVY = '#1B2E5B';
 const TYPES = ['Attendee', 'Sponsor', 'Speaker', 'Resource Vendor', 'Staff'];
-type Done = { name: string; place: string; number: number | null; already?: string };
+type Done = { name: string; place: string; number: number | null; already?: string; badge?: number | null };
 type Fields = { first_name: string; last_name: string; title: string; township: string; county: string; organization: string; email: string };
 const EMPTY: Fields = { first_name: '', last_name: '', title: '', township: '', county: '', organization: '', email: '' };
 
@@ -68,7 +68,7 @@ export function RegisterPhoneClient({ courseId, linkKey }: { courseId: string; l
       const twp = f.township.trim().replace(/\s+township$/i, '');
       const cty = f.county.trim().replace(/\s+county$/i, '');
       const place = [twp ? `${twp} Township` : '', cty ? `${cty} County` : ''].filter(Boolean).join(', ') || f.organization.trim();
-      setDone({ name: `${f.first_name.trim()} ${f.last_name.trim()}`, place, number: j.walkin_number ?? null, already: j.already });
+      setDone({ name: `${f.first_name.trim()} ${f.last_name.trim()}`, place, number: j.walkin_number ?? null, already: j.already, badge: j.badge_number ?? null });
       window.scrollTo(0, 0);
     } catch (e: any) {
       setErr(e?.message === 'Failed to fetch' ? 'No internet connection. Please try again or ask at the Registration Table.' : e.message);
@@ -123,6 +123,12 @@ export function RegisterPhoneClient({ courseId, linkKey }: { courseId: string; l
             </p>
             {done.place && <p className="mt-2 text-xl text-gray-700">{done.place}</p>}
             {done.number != null && <p className="mt-3 text-4xl font-extrabold text-[#C1272D]">Walk-in #{done.number}</p>}
+            {pre && done.badge != null && (
+              <>
+                <p className="mt-4 text-sm font-bold tracking-widest text-gray-500">YOUR BADGE</p>
+                <p className="text-6xl font-extrabold leading-none text-[#C1272D]">#{done.badge}</p>
+              </>
+            )}
           </div>
           <button
             type="button"

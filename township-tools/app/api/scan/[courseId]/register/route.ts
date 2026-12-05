@@ -60,7 +60,7 @@ export async function POST(req: Request, { params }: { params: { courseId: strin
   // don't add them again.
   const { data: same } = await supabase
     .from('cert_registrants')
-    .select('id, email, first_name, last_name, self_registered_at, cancelled_at, walkin_number')
+    .select('id, email, first_name, last_name, self_registered_at, cancelled_at, walkin_number, badge_number')
     .eq('course_id', s.course.id)
     .ilike('email', email);
   const lc = (v: string | null) => (v || '').trim().toLowerCase();
@@ -71,6 +71,8 @@ export async function POST(req: Request, { params }: { params: { courseId: strin
       first_name: first,
       already: match.self_registered_at ? 'walk_in' : 'registered',
       walkin_number: match.self_registered_at ? (match as any).walkin_number ?? null : null,
+      // Registered ahead: their badge number (once badges have been numbered for printing).
+      badge_number: match.self_registered_at ? null : (match as any).badge_number ?? null,
     });
   }
 

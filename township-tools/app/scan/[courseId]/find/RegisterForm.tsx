@@ -27,6 +27,8 @@ export function RegisterForm({ courseId, onDone }: { courseId: string; eventName
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [thanks, setThanks] = useState<string | null>(null);
+  // Already registered ahead: their badge number, shown on the thank-you screen.
+  const [preBadge, setPreBadge] = useState<number | null>(null);
 
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
@@ -96,6 +98,7 @@ export function RegisterForm({ courseId, onDone }: { courseId: string; eventName
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || 'Something went wrong. Please ask at the Registration Table.');
+      setPreBadge(json.already === 'registered' ? json.badge_number ?? null : null);
       setThanks(json.first_name || f.first_name.trim());
     } catch (e: any) {
       setErr(e?.message === 'Failed to fetch' ? 'No internet connection. Please ask at the Registration Table.' : e.message);
@@ -131,9 +134,23 @@ export function RegisterForm({ courseId, onDone }: { courseId: string; eventName
         <p className="text-5xl font-extrabold" style={{ color: NAVY }}>
           Thank you, {thanks}!
         </p>
-        <p className="text-gray-700 max-w-4xl leading-snug text-[clamp(1rem,2.5vw,2.25rem)]">
-          We have your registration. Go to the Registration Table to pay and get your badge.
-        </p>
+        {preBadge != null ? (
+          <>
+            <p className="text-gray-700 max-w-4xl leading-snug text-[clamp(1rem,2.5vw,2.25rem)]">
+              You&rsquo;re already registered. Go to the Registration Table to get your badge.
+            </p>
+            <div className="text-center">
+              <div className="text-2xl font-bold tracking-widest text-gray-500">YOUR BADGE</div>
+              <div className="font-extrabold leading-none text-[#C1272D]" style={{ fontSize: 'clamp(5rem, 14vw, 10rem)' }}>
+                #{preBadge}
+              </div>
+            </div>
+          </>
+        ) : (
+          <p className="text-gray-700 max-w-4xl leading-snug text-[clamp(1rem,2.5vw,2.25rem)]">
+            We have your registration. Go to the Registration Table to pay and get your badge.
+          </p>
+        )}
         <button type="button" onClick={onDone} className="mt-4 px-10 py-5 text-2xl font-bold text-white rounded-2xl" style={{ background: NAVY }}>
           Done
         </button>

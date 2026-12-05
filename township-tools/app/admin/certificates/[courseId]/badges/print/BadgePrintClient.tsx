@@ -1,7 +1,7 @@
 "use client";
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Copy, Printer } from 'lucide-react';
 import { BadgeBack, BadgeData, BadgeEvent, BadgeFront } from '@/components/badges/Badge';
 import { PrintFilesList } from '@/components/badges/PrintFilesList';
@@ -128,6 +128,22 @@ export function BadgePrintClient({
   const [nudge, setNudge] = useState<Nudge>({ x: 0, y: 0 });
   // Cut lines print by default (plain-paper alignment test); untick for Avery sheets if preferred.
   const [guides, setGuides] = useState(true);
+  // On a phone the letter-size preview is shrunk to fit the screen (printing is always real size).
+  const sheetsRef = useRef<HTMLDivElement | null>(null);
+  const [fit, setFit] = useState(1);
+  useEffect(() => {
+    const el = sheetsRef.current;
+    if (!el) return;
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      setFit(Math.min(1, room / 816)); // 8.5in = 816px
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     const n = readJSON<any>(NUDGE_KEY, null);
@@ -172,7 +188,7 @@ export function BadgePrintClient({
           .badge-sheets, .badge-sheets * { visibility: visible; }
           .badge-sheets { position: absolute; left: 0; top: 0; padding: 0 !important; overflow: visible !important; }
           .badge-print-page { background: #fff; min-height: 0; height: 0; }
-          .badge-sheet { margin: 0; box-shadow: none; break-after: page; page-break-after: always; }
+          .badge-sheet { margin: 0; box-shadow: none; break-after: page; page-break-after: always; zoom: 1 !important; }
           .badge-sheet:last-child { break-after: auto; page-break-after: auto; }
           .badge-cell.outline.screen-only { outline: none; }
           .print-controls { display: none !important; }
@@ -307,14 +323,14 @@ export function BadgePrintClient({
         </div>
       </div>
 
-      <div className="badge-sheets lg:flex-1 lg:min-w-0 overflow-x-auto px-4 py-6">
+      <div ref={sheetsRef} className="badge-sheets lg:flex-1 lg:min-w-0 overflow-x-auto px-4 py-6">
         <div className="print-controls text-sm text-gray-600 text-center mb-3">
           Preview · {sheets.length * (side === 'both' ? 2 : 1)} page{sheets.length * (side === 'both' ? 2 : 1) === 1 ? '' : 's'} ·{' '}
           {side === 'front' ? 'fronts' : side === 'back' ? 'backs' : 'fronts and backs alternating'} · scroll to see them all
         </div>
         {sheets.flatMap((sheet, si) =>
           (side === 'both' ? (['front', 'back'] as const) : [side as 'front' | 'back']).map((face) => (
-            <div key={`${si}-${face}`} className="badge-sheet">
+            <div key={`${si}-${face}`} className="badge-sheet" style={fit < 1 ? ({ zoom: fit } as React.CSSProperties) : undefined}>
               {Array.from({ length: perSheet }).map((_, ci) => {
                 const row = Math.floor(ci / f.cols);
                 const frontCol = ci % f.cols;

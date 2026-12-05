@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import QRCode from 'qrcode';
-import { Camera, Check, CheckCircle2, CloudOff, Copy, LogIn, LogOut, QrCode, RefreshCw, RotateCw, Search, Tablet, UserPlus, X, XCircle, AlertTriangle } from 'lucide-react';
+import { Camera, Check, CheckCircle2, CloudOff, Copy, LogIn, LogOut, QrCode, RefreshCw, RotateCw, Search, StickyNote, Tablet, UserPlus, X, XCircle, AlertTriangle } from 'lucide-react';
 import { easternDate, easternTime } from '@/lib/badges/attendance';
 import { isBadgeToken } from '@/lib/badges/token';
 import { extraOrganization, townshipLabel } from '@/lib/certificates/township';
@@ -364,6 +364,8 @@ function ScanScreen({
   const [fixFor, setFixFor] = useState<RosterPerson | null>(null);
   // true = "Someone else is attending" on this registration.
   const [fixSub, setFixSub] = useState(false);
+  // Editing someone's note for check-in.
+  const [noteFor, setNoteFor] = useState<RosterPerson | null>(null);
   // Paying ahead of check-in (e.g. a trustee paying for their staff).
   const [payOnlyFor, setPayOnlyFor] = useState<RosterPerson | null>(null);
   // Owes for an earlier event: collect at check-in (or record ahead with payOnly).
@@ -678,6 +680,7 @@ function ScanScreen({
             setFixSub(true);
             setFixFor(p);
           }}
+          onNote={(p) => setNoteFor(p)}
           onPay={(p) => ((p.prior_unpaid || []).length ? setPriorFor({ person: p, source: 'name_search', payOnly: true }) : setPayOnlyFor(p))}
         />
       </div>
@@ -814,6 +817,20 @@ function ScanScreen({
       {signupOpen && <SignupQrSheet courseId={event.id} eventName={event.name} onClose={() => setSignupOpen(false)} />}
 
       {shareOpen && <ShareScannerSheet courseId={event.id} eventName={event.name} onClose={() => setShareOpen(false)} />}
+
+      {noteFor && (
+        <NoteSheet
+          courseId={event.id}
+          person={noteFor}
+          onClose={() => setNoteFor(null)}
+          onSaved={(note) => {
+            const p = noteFor;
+            setState((st) => ({ ...st, roster: st.roster.map((x) => (x.id === p.id ? { ...x, desk_note: note } : x)) }));
+            setNoteFor(null);
+            show({ kind: 'ok', title: note ? `Note saved for ${p.first_name} ${p.last_name}` : `Note removed for ${p.first_name} ${p.last_name}`, detail: note || undefined });
+          }}
+        />
+      )}
 
       {fixFor && (
         <FixDetailsSheet
@@ -1446,6 +1463,74 @@ function FixDetailsSheet({
   );
 }
 
+function NoteSheet({
+  courseId,
+  person,
+  onClose,
+  onSaved,
+}: {
+  courseId: string;
+  person: RosterPerson;
+  onClose: () => void;
+  onSaved: (note: string | null) => void;
+}) {
+  const [note, setNote] = useState(person.desk_note || '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const save = async (value: string) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch(`/api/scan/${courseId}/note`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ registrant_id: person.id, desk_note: value }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Could not save');
+      onSaved(json.desk_note ?? null);
+    } catch (e: any) {
+      setErr(e?.message === 'Failed to fetch' ? 'No connection. Try again when the phone is back online.' : e.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet title={`Note for ${person.first_name} ${person.last_name}`} onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          save(note);
+        }}
+        className="space-y-3"
+      >
+        <label className="block">
+          <span className="block text-base font-semibold mb-1">Note for check-in</span>
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            maxLength={300}
+            rows={4}
+            autoFocus
+            placeholder="e.g. Paid by check in advance"
+            className="w-full px-3 py-3 text-lg border border-gray-300 rounded-xl"
+          />
+        </label>
+        {err && <p className="text-base text-red-600">{err}</p>}
+        <button type="submit" disabled={busy} className="w-full py-3.5 text-lg font-semibold bg-[#1B2E5B] text-white rounded-xl disabled:opacity-50">
+          {busy ? 'Saving…' : 'Save note'}
+        </button>
+        {person.desk_note && (
+          <button type="button" disabled={busy} onClick={() => save('')} className="w-full py-3 text-lg font-semibold border-2 border-red-300 text-red-700 rounded-xl disabled:opacity-50">
+            Remove note
+          </button>
+        )}
+        <p className="text-sm text-gray-500">Needs internet. Same note as Attendees → Edit on the admin page. Other phones get it at their next sync.</p>
+      </form>
+    </Sheet>
+  );
+}
+
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <div className="fixed inset-0 z-40 bg-black/40 flex items-end sm:items-center justify-center" onClick={onClose}>
@@ -1475,6 +1560,7 @@ function NameLookup({
   onAddWalkIn,
   onFix,
   onSubstitute,
+  onNote,
   onPay,
 }: {
   roster: RosterPerson[];
@@ -1484,6 +1570,7 @@ function NameLookup({
   onAddWalkIn: () => void;
   onFix: (p: RosterPerson) => void;
   onSubstitute: (p: RosterPerson) => void;
+  onNote: (p: RosterPerson) => void;
   onPay: (p: RosterPerson) => void;
 }) {
   const [q, setQ] = useState('');
@@ -1645,6 +1732,17 @@ function NameLookup({
                         className={`${action} bg-white border-gray-300 text-gray-900`}
                       >
                         Fix name &amp; reprint
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onNote(p);
+                          setQ('');
+                        }}
+                        className={`${action} bg-white border-gray-300 text-gray-900 inline-flex items-center justify-center gap-2`}
+                      >
+                        <StickyNote className="w-5 h-5" />
+                        {p.desk_note ? 'Edit note' : 'Add note'}
                       </button>
                       {!p.is_walk_in && (
                         <button

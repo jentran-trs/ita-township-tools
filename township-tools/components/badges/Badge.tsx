@@ -62,7 +62,9 @@ function eventNameSize(name: string): string {
   return name.length <= 28 ? '9.5pt' : name.length <= 42 ? '8pt' : '7pt';
 }
 
-const oneLine = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } as const;
+// One line, "…" if too long. The badge font's y/g/p tails hang below the line
+// box, so the clip area is extended downwards (padding) without moving anything (margin).
+const oneLine = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingBottom: '0.15em', marginBottom: '-0.15em' } as const;
 
 /** Blank badge: the type bar only (no logo, event name or tagline). The NIIMBOT label goes on it. */
 function BlankBadgeFront({ badge }: { badge: BadgeData }) {
@@ -261,7 +263,7 @@ export function BadgeBack({ badge, event }: { badge: BadgeData; event?: BadgeEve
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={badge.qrSrc} alt="" style={{ width: '0.85in', height: '0.85in', flexShrink: 0, imageRendering: 'pixelated' }} />
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: nameSize, fontWeight: 800, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{full}</div>
+            <div style={{ fontSize: nameSize, fontWeight: 800, lineHeight: 1.1, ...oneLine }}>{full}</div>
             <div style={{ fontSize: '11pt', fontWeight: 800, color: GOLD, lineHeight: 1.2, marginTop: '0.04in', whiteSpace: 'nowrap' }}>Scan to check in &amp; out</div>
           </div>
         </div>

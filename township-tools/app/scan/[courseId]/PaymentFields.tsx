@@ -180,7 +180,7 @@ export function PriorDebtSheet({
 export function DeskNote({ note }: { note?: string | null }) {
   if (!note) return null;
   return (
-    <div className="flex items-start gap-2 text-xl font-bold leading-snug">
+    <div className="flex items-start gap-2 text-xl font-bold leading-snug rounded-xl bg-yellow-100 px-3 py-2.5">
       <StickyNote className="w-6 h-6 mt-0.5 flex-shrink-0 text-orange-600" />
       <span>
         <span className="text-orange-600 uppercase tracking-wide">Note:</span> <span className="text-gray-900">{note}</span>

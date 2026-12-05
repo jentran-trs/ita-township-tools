@@ -239,7 +239,7 @@ export function BadgeBack({ badge, event }: { badge: BadgeData; event?: BadgeEve
           <img src={badge.qrSrc} alt="" style={{ width: '1.1in', height: '1.1in', imageRendering: 'pixelated' }} />
           <div style={{ fontSize: '7pt', fontWeight: 700, color: NAVY, marginTop: '0.06in', whiteSpace: 'nowrap', lineHeight: 1 }}>Scan to check in &amp; out</div>
         </div>
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.05in' }}>
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0 }}>
           <div>
             <div style={{ fontSize: badge.firstName.length <= 9 ? '22pt' : '16pt', fontWeight: 800, lineHeight: 1.05, wordBreak: 'break-word' }}>{badge.firstName}</div>
             <div style={{ fontSize: badge.lastName.length <= 12 ? '14pt' : '11pt', fontWeight: 800, lineHeight: 1.1, wordBreak: 'break-word' }}>{badge.lastName}</div>

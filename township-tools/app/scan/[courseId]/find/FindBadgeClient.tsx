@@ -316,9 +316,7 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
       </div>
 
       <main className="flex-1 min-h-0 overflow-y-auto px-6 py-4">
-        {term.replace(/[^a-z]/g, '').length < MIN_LETTERS ? (
-          <SignupQr courseId={courseId} title="Not registered?" />
-        ) : matches.length === 0 ? (
+        {term.replace(/[^a-z]/g, '').length < MIN_LETTERS ? null : matches.length === 0 ? (
           <SignupQr courseId={courseId} title="Can&apos;t find your name?" />
         ) : matches.length === 1 ? (
           <BigResult p={matches[0]} />

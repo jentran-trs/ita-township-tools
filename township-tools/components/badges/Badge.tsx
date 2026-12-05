@@ -248,21 +248,22 @@ export function BadgeBack({ badge, event }: { badge: BadgeData; event?: BadgeEve
     );
   }
   if (event?.sponsorLogoUrl) {
-    // Small QR code with the name and "Scan to check in & out" beside it along
-    // the top; under a thin gold line, the sponsor logo fills the rest.
+    // Top half: QR code with the name and "Scan to check in & out" beside it;
+    // bottom half, under a thin gold line: the sponsor logo.
     const full = `${badge.firstName} ${badge.lastName}`.trim();
     const nameSize = full.length <= 14 ? '18pt' : full.length <= 19 ? '14pt' : full.length <= 24 ? '12pt' : '10.5pt';
     return (
       <div style={{ width: '3.5in', height: '2.25in', boxSizing: 'border-box', padding: '0.14in 0.18in 0.1in', display: 'flex', flexDirection: 'column', fontFamily: FONT, color: NAVY, background: '#fff', overflow: 'hidden' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.14in', flexShrink: 0 }}>
+        {/* Top half: QR code, name and instruction. Bottom half: the logo. */}
+        <div style={{ height: '0.95in', display: 'flex', alignItems: 'center', gap: '0.14in', flexShrink: 0 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={badge.qrSrc} alt="" style={{ width: '0.6in', height: '0.6in', flexShrink: 0, imageRendering: 'pixelated' }} />
+          <img src={badge.qrSrc} alt="" style={{ width: '0.85in', height: '0.85in', flexShrink: 0, imageRendering: 'pixelated' }} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: nameSize, fontWeight: 800, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{full}</div>
-            <div style={{ fontSize: '10pt', fontWeight: 800, color: GOLD, lineHeight: 1.2, marginTop: '0.03in', whiteSpace: 'nowrap' }}>Scan to check in &amp; out</div>
+            <div style={{ fontSize: '11pt', fontWeight: 800, color: GOLD, lineHeight: 1.2, marginTop: '0.04in', whiteSpace: 'nowrap' }}>Scan to check in &amp; out</div>
           </div>
         </div>
-        <div style={{ flex: 1, minHeight: 0, borderTop: `1.5px solid ${GOLD}`, marginTop: '0.08in', paddingTop: '0.08in', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ flex: 1, minHeight: 0, borderTop: `1.5px solid ${GOLD}`, marginTop: '0.04in', paddingTop: '0.07in', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={event.sponsorLogoUrl} alt={event.sponsorName || 'Sponsor'} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         </div>

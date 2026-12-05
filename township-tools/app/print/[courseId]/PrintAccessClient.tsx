@@ -5,6 +5,8 @@ import { BadgePrintClient } from '@/app/admin/certificates/[courseId]/badges/pri
 import type { BadgeData, BadgeEvent } from '@/components/badges/Badge';
 
 type Info = { name: string; dates: string; times: string | null; scanning_open: boolean };
+// Loading a long list: first the list itself, then the QR codes, drawn here a few at a time.
+type Progress = { step: 'list' | 'qr'; done: number; total: number };
 
 export function PrintAccessClient({ courseId }: { courseId: string }) {
   const [info, setInfo] = useState<Info | null>(null);
@@ -13,6 +15,7 @@ export function PrintAccessClient({ courseId }: { courseId: string }) {
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
   // A link like /print/<id>?from=251&to=260 prints only those badge numbers.
   const [rangeQuery] = useState(() => {
     if (typeof window === 'undefined') return '';
@@ -25,11 +28,36 @@ export function PrintAccessClient({ courseId }: { courseId: string }) {
 
   // Already unlocked on this computer (cookie)? Load straight away.
   const loadBadges = useCallback(async (): Promise<boolean> => {
-    const res = await fetch(`/api/scan/${courseId}/badges${rangeQuery}`, { cache: 'no-store', credentials: 'same-origin' });
-    if (!res.ok) return false;
-    setData(await res.json());
-    setPhase('ready');
-    return true;
+    setProgress({ step: 'list', done: 0, total: 0 });
+    try {
+      const q = new URLSearchParams(rangeQuery);
+      q.set('qr', 'client');
+      const res = await fetch(`/api/scan/${courseId}/badges?${q}`, { cache: 'no-store', credentials: 'same-origin' });
+      if (!res.ok) return false;
+      const json: { event: BadgeEvent; badges: BadgeData[] } = await res.json();
+      // Draw the QR codes in small batches so the bar can move between them.
+      const QRCode = (await import('qrcode')).default;
+      const total = json.badges.length;
+      setProgress({ step: 'qr', done: 0, total });
+      const badges: BadgeData[] = [];
+      for (let i = 0; i < total; i++) {
+        const b = json.badges[i];
+        badges.push(
+          b.badgeToken && !b.qrSrc
+            ? { ...b, qrSrc: await QRCode.toDataURL(b.badgeToken, { margin: 0, width: 480, errorCorrectionLevel: 'M' }) }
+            : b
+        );
+        if (i % 10 === 9 || i === total - 1) {
+          setProgress({ step: 'qr', done: i + 1, total });
+          await new Promise((done) => setTimeout(done, 0));
+        }
+      }
+      setData({ event: json.event, badges });
+      setPhase('ready');
+      return true;
+    } finally {
+      setProgress(null);
+    }
   }, [courseId, rangeQuery]);
 
   useEffect(() => {
@@ -79,10 +107,14 @@ export function PrintAccessClient({ courseId }: { courseId: string }) {
         {info && <div className="text-sm opacity-90 mt-0.5">{[info.dates, info.times].filter(Boolean).join(' · ')}</div>}
       </header>
       <main className="max-w-md mx-auto px-5 py-8">
-        {phase === 'loading' && <p className="text-center text-gray-500">Loading…</p>}
+        {progress ? (
+          <LoadingBar progress={progress} />
+        ) : (
+          phase === 'loading' && <p className="text-center text-gray-500">Loading…</p>
+        )}
         {phase === 'notfound' && <p className="text-center">Event not found. Check the link with ITA.</p>}
         {phase === 'closed' && <p className="text-center">Badges aren&apos;t available for this event yet. Please check with ITA.</p>}
-        {phase === 'pin' && (
+        {phase === 'pin' && !progress && (
           <form onSubmit={unlock} className="space-y-4">
             <p className="text-gray-700">Enter the event PIN from ITA to print the badges.</p>
             <input
@@ -103,6 +135,31 @@ export function PrintAccessClient({ courseId }: { courseId: string }) {
           </form>
         )}
       </main>
+    </div>
+  );
+}
+
+/** Shows how far the badges have loaded, so a long list doesn't look frozen. */
+function LoadingBar({ progress }: { progress: Progress }) {
+  const pct = progress.step === 'qr' && progress.total ? Math.round((progress.done / progress.total) * 100) : null;
+  return (
+    <div className="space-y-3" role="status" aria-live="polite">
+      <p className="text-lg font-semibold text-gray-900">
+        {progress.step === 'list'
+          ? 'Getting the badge list…'
+          : `Preparing badges: ${progress.done} of ${progress.total}`}
+      </p>
+      <div className="h-3 w-full bg-gray-200 rounded-full overflow-hidden">
+        {pct === null ? (
+          <div className="h-full w-1/3 bg-[#1B2E5B] rounded-full animate-[tt-slide_1.2s_ease-in-out_infinite]" />
+        ) : (
+          <div className="h-full bg-[#1B2E5B] rounded-full transition-[width] duration-200" style={{ width: `${pct}%` }} />
+        )}
+      </div>
+      <p className="text-sm text-gray-500">
+        {pct === null ? 'This can take a little while for a long list.' : `${pct}% · Please keep this page open.`}
+      </p>
+      <style>{`@keyframes tt-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }`}</style>
     </div>
   );
 }

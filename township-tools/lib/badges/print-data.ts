@@ -15,7 +15,10 @@ export async function loadBadgePrintData(
   courseId: string,
   ids: string[] = [],
   // Only badges #from–#to (pre-registered), e.g. the new ones added Monday.
-  range?: { from?: number | null; to?: number | null }
+  range?: { from?: number | null; to?: number | null },
+  // Send the badge token instead of a QR image; the browser draws the QR codes
+  // (with a progress bar), so a long list starts arriving straight away.
+  opts?: { clientQr?: boolean }
 ): Promise<{ event: BadgeEvent; badges: BadgeData[] } | null> {
   const supabase = createServerSupabaseClient();
   const { data: course } = await supabase
@@ -61,7 +64,8 @@ export async function loadBadgePrintData(
       isWalkIn: !!r.is_walk_in,
       addedOn: r.created_at ? easternDate(r.created_at) : null,
       // 480px PNG = ~300 dpi at the 1.6" printed size.
-      qrSrc: await QRCode.toDataURL(r.badge_token, { margin: 0, width: 480, errorCorrectionLevel: 'M' }),
+      qrSrc: opts?.clientQr ? '' : await QRCode.toDataURL(r.badge_token, { margin: 0, width: 480, errorCorrectionLevel: 'M' }),
+      ...(opts?.clientQr ? { badgeToken: r.badge_token } : {}),
     }))
   );
 

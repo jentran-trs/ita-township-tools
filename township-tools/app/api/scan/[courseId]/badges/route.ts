@@ -15,7 +15,8 @@ export async function GET(req: Request, { params }: { params: { courseId: string
   const url = new URL(req.url);
   const from = parseInt(url.searchParams.get('from') || '', 10) || null;
   const to = parseInt(url.searchParams.get('to') || '', 10) || null;
-  const data = await loadBadgePrintData(params.courseId, [], { from, to });
+  // ?qr=client: send badge tokens; the print page draws the QR codes itself.
+  const data = await loadBadgePrintData(params.courseId, [], { from, to }, { clientQr: url.searchParams.get('qr') === 'client' });
   if (!data) return NextResponse.json({ error: 'Event not found' }, { status: 404 });
   return NextResponse.json(data);
 }

@@ -17,6 +17,8 @@ export type BadgeData = {
   registrantType: string | null;
   organization?: string | null;
   qrSrc: string; // PNG data URL of the badge_token QR code
+  // Sent instead of qrSrc when the browser draws the QR codes (print page with a progress bar).
+  badgeToken?: string;
   // Badge number for finding it fast at check-in (v39).
   badgeNumber?: number | null;
   walkinNumber?: number | null;
@@ -220,6 +222,23 @@ function SponsorBlock({ event, big }: { event?: BadgeEvent; big?: boolean }) {
   );
 }
 
+/**
+ * The name on the back: a short name on one line ("Amy Lee"), a long one with
+ * the last name on a second, smaller line. oneLineMax = characters that fit.
+ */
+function BackName({ badge, oneLineMax }: { badge: BadgeData; oneLineMax: number }) {
+  const full = `${badge.firstName} ${badge.lastName}`.trim();
+  if (full.length <= oneLineMax) {
+    return <div style={{ fontSize: '20pt', fontWeight: 800, lineHeight: 1.1, whiteSpace: 'nowrap' }}>{full}</div>;
+  }
+  return (
+    <>
+      <div style={{ fontSize: badge.firstName.length <= 9 ? '22pt' : '16pt', fontWeight: 800, lineHeight: 1.05, wordBreak: 'break-word' }}>{badge.firstName}</div>
+      <div style={{ fontSize: badge.lastName.length <= 12 ? '14pt' : '11pt', fontWeight: 800, lineHeight: 1.1, wordBreak: 'break-word' }}>{badge.lastName}</div>
+    </>
+  );
+}
+
 export function BadgeBack({ badge, event }: { badge: BadgeData; event?: BadgeEvent }) {
   if (badge.blank) {
     return (
@@ -241,8 +260,7 @@ export function BadgeBack({ badge, event }: { badge: BadgeData; event?: BadgeEve
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0 }}>
           {/* Tucked down onto the logo (logo images usually have blank space at the top). */}
           <div style={{ marginBottom: '-0.1in', position: 'relative', zIndex: 1 }}>
-            <div style={{ fontSize: badge.firstName.length <= 9 ? '22pt' : '16pt', fontWeight: 800, lineHeight: 1.05, wordBreak: 'break-word' }}>{badge.firstName}</div>
-            <div style={{ fontSize: badge.lastName.length <= 12 ? '14pt' : '11pt', fontWeight: 800, lineHeight: 1.1, wordBreak: 'break-word' }}>{badge.lastName}</div>
+            <BackName badge={badge} oneLineMax={13} />
           </div>
           <div style={{ width: '100%' }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -266,8 +284,7 @@ export function BadgeBack({ badge, event }: { badge: BadgeData; event?: BadgeEve
       </div>
       <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '0.16in' }}>
         <div>
-          <div style={{ fontSize: badge.firstName.length <= 9 ? '22pt' : '16pt', fontWeight: 800, lineHeight: 1.05, wordBreak: 'break-word' }}>{badge.firstName}</div>
-          <div style={{ fontSize: badge.lastName.length <= 12 ? '14pt' : '11pt', fontWeight: 800, lineHeight: 1.1, wordBreak: 'break-word' }}>{badge.lastName}</div>
+          <BackName badge={badge} oneLineMax={9} />
         </div>
       </div>
     </div>

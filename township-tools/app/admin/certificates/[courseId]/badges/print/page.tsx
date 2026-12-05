@@ -23,7 +23,7 @@ export default async function BadgePrintPage({ params, searchParams }: Props) {
         courseId={params.courseId}
         badges={data.badges}
         event={data.event}
-        backHref={`/admin/certificates/${params.courseId}#registrants`}
+        backHref={`/admin/certificates/${params.courseId}#attendance`}
         showShareLink
         filesApi={`/api/admin/certificates/courses/${params.courseId}/files`}
         range={from || to ? { from, to } : undefined}

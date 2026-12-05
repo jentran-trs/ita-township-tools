@@ -153,7 +153,7 @@ export async function DELETE(req: Request, { params }: RouteParams) {
     return NextResponse.json({ ok: true, cleared: early.length });
   }
   // JSON body { registrant_ids: [...], note } — clear every check-in/out of the
-  // people picked on the Attendance tab (kept, marked removed with the note).
+  // people picked on the People tab (kept, marked removed with the note).
   const body = await req.json().catch(() => null);
   if (body && Array.isArray(body.registrant_ids)) {
     const note = typeof body.note === 'string' ? body.note.trim().slice(0, 300) : '';

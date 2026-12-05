@@ -147,7 +147,7 @@ export function BadgesClient({
   const [att, setAtt] = useState<{ rows: AttRow[]; days: string[]; eventOver: boolean; early: { scans: number; people: number } } | null>(null);
   const [attError, setAttError] = useState<string | null>(null);
   const [tab, setTabState] = useState<Tab | null>(null);
-  const [attFilter, setAttFilter] = useState<Filter>('review');
+  const [attFilter, setAttFilter] = useState<Filter>('all');
   // One search shared by the Registrants and Attendance lists.
   const [query, setQuery] = useState('');
 
@@ -220,6 +220,8 @@ export function BadgesClient({
         t = localStorage.getItem(tabKey) as Tab | null;
       } catch {}
     }
+    // Registrants and Attendance are now one tab (People).
+    if (t === 'registrants') t = 'attendance';
     const needsSetup = !course.badge_checkin_enabled || !hasPeople;
     if (needsSetup && t !== 'settings') t = 'setup';
     // Hash links (#attendance) are one-off; clear so a refresh uses the remembered tab.
@@ -262,8 +264,7 @@ export function BadgesClient({
   };
   const TABS: { id: Tab; label: string; badge?: number; disabled?: boolean }[] = [
     { id: 'setup', label: 'Setup & import' },
-    { id: 'registrants', label: `Registrants (${registrants.length})`, disabled: !enabled },
-    { id: 'attendance', label: 'Attendance', badge: stats.review || undefined, disabled: !enabled || !hasPeople },
+    { id: 'attendance', label: `People (${registrants.length})`, badge: stats.review || undefined, disabled: !enabled || !hasPeople },
     { id: 'certificates', label: 'Certificates', disabled: !enabled || !hasPeople },
     ...(settingsTab ? [{ id: 'settings' as Tab, label: 'Course settings' }] : []),
   ];
@@ -299,7 +300,7 @@ export function BadgesClient({
             label="Registered"
             value={registrants.filter((r) => !r.cancelled_at).length}
             sub={registrants.some((r) => r.cancelled_at) ? `${registrants.filter((r) => r.cancelled_at).length} cancelled` : undefined}
-            onClick={() => setTab('registrants')}
+            onClick={() => goAttendance('all')}
           />
           {eventToday ? (
             <StatTile label="Checked in now" value={stats.inNow} sub={`${stats.outToday} checked out today`} tone="blue" onClick={() => goAttendance('all')} />
@@ -311,7 +312,7 @@ export function BadgesClient({
           {stats.tracksPayment ? (
             <StatTile label="Payment due" value={stats.payment} tone={stats.payment ? 'red' : undefined} onClick={() => goAttendance('payment')} />
           ) : (
-            <StatTile label="Walk-ins" value={registrants.filter((r) => r.is_walk_in).length} onClick={() => setTab('registrants')} />
+            <StatTile label="Walk-ins" value={registrants.filter((r) => r.is_walk_in).length} onClick={() => goAttendance('walkin')} />
           )}
           <StatTile label="Certificates issued" value={stats.issued} onClick={() => setTab('certificates')} />
         </div>
@@ -381,14 +382,13 @@ export function BadgesClient({
               courseId={courseId}
               onImported={() => {
                 load();
-                setTab('registrants');
+                goAttendance('all');
               }}
             />
           )}
           {enabled && <PrintFilesCard courseId={courseId} />}
         </div>
       )}
-      {tab === 'registrants' && enabled && <RegistrantsCard course={course} registrants={registrants} onChanged={load} query={query} setQuery={setQuery} />}
       {tab === 'attendance' && enabled && hasPeople && (
         <AttendanceCard
           course={course}
@@ -404,7 +404,7 @@ export function BadgesClient({
           live={eventToday}
           query={query}
           setQuery={setQuery}
-          onRemoved={load}
+          onChanged={load}
         />
       )}
       {tab === 'settings' && settingsTab}
@@ -1146,404 +1146,6 @@ function ImportCard({ courseId, onImported }: { courseId: string; onImported: ()
   );
 }
 
-function RegistrantsCard({
-  course,
-  registrants,
-  onChanged,
-  query,
-  setQuery,
-}: {
-  course: Course;
-  registrants: Registrant[];
-  onChanged: () => void;
-  query: string;
-  setQuery: (q: string) => void;
-}) {
-  const days = eventDays(course.course_date, course.course_end_date);
-  const multiDay = days.length > 1;
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [notice, setNotice] = useState<string | null>(null);
-  const [typeFilter, setTypeFilter] = useState('');
-  const [page, setPage] = useState(0);
-  const types = useMemo(
-    () => Array.from(new Set(registrants.map((r) => r.registrant_type || 'Attendee'))).sort(),
-    [registrants]
-  );
-  const filtered = useMemo(
-    () =>
-      registrants.filter(
-        (r) =>
-          (!typeFilter || (typeFilter === 'walkin' ? r.is_walk_in : (r.registrant_type || 'Attendee') === typeFilter)) &&
-          (!query.trim() ||
-            matches(haystack(r.first_name, r.last_name, r.email, r.title, r.registrant_type, r.organization, townshipLabel(r.township), r.county, badgeNumberLabel(r), inPlaceOf(r)), query))
-      ),
-    [registrants, query, typeFilter]
-  );
-  useEffect(() => setPage(0), [query, typeFilter]);
-  const pageRows = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-
-  // Drop selections for people who no longer exist (after a delete/reload).
-  useEffect(() => {
-    setSelected((cur) => {
-      const ids = new Set(registrants.map((r) => r.id));
-      const next = new Set(Array.from(cur).filter((id) => ids.has(id)));
-      return next.size === cur.size ? cur : next;
-    });
-  }, [registrants]);
-
-  // "Select all" covers everyone matching the search/filter, not just this page.
-  const allSelected = filtered.length > 0 && filtered.every((r) => selected.has(r.id));
-  const toggle = (id: string) =>
-    setSelected((cur) => {
-      const next = new Set(cur);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-
-  const bulkDelete = async () => {
-    const n = selected.size;
-    if (!n) return;
-    if (
-      !window.confirm(
-        `Remove ${n} registrant${n === 1 ? '' : 's'} from this event?\n\nTheir badges stop working and their check-in/out records are deleted. Anyone who already has a certificate is skipped.`
-      )
-    )
-      return;
-    setBusy('bulk');
-    setError(null);
-    setNotice(null);
-    try {
-      const res = await fetch(`/api/admin/certificates/courses/${course.id}/registrants/bulk-delete`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ids: Array.from(selected) }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Delete failed');
-      setSelected(new Set());
-      setNotice(
-        `Removed ${json.deleted}.` +
-          (json.skipped?.length ? ` Skipped ${json.skipped.length} with certificates: ${json.skipped.join(', ')}.` : '')
-      );
-      onChanged();
-    } catch (e: any) {
-      setError(e.message || 'Delete failed');
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const [editing, setEditing] = useState<Registrant | null>(null);
-
-  const call = async (id: string, init: RequestInit, confirmText?: string) => {
-    if (confirmText && !window.confirm(confirmText)) return;
-    setBusy(id);
-    setError(null);
-    try {
-      const res = await fetch(`/api/admin/certificates/registrants/${id}`, {
-        headers: { 'Content-Type': 'application/json' },
-        ...init,
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Update failed');
-      onChanged();
-    } catch (e: any) {
-      setError(e.message || 'Update failed');
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  return (
-    <section className={card}>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
-        <h2 className="text-base font-bold">Registrants ({registrants.length})</h2>
-        {registrants.length > 0 && (
-          <Link
-            href={`/admin/certificates/${course.id}/badges/print`}
-            className={btn + ' bg-amber-500 text-white hover:bg-amber-600'}
-          >
-            <Printer className="w-4 h-4" /> Print all badges
-          </Link>
-        )}
-      </div>
-      {multiDay && (
-        <p className="text-sm text-gray-500 mb-3">
-          {coursePlan(course, days) && isAnyDayCredit(course.day_hours, course.hours) ? (
-            <>
-              Anyone who checks in and out on at least one day earns {Number(course.hours)} hours, the same for one day or every
-              day. Click <strong>Partial credit</strong> to set someone&apos;s hours by hand instead.
-            </>
-          ) : coursePlan(course, days) ? (
-            <>
-              Credit comes from attendance: each day someone checks in and out earns that day&apos;s hours (
-              {days.map((d) => `${dayLabel(d)}: ${coursePlan(course, days)![d]} hrs`).join(', ')}). Click{' '}
-              <strong>Partial credit</strong> to set someone&apos;s hours by hand instead.
-            </>
-          ) : (
-            <>
-              Everyone who checks in and out every day gets full credit ({Number(course.hours)} hours). Click{' '}
-              <strong>Partial credit</strong> for someone who missed a day and enter the hours for each day they
-              attended, or set the hours for each day in <strong>Course settings</strong> to do this automatically.
-            </>
-          )}
-        </p>
-      )}
-      {registrants.length > 0 && (
-        <ListToolbar query={query} setQuery={setQuery} placeholder="Search name, email, title, township, organization…">
-          <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className={inputCls}>
-            <option value="">All types</option>
-            {types.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-            <option value="walkin">Walk-ins only</option>
-          </select>
-          {(query || typeFilter) && (
-            <span className="text-sm text-gray-500">
-              {filtered.length} of {registrants.length}
-            </span>
-          )}
-        </ListToolbar>
-      )}
-      {selected.size > 0 && (
-        <div className="flex flex-wrap items-center gap-3 mb-3 px-3 py-2 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 text-sm">
-          <span className="font-semibold">{selected.size} selected</span>
-          <button
-            type="button"
-            onClick={bulkDelete}
-            disabled={busy === 'bulk'}
-            className={btn + ' bg-red-600 text-white hover:bg-red-700'}
-          >
-            {busy === 'bulk' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />} Delete selected
-          </button>
-          <button type="button" onClick={() => setSelected(new Set())} className="text-gray-600 dark:text-gray-300 hover:underline">
-            Clear selection
-          </button>
-        </div>
-      )}
-      {registrants.length > 0 && (
-        <BadgeNumberNote
-          courseId={course.id}
-          registrants={registrants}
-          onDone={(text) => {
-            setNotice(text);
-            onChanged();
-          }}
-          onError={setError}
-        />
-      )}
-      {notice && <p className="text-sm text-green-600 mb-3">{notice}</p>}
-      {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
-      {registrants.length === 0 ? (
-        <p className="text-sm text-gray-500">No registrants yet. Import the AMO list on the Setup &amp; import tab.</p>
-      ) : filtered.length === 0 ? (
-        <p className="text-sm text-gray-500">No one matches.</p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-gray-500 border-b border-gray-200 dark:border-gray-800">
-                <th className="py-2 pr-2 w-6">
-                  <input
-                    type="checkbox"
-                    checked={allSelected}
-                    ref={(el) => {
-                      if (el) el.indeterminate = selected.size > 0 && !allSelected;
-                    }}
-                    onChange={() =>
-                      setSelected((cur) => {
-                        const next = new Set(cur);
-                        filtered.forEach((r) => (allSelected ? next.delete(r.id) : next.add(r.id)));
-                        return next;
-                      })
-                    }
-                    aria-label={`Select all ${filtered.length} shown`}
-                    title={`Select all ${filtered.length}${query || typeFilter ? ' matching' : ''}`}
-                    className="h-4 w-4 accent-amber-500"
-                  />
-                </th>
-                <th className="py-2 pr-3 whitespace-nowrap" title="Badge number, printed big on the front of the badge">Badge #</th>
-                <th className="py-2 pr-3">Name</th>
-                <th className="py-2 pr-3">Title</th>
-                <th className="py-2 pr-3">Type</th>
-                <th className="py-2 pr-3">Township / County / Org</th>
-                {multiDay && <th className="py-2 pr-3">Credit</th>}
-                <th className="py-2" />
-              </tr>
-            </thead>
-            <tbody>
-              {pageRows.map((r) => (
-                <tr key={r.id} className={`border-b border-gray-100 dark:border-gray-800 align-top ${selected.has(r.id) ? 'bg-red-50/60 dark:bg-red-950/20' : ''}`}>
-                  <td className="py-2 pr-2">
-                    <input
-                      type="checkbox"
-                      checked={selected.has(r.id)}
-                      onChange={() => toggle(r.id)}
-                      aria-label={`Select ${r.first_name} ${r.last_name}`}
-                      className="h-4 w-4 accent-amber-500 mt-0.5"
-                    />
-                  </td>
-                  <td className="py-2 pr-3 whitespace-nowrap font-bold text-[#1B2E5B] dark:text-blue-300">
-                    {badgeNumberLabel(r) || <span className="font-normal text-xs text-gray-400" title="Numbered when the badges are first opened for printing">—</span>}
-                  </td>
-                  <td className="py-2 pr-3">
-                    <div className="font-medium">
-                      {r.first_name} {r.last_name}
-                      {r.is_walk_in && (
-                        <span className="ml-2 text-xs text-amber-600">{(r as any).self_registered_at ? 'walk-in (tablet)' : 'walk-in'}</span>
-                      )}
-                    </div>
-                    {inPlaceOf(r as any) && (
-                      <div className="text-xs font-semibold text-amber-700 dark:text-amber-400">In place of {inPlaceOf(r as any)}</div>
-                    )}
-                    {(r as any).cancelled_at && (
-                      <div className="text-xs font-semibold text-red-700 dark:text-red-400">
-                        <span className="inline-block px-1.5 rounded bg-red-100 dark:bg-red-900/40 mr-1">CANCELLED</span>
-                        {(r as any).cancel_note || ''}
-                      </div>
-                    )}
-                    {r.desk_note && <div className="text-xs font-semibold text-amber-700 dark:text-amber-400">Note: {r.desk_note}</div>}
-                    {r.email ? (
-                      <div className="text-xs text-gray-500">{r.email}</div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const email = window.prompt(`Email for ${r.first_name} ${r.last_name} (needed to look up their certificate):`);
-                          if (email) call(r.id, { method: 'PATCH', body: JSON.stringify({ email }) });
-                        }}
-                        className="text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline"
-                      >
-                        Add email
-                      </button>
-                    )}
-                  </td>
-                  <td className="py-2 pr-3">{r.title || '—'}</td>
-                  <td className="py-2 pr-3">{r.registrant_type || 'Attendee'}</td>
-                  <td className="py-2 pr-3">
-                    {[townshipLabel(r.township), r.county ? `${r.county} County` : null].filter(Boolean).join(', ') || r.organization || '—'}
-                  </td>
-                  {multiDay && (
-                    <td className="py-2 pr-3">
-                      <PartialCreditCell
-                        registrant={r}
-                        days={days}
-                        courseHours={Number(course.hours)}
-                        plan={coursePlan(course, days)}
-                        busy={busy === r.id}
-                        onSave={(dayHours) =>
-                          call(r.id, { method: 'PATCH', body: JSON.stringify({ day_hours: dayHours }) })
-                        }
-                      />
-                    </td>
-                  )}
-                  <td className="py-2 text-right whitespace-nowrap">
-                    <button
-                      type="button"
-                      onClick={() => setEditing(r)}
-                      className="text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline mr-3"
-                      title="Fix their name, email, title, type, township/county or organization"
-                    >
-                      Edit
-                    </button>
-                    <Link
-                      href={`/admin/certificates/${course.id}/badges/print?ids=${r.id}`}
-                      className="text-xs text-gray-600 dark:text-gray-300 hover:underline mr-3"
-                      title="Print or reprint this person's badge"
-                    >
-                      Print badge
-                    </Link>
-                    <RowMenu
-                      items={[
-                        {
-                          label: 'NIIMBOT label',
-                          icon: <Tag className="w-3.5 h-3.5" />,
-                          onClick: async () => {
-                            try {
-                              const blob = await renderNiimbotLabel({
-                                numberLabel: badgeNumberLabel(r) || null,
-                                firstName: r.first_name,
-                                lastName: r.last_name,
-                                title: r.title,
-                                township: r.township,
-                                county: r.county,
-                                organization: r.organization,
-                                badgeToken: r.badge_token,
-                                eventName: course.name,
-                                tagline: course.badge_tagline,
-                              });
-                              await deliverLabel(blob, `label-${r.last_name}-${r.first_name}.png`.replace(/\s+/g, '-'));
-                            } catch (e: any) {
-                              setError(e.message || 'Could not make the label');
-                            }
-                          },
-                        },
-                        r.cancelled_at
-                          ? {
-                              label: 'Undo cancellation',
-                              onClick: () =>
-                                call(
-                                  r.id,
-                                  { method: 'PATCH', body: JSON.stringify({ action: 'restore_registration' }) },
-                                  `${r.first_name} ${r.last_name} is coming after all? Their registration goes back to normal.`
-                                ),
-                            }
-                          : {
-                              label: 'Mark registration cancelled',
-                              onClick: () => {
-                                const note = window.prompt(
-                                  `Mark ${r.first_name} ${r.last_name}'s registration as cancelled?\n\nThey stay on the list marked Cancelled: no badge printed, not counted as a no-show, not on the badge-number kiosk.\n\nNote (optional, e.g. "Called 11/17, refund requested"):`
-                                );
-                                if (note === null) return;
-                                call(r.id, { method: 'PATCH', body: JSON.stringify({ action: 'cancel_registration', note }) });
-                              },
-                            },
-                        {
-                          label: 'Cancel badge (lost badge: new QR code)',
-                          onClick: () =>
-                            call(
-                              r.id,
-                              { method: 'PATCH', body: JSON.stringify({ action: 'cancel_badge' }) },
-                              `Cancel ${r.first_name} ${r.last_name}'s badge? The old QR code stops working and you'll need to reprint it.`
-                            ),
-                        },
-                        {
-                          label: 'Remove from event',
-                          danger: true,
-                          icon: <Trash2 className="w-3.5 h-3.5" />,
-                          onClick: () => call(r.id, { method: 'DELETE' }, `Remove ${r.first_name} ${r.last_name} from this event?`),
-                        },
-                      ]}
-                      disabled={busy === r.id}
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <Pager page={page} setPage={setPage} total={filtered.length} />
-      {editing && (
-        <EditRegistrant
-          registrant={editing}
-          onClose={() => setEditing(null)}
-          onSaved={(text) => {
-            setEditing(null);
-            setNotice(text);
-            onChanged();
-          }}
-        />
-      )}
-    </section>
-  );
-}
-
 const TYPES = ['Attendee', 'Sponsor', 'Speaker', 'Resource Vendor', 'Staff'];
 
 /** Edit one person's details. Kept by later AMO imports; copied to their certificate. */
@@ -1940,6 +1542,7 @@ function PartialCreditCell({
   plan,
   busy,
   onSave,
+  compact,
 }: {
   registrant: Registrant;
   days: string[];
@@ -1947,6 +1550,8 @@ function PartialCreditCell({
   plan: Record<string, number> | null;
   busy: boolean;
   onSave: (dayHours: Record<string, number> | null) => void;
+  // Under the credit hours on the People tab: just the link until hours are set by hand.
+  compact?: boolean;
 }) {
   const saved = registrant.day_hours;
   const [editing, setEditing] = useState(false);
@@ -1958,6 +1563,13 @@ function PartialCreditCell({
   };
 
   if (!editing) {
+    if (!saved && compact) {
+      return (
+        <button type="button" disabled={busy} onClick={startEditing} className="block text-xs text-amber-700 dark:text-amber-400 hover:underline">
+          Partial credit
+        </button>
+      );
+    }
     if (!saved) {
       return (
         <div className="whitespace-nowrap">
@@ -2227,7 +1839,7 @@ function AttendanceCard({
   live,
   query,
   setQuery,
-  onRemoved,
+  onChanged,
 }: {
   course: Course;
   rows: AttRow[] | null;
@@ -2244,15 +1856,44 @@ function AttendanceCard({
   live: boolean;
   query: string;
   setQuery: (q: string) => void;
-  // Someone was removed from the event: refresh the registrant list too.
-  onRemoved: () => void;
+  // Someone was edited or removed: refresh the registrant list too.
+  onChanged: () => void;
 }) {
   const [actionError, setError] = useState<string | null>(null);
   const error = actionError || loadError;
   const noShow = eventOver ? 'No show' : 'Not checked in';
   const statusLabel = (st: AttRow['status']) => (st === 'no_show' ? noShow : STATUS_LABEL[st]);
   const filterLabel = (f: Filter) => (f === 'no_show' ? noShow : FILTER_LABEL[f]);
-  const [notice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const multiDay = days.length > 1;
+  const regById = useMemo(() => new Map(registrants.map((r) => [r.id, r])), [registrants]);
+  const [typeFilter, setTypeFilter] = useState('');
+  const types = useMemo(() => Array.from(new Set(registrants.map((r) => r.registrant_type || 'Attendee'))).sort(), [registrants]);
+  // Edits to someone's registration (details, cancel, lost badge…).
+  const [busy, setBusy] = useState<string | null>(null);
+  const [editingReg, setEditingReg] = useState<Registrant | null>(null);
+  const changed = () => {
+    onChanged();
+    load();
+  };
+  const call = async (id: string, init: RequestInit, confirmText?: string) => {
+    if (confirmText && !window.confirm(confirmText)) return;
+    setBusy(id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/certificates/registrants/${id}`, {
+        headers: { 'Content-Type': 'application/json' },
+        ...init,
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Update failed');
+      changed();
+    } catch (e: any) {
+      setError(e.message || 'Update failed');
+    } finally {
+      setBusy(null);
+    }
+  };
   const [massNotice, setMassNotice] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
   const clearEarly = async () => {
@@ -2355,7 +1996,7 @@ function AttendanceCard({
   const searchText = useMemo(() => {
     const m = new Map<string, string>();
     registrants.forEach((r) =>
-      m.set(r.id, haystack(r.first_name, r.last_name, r.email, r.title, r.registrant_type, r.organization, townshipLabel(r.township), r.county, inPlaceOf(r)))
+      m.set(r.id, haystack(r.first_name, r.last_name, r.email, r.title, r.registrant_type, r.organization, townshipLabel(r.township), r.county, badgeNumberLabel(r), inPlaceOf(r)))
     );
     return m;
   }, [registrants]);
@@ -2375,9 +2016,11 @@ function AttendanceCard({
               : filter === 'not_out'
                 ? notOut(r)
                 : r.status === filter) &&
+      (!typeFilter ||
+        (typeFilter === 'walkin' ? r.is_walk_in : (regById.get(r.id)?.registrant_type || 'Attendee') === typeFilter)) &&
       (!query.trim() || matches(searchText.get(r.id) || haystack(r.first_name, r.last_name, r.title, r.township), query))
   );
-  useEffect(() => setPage(0), [query, filter]);
+  useEffect(() => setPage(0), [query, filter, typeFilter]);
   // Needs review: how many people for each kind of reason ("Left early", "No check-out"…).
   const reviewSummary = useMemo(() => {
     const kind = (x: string) =>
@@ -2511,7 +2154,7 @@ function AttendanceCard({
   const removePerson = async (r: AttRow) => {
     if (
       !window.confirm(
-        `Delete ${r.first_name} ${r.last_name} from this event?\n\nThis removes them from the list along with their check-ins and payments. It can't be undone. (To keep them on the list without a badge, use Mark registration cancelled on the Registrants tab instead.)`
+        `Delete ${r.first_name} ${r.last_name} from this event?\n\nThis removes them from the list along with their check-ins and payments. It can't be undone. (To keep them on the list without a badge, use Mark registration cancelled in the ⋯ menu instead.)`
       )
     )
       return;
@@ -2520,12 +2163,42 @@ function AttendanceCard({
     try {
       const res = await fetch(`/api/admin/certificates/registrants/${r.id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Could not delete');
-      onRemoved();
-      load();
+      changed();
     } catch (e: any) {
       setError(e.message);
     } finally {
       setRemoving(null);
+    }
+  };
+
+  const deletePicked = async () => {
+    const n = pickedShown.length;
+    if (!n) return;
+    if (
+      !window.confirm(
+        `Delete ${n} ${n === 1 ? 'person' : 'people'} from this event?\n\nTheir badges stop working and their check-in/out records are deleted. Anyone who already has a certificate is skipped.`
+      )
+    )
+      return;
+    setBusy('bulk');
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/certificates/courses/${course.id}/registrants/bulk-delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: pickedShown.map((r) => r.id) }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Delete failed');
+      setPicked(new Set());
+      setMassNotice(
+        `Deleted ${json.deleted}.` + (json.skipped?.length ? ` Skipped ${json.skipped.length} with certificates: ${json.skipped.join(', ')}.` : '')
+      );
+      changed();
+    } catch (e: any) {
+      setError(e.message || 'Delete failed');
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -2540,13 +2213,16 @@ function AttendanceCard({
     <section className={card}>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <div>
-          <h2 className="text-base font-bold">Attendance</h2>
+          <h2 className="text-base font-bold">People ({registrants.length})</h2>
           <p className="text-sm text-gray-500">
             Attended = checked in and checked out on every day{tracksPayment ? ', with payment recorded' : ''}. Times are
             Eastern.{live ? ' Updates every minute during the event.' : ''}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Link href={`/admin/certificates/${course.id}/badges/print`} className={btn + ' bg-amber-500 text-white hover:bg-amber-600'}>
+            <Printer className="w-4 h-4" /> Print all badges
+          </Link>
           <button type="button" onClick={load} className={btn + ' bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}>
             <RotateCcw className="w-4 h-4" /> Refresh
           </button>
@@ -2566,7 +2242,48 @@ function AttendanceCard({
           if (!query.trim() && q.trim()) setFilter('all');
           setQuery(q);
         }}
-        placeholder="Find someone by name, email, township, organization…"
+        placeholder="Find someone by name, badge #, email, township, organization…"
+      >
+        <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className={inputCls}>
+          <option value="">All types</option>
+          {types.map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+          <option value="walkin">Walk-ins only</option>
+        </select>
+      </ListToolbar>
+      {multiDay && (
+        <p className="text-sm text-gray-500 mb-3">
+          {coursePlan(course, days) && isAnyDayCredit(course.day_hours, course.hours) ? (
+            <>
+              Anyone who checks in and out on at least one day earns {Number(course.hours)} hours, the same for one day or every
+              day. Click <strong>Partial credit</strong> to set someone&apos;s hours by hand instead.
+            </>
+          ) : coursePlan(course, days) ? (
+            <>
+              Credit comes from attendance: each day someone checks in and out earns that day&apos;s hours (
+              {days.map((d) => `${dayLabel(d)}: ${coursePlan(course, days)![d]} hrs`).join(', ')}). Click{' '}
+              <strong>Partial credit</strong> to set someone&apos;s hours by hand instead.
+            </>
+          ) : (
+            <>
+              Everyone who checks in and out every day gets full credit ({Number(course.hours)} hours). Click{' '}
+              <strong>Partial credit</strong> for someone who missed a day and enter the hours for each day they
+              attended, or set the hours for each day in <strong>Course settings</strong> to do this automatically.
+            </>
+          )}
+        </p>
+      )}
+      <BadgeNumberNote
+        courseId={course.id}
+        registrants={registrants}
+        onDone={(text) => {
+          setNotice(text);
+          changed();
+        }}
+        onError={setError}
       />
       <div className="flex flex-wrap gap-1 mb-3">
         {(['review', ...(tracksPayment ? ['payment', 'paid'] : []), ...(counts.prior ? ['prior'] : []), 'attended', 'no_show', ...(counts.not_out ? ['not_out'] : []), ...(counts.cancelled ? ['cancelled'] : []), ...(counts.walkin ? ['walkin'] : []), 'all'] as Filter[]).map((f) => (
@@ -2642,6 +2359,16 @@ function AttendanceCard({
         {pickedShown.length > 0 && (
           <button
             type="button"
+            onClick={deletePicked}
+            disabled={busy === 'bulk'}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-semibold rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+          >
+            {busy === 'bulk' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />} Delete {pickedShown.length}
+          </button>
+        )}
+        {pickedShown.length > 0 && (
+          <button
+            type="button"
             onClick={() => setPicked(new Set())}
             className="px-3 py-1.5 text-sm rounded-full text-gray-600 dark:text-gray-300 hover:underline"
           >
@@ -2711,6 +2438,7 @@ function AttendanceCard({
                     className="h-4 w-4 align-middle"
                   />
                 </th>
+                <th className="py-2 pr-3 whitespace-nowrap" title="Badge number, printed big on the front of the badge">Badge #</th>
                 <th className="py-2 pr-3">Name</th>
                 {days.map((d) => (
                   <th key={d} className="py-2 pr-3 whitespace-nowrap">{formatCourseDates(d, null, 'short').replace(/, \d{4}$/, '')}</th>
@@ -2718,11 +2446,13 @@ function AttendanceCard({
                 <th className="py-2 pr-3">Status</th>
                 {tracksPayment && <th className="py-2 pr-3">Payment</th>}
                 <th className="py-2 pr-3">Credit</th>
-                <th className="py-2 w-8"><span className="sr-only">Delete</span></th>
+                <th className="py-2"><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
-              {pageRows.map((r) => (
+              {pageRows.map((r) => {
+                const reg = regById.get(r.id);
+                return (
                 <Fragment key={r.id}>
                 <tr className="border-b border-gray-100 dark:border-gray-800 align-top">
                   <td className="py-2 pr-2">
@@ -2734,7 +2464,10 @@ function AttendanceCard({
                       className="h-4 w-4 mt-0.5"
                     />
                   </td>
-                  <td className="py-2 pr-3">
+                  <td className="py-2 pr-3 whitespace-nowrap font-bold text-[#1B2E5B] dark:text-blue-300">
+                    {(reg && badgeNumberLabel(reg)) || <span className="font-normal text-xs text-gray-400" title="Numbered when the badges are first opened for printing">—</span>}
+                  </td>
+                  <td className="py-2 pr-3 min-w-[13rem]">
                     <div className="font-medium">
                       {r.first_name} {r.last_name}
                       {r.is_walk_in && (
@@ -2750,11 +2483,31 @@ function AttendanceCard({
                         {(r as any).cancel_note || ''}
                       </div>
                     )}
-                    <div className="text-xs text-gray-500">{[r.title, townshipLabel(r.township)].filter(Boolean).join(' · ')}</div>
+                    <div className="text-xs text-gray-500">
+                      {[
+                        reg?.title || r.title,
+                        reg?.registrant_type || 'Attendee',
+                        reg
+                          ? [townshipLabel(reg.township), reg.county ? `${reg.county} County` : null].filter(Boolean).join(', ') || reg.organization
+                          : townshipLabel(r.township),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </div>
+                    {reg?.desk_note && <div className="text-xs font-semibold text-amber-700 dark:text-amber-400">Note: {reg.desk_note}</div>}
                     {emailById.get(r.id) ? (
                       <div className="text-xs text-gray-500 break-all">{emailById.get(r.id)}</div>
                     ) : (
-                      <div className="text-xs text-amber-700 dark:text-amber-400">No email</div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const email = window.prompt(`Email for ${r.first_name} ${r.last_name} (needed to look up their certificate):`);
+                          if (email) call(r.id, { method: 'PATCH', body: JSON.stringify({ email }) });
+                        }}
+                        className="block text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline"
+                      >
+                        Add email
+                      </button>
                     )}
                     {(r.prior_unpaid || []).map((d) => (
                       <a
@@ -2893,15 +2646,102 @@ function AttendanceCard({
                   )}
                   <td className="py-2 whitespace-nowrap">
                     {r.credit_hours} hrs
-                    {r.day_hours ? (
+                    {r.day_hours && !multiDay ? (
                       <span className="text-xs text-amber-600"> partial (by hand)</span>
-                    ) : r.cert_hours_override != null && days.length > 1 ? (
+                    ) : !r.day_hours && r.cert_hours_override != null && multiDay ? (
                       <span className="block text-xs text-amber-600">
                         {r.days_attended} of {days.length} days
                       </span>
                     ) : null}
+                    {multiDay && reg && (
+                      <PartialCreditCell
+                        compact
+                        registrant={reg}
+                        days={days}
+                        courseHours={Number(course.hours)}
+                        plan={coursePlan(course, days)}
+                        busy={busy === r.id}
+                        onSave={(dayHours) => call(r.id, { method: 'PATCH', body: JSON.stringify({ day_hours: dayHours }) })}
+                      />
+                    )}
                   </td>
-                  <td className="py-2 text-right">
+                  <td className="py-2 text-right whitespace-nowrap">
+                    {reg && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setEditingReg(reg)}
+                          className="text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline mr-3"
+                          title="Fix their name, email, title, type, township/county or organization"
+                        >
+                          Edit
+                        </button>
+                        <Link
+                          href={`/admin/certificates/${course.id}/badges/print?ids=${r.id}`}
+                          className="text-xs text-gray-600 dark:text-gray-300 hover:underline mr-2"
+                          title="Print or reprint this person's badge"
+                        >
+                          Print badge
+                        </Link>
+                        <RowMenu
+                          items={[
+                            {
+                              label: 'NIIMBOT label',
+                              icon: <Tag className="w-3.5 h-3.5" />,
+                              onClick: async () => {
+                                try {
+                                  const blob = await renderNiimbotLabel({
+                                    numberLabel: badgeNumberLabel(reg) || null,
+                                    firstName: reg.first_name,
+                                    lastName: reg.last_name,
+                                    title: reg.title,
+                                    township: reg.township,
+                                    county: reg.county,
+                                    organization: reg.organization,
+                                    badgeToken: reg.badge_token,
+                                    eventName: course.name,
+                                    tagline: course.badge_tagline,
+                                  });
+                                  await deliverLabel(blob, `label-${reg.last_name}-${reg.first_name}.png`.replace(/\s+/g, '-'));
+                                } catch (e: any) {
+                                  setError(e.message || 'Could not make the label');
+                                }
+                              },
+                            },
+                            reg.cancelled_at
+                              ? {
+                                  label: 'Undo cancellation',
+                                  onClick: () =>
+                                    call(
+                                      r.id,
+                                      { method: 'PATCH', body: JSON.stringify({ action: 'restore_registration' }) },
+                                      `${r.first_name} ${r.last_name} is coming after all? Their registration goes back to normal.`
+                                    ),
+                                }
+                              : {
+                                  label: 'Mark registration cancelled',
+                                  onClick: () => {
+                                    const note = window.prompt(
+                                      `Mark ${r.first_name} ${r.last_name}'s registration as cancelled?\n\nThey stay on the list marked Cancelled: no badge printed, not counted as a no-show, not on the badge-number kiosk.\n\nNote (optional, e.g. "Called 11/17, refund requested"):`
+                                    );
+                                    if (note === null) return;
+                                    call(r.id, { method: 'PATCH', body: JSON.stringify({ action: 'cancel_registration', note }) });
+                                  },
+                                },
+                            {
+                              label: 'Cancel badge (lost badge: new QR code)',
+                              onClick: () =>
+                                call(
+                                  r.id,
+                                  { method: 'PATCH', body: JSON.stringify({ action: 'cancel_badge' }) },
+                                  `Cancel ${r.first_name} ${r.last_name}'s badge? The old QR code stops working and you'll need to reprint it.`
+                                ),
+                            },
+                          ]}
+                          disabled={busy === r.id}
+                        />
+                      </>
+                    )}
                     <button
                       type="button"
                       onClick={() => removePerson(r)}
@@ -2916,18 +2756,30 @@ function AttendanceCard({
                 </tr>
                 {historyId === r.id && (
                   <tr className="border-b border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/40">
-                    <td colSpan={days.length + 5 + (tracksPayment ? 1 : 0)} className="px-3 py-3">
+                    <td colSpan={days.length + 6 + (tracksPayment ? 1 : 0)} className="px-3 py-3">
                       <ScanHistory log={r.log || []} />
                     </td>
                   </tr>
                 )}
                 </Fragment>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
       <Pager page={page} setPage={setPage} total={shown.length} />
+      {editingReg && (
+        <EditRegistrant
+          registrant={editingReg}
+          onClose={() => setEditingReg(null)}
+          onSaved={(text) => {
+            setEditingReg(null);
+            setNotice(text);
+            changed();
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -3260,8 +3112,8 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
             </p>
             <ol className="list-decimal pl-5 space-y-1">
               <li>
-                <strong>Fix the record</strong> (best): add the missing check-in or check-out time on the Attendance tab,
-                or give partial credit on the Registrants tab. They then move to Ready.
+                <strong>Fix the record</strong> (best): add the missing check-in or check-out time on the People tab,
+                or give partial credit there. They then move to Ready.
               </li>
               <li>
                 <strong>Issue anyway:</strong> tick them and click <strong>Issue selected anyway</strong>. Use this only
@@ -3271,13 +3123,13 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
                     They get a certificate for the full {Number(course.hours)} hours, or the partial hours you entered
                     for them.
                   </li>
-                  <li>Their check-in/out records aren&apos;t changed, so the gap still shows on the Attendance tab.</li>
+                  <li>Their check-in/out records aren&apos;t changed, so the gap still shows on the People tab.</li>
                   <li>If they still owe, the certificate is on payment hold until you mark them paid.</li>
                   <li>They can look it up right away. You can revoke it later on the Manual import page.</li>
                 </ul>
               </li>
             </ol>
-            <p className="text-xs">People with no email can&apos;t be ticked. Add their email on the Registrants tab first.</p>
+            <p className="text-xs">People with no email can&apos;t be ticked. Add their email on the People tab first.</p>
           </div>
         )}
         {msg && <p className={`text-sm ${msg.ok ? 'text-green-600' : 'text-red-600'}`}>{msg.text}</p>}
@@ -3332,7 +3184,7 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
                     checked={force.has(r.id)}
                     onChange={() => toggleForce(r.id)}
                     aria-label={`Select ${r.name}`}
-                    title={r.has_email ? 'Select to issue anyway' : 'Add an email first (Registrants tab)'}
+                    title={r.has_email ? 'Select to issue anyway' : 'Add an email first (People tab)'}
                     className="h-4 w-4 mt-0.5 accent-amber-500 disabled:opacity-40"
                   />
                 )}

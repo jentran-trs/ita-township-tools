@@ -407,20 +407,22 @@ function LetterKeyboard({ onKey }: { onKey: (key: string) => void }) {
 
 function BigResult({ p }: { p: Person }) {
   return (
-    <div className="bg-white rounded-3xl border-4 p-6 sm:p-8 flex flex-col sm:flex-row items-center gap-6" style={{ borderColor: NAVY }}>
-      <div className="flex-1 min-w-0 text-center sm:text-left">
-        <div className="text-5xl font-extrabold leading-tight">
-          {p.first} {p.last}
+    <div className="bg-white rounded-3xl border-4 p-6 sm:p-8" style={{ borderColor: NAVY }}>
+      <div className="flex flex-col sm:flex-row items-center gap-6">
+        <div className="flex-1 min-w-0 text-center sm:text-left">
+          <div className="text-5xl font-extrabold leading-tight">
+            {p.first} {p.last}
+          </div>
+          {p.place && <div className="text-3xl text-gray-600 mt-2">{p.place}</div>}
         </div>
-        {p.place && <div className="text-3xl text-gray-600 mt-2">{p.place}</div>}
-        <Instruction />
-      </div>
-      <div className="text-center flex-shrink-0">
-        <div className="text-2xl font-bold tracking-widest text-gray-500">YOUR BADGE</div>
-        <div className="font-extrabold leading-none" style={{ color: RED, fontSize: 'clamp(6rem, 18vw, 13rem)' }}>
-          #{p.number}
+        <div className="text-center flex-shrink-0">
+          <div className="text-2xl font-bold tracking-widest text-gray-500">YOUR BADGE</div>
+          <div className="font-extrabold leading-none" style={{ color: RED, fontSize: 'clamp(6rem, 18vw, 13rem)' }}>
+            #{p.number}
+          </div>
         </div>
       </div>
+      <Instruction />
     </div>
   );
 }
@@ -448,8 +450,8 @@ function SignupQr({ courseId, title }: { courseId: string; title: string }) {
 
 function Instruction() {
   return (
-    <p className="text-2xl mt-4 font-semibold" style={{ color: NAVY }}>
-      Show this number at the check-in table. We&apos;ll scan your badge to check you in.
+    <p className="text-4xl sm:text-5xl mt-6 font-extrabold text-center" style={{ color: NAVY }}>
+      Get your badge &amp; scan to check in
     </p>
   );
 }

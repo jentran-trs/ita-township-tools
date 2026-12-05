@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { cleanDayHours, dayHoursTotal } from '@/lib/certificates/day-hours';
+import { cleanDayHours, courseHoursFor } from '@/lib/certificates/day-hours';
 import { createServerSupabaseClient } from '../../../../../lib/supabase';
 import { requireSuperadmin } from '../../../../../lib/auth/superadmin';
 import {
@@ -161,7 +161,8 @@ function validateCourseInput(b: any): string | null {
     const dh = cleanDayHours(b.day_hours, b.course_date, b.course_end_date);
     if (dh.error) return dh.error;
     b.day_hours = dh.value;
-    if (dh.value) b.hours = dayHoursTotal(dh.value);
+    // The days' total, or less to cap what anyone earns (same hours for one day or all).
+    if (dh.value) b.hours = courseHoursFor(dh.value, b.hours);
   } else {
     b.day_hours = null;
   }

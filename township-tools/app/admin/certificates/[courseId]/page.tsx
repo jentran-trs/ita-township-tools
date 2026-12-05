@@ -1,3 +1,4 @@
+import { isAnyDayCredit } from '@/lib/certificates/day-hours';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ExternalLink, FileSpreadsheet } from 'lucide-react';
@@ -46,6 +47,7 @@ export default async function CourseDetailPage({ params }: Params) {
     method: course.method,
     course_date: course.course_date,
     course_end_date: course.course_end_date || '',
+    hours_mode: isAnyDayCredit(course.day_hours as Record<string, number> | null, course.hours) ? 'same' : 'each',
     day_hours: Object.fromEntries(
       Object.entries((course.day_hours as Record<string, number> | null) || {}).map(([d, h]) => [d, String(h)])
     ),

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { cleanDayHours, dayHoursTotal } from '@/lib/certificates/day-hours';
+import { cleanDayHours, courseHoursFor } from '@/lib/certificates/day-hours';
 import { createServerSupabaseClient } from '../../../../../../lib/supabase';
 import { requireSuperadmin } from '../../../../../../lib/auth/superadmin';
 import {
@@ -134,7 +134,8 @@ export async function PATCH(req: Request, { params }: RouteParams) {
     const dh = isParticipation ? { value: null } : cleanDayHours(body.day_hours, s, e);
     if ((dh as any).error) return NextResponse.json({ error: (dh as any).error }, { status: 400 });
     patch.day_hours = dh.value;
-    if (dh.value) patch.hours = dayHoursTotal(dh.value);
+    // The days' total, or less to cap what anyone earns (same hours for one day or all).
+    if (dh.value) patch.hours = courseHoursFor(dh.value, body.hours);
   }
   if ('syllabus' in body) patch.syllabus = body.syllabus?.trim() || null;
   if ('syllabus_file_url' in body) {

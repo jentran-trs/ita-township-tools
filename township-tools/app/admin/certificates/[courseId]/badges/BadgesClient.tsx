@@ -12,6 +12,7 @@ import { PaperSizeSelect } from '@/components/badges/PaperSize';
 import { townshipLabel } from '@/lib/certificates/township';
 import { formatCourseDates } from '@/lib/certificates/date-range';
 import { easternDate, easternTime, easternToUtc, eventDays, formatEventTimes } from '@/lib/badges/attendance';
+import { isAnyDayCredit } from '@/lib/certificates/day-hours';
 
 type Course = {
   id: string;
@@ -1257,7 +1258,12 @@ function RegistrantsCard({
       </div>
       {multiDay && (
         <p className="text-sm text-gray-500 mb-3">
-          {coursePlan(course, days) ? (
+          {coursePlan(course, days) && isAnyDayCredit(course.day_hours, course.hours) ? (
+            <>
+              Anyone who checks in and out on at least one day earns {Number(course.hours)} hours, the same for one day or every
+              day. Click <strong>Partial credit</strong> to set someone&apos;s hours by hand instead.
+            </>
+          ) : coursePlan(course, days) ? (
             <>
               Credit comes from attendance: each day someone checks in and out earns that day&apos;s hours (
               {days.map((d) => `${dayLabel(d)}: ${coursePlan(course, days)![d]} hrs`).join(', ')}). Click{' '}
@@ -1948,7 +1954,7 @@ function PartialCreditCell({
         </div>
       );
     }
-    const total = days.reduce((sum, d) => sum + (saved[d] || 0), 0);
+    const total = Math.min(courseHours, days.reduce((sum, d) => sum + (saved[d] || 0), 0));
     return (
       <div>
         <div className="font-medium text-amber-700 dark:text-amber-400 whitespace-nowrap">
@@ -3055,7 +3061,9 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
           <h2 className="text-base font-bold mb-1">Issue certificates</h2>
           <p className="text-sm text-gray-500">
             <strong>Ready</strong> ={' '}
-            {coursePlan(course, eventDays(course.course_date, course.course_end_date))
+            {coursePlan(course, eventDays(course.course_date, course.course_end_date)) && isAnyDayCredit(course.day_hours, course.hours)
+              ? `checked in and out on at least one day, with no day left half-done; they get ${Number(course.hours)} hours whether they came one day or every day`
+              : coursePlan(course, eventDays(course.course_date, course.course_end_date))
               ? 'checked in and out on at least one day, with no day left half-done; they get the hours for the days they attended'
               : `checked in and out every day (full ${Number(course.hours)} hours)`}
             , or given partial credit. Anyone who still owes gets theirs on <strong>payment hold</strong>: they see it in the public lookup

@@ -158,13 +158,14 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
     const courseHours = Number(course.hours);
     const daysAttended = attendance.days.filter((d) => d.complete).length;
     // Reviewed: each day they came counts (multi-day), or the full course hours.
+    // Never more than the course hours (a course can give the same hours for one day or every day).
     const earned = plan
-      ? round1(attendance.days.reduce((sum, d) => sum + (d.complete || (reviewed && (d.checkIn || d.checkOut)) ? plan[d.date] : 0), 0))
+      ? Math.min(courseHours, round1(attendance.days.reduce((sum, d) => sum + (d.complete || (reviewed && (d.checkIn || d.checkOut)) ? plan[d.date] : 0), 0)))
       : attendance.attended || reviewed
         ? courseHours
         : 0;
     // Partial credit entered by hand wins; otherwise what they earned.
-    const credit = r.day_hours ? round1(days.reduce((sum, d) => sum + (Number(r.day_hours[d]) || 0), 0)) : earned;
+    const credit = r.day_hours ? Math.min(courseHours, round1(days.reduce((sum, d) => sum + (Number(r.day_hours[d]) || 0), 0))) : earned;
     const complete = reviewed ? earned > 0 : plan ? attendanceOk && earned > 0 : attendance.attended;
     const override = r.day_hours ? credit : plan && complete && earned !== courseHours ? earned : null;
     return {

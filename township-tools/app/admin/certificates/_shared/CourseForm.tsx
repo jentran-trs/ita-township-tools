@@ -32,6 +32,9 @@ export type CourseFormInitial = {
   course_end_date: string;
   // Hours for each day of a multi-day course, keyed YYYY-MM-DD.
   day_hours: Record<string, string>;
+  // Multi-day: 'each' = each day adds its hours; 'same' = the same hours
+  // (form.hours) whether they come one day or every day.
+  hours_mode?: 'each' | 'same';
   cert_type: 'training' | 'participation';
   participation_statement: string;
   show_sboa: boolean;
@@ -127,6 +130,7 @@ export function CourseForm({ mode, initial, existingCourseIds, defaultSignature,
     [form.course_date, form.course_end_date]
   );
   const multiDayTraining = form.cert_type === 'training' && courseDays.length > 1 && courseDays.length <= 31;
+  const sameHours = multiDayTraining && form.hours_mode === 'same';
   const dayTotal = Math.round(courseDays.reduce((sum, d) => sum + (parseFloat(form.day_hours[d] ?? '') || 0), 0) * 100) / 100;
 
   const validate = (): string | null => {
@@ -140,7 +144,10 @@ export function CourseForm({ mode, initial, existingCourseIds, defaultSignature,
     if (form.course_end_date && form.course_end_date < form.course_date) {
       return 'End date can’t be before the start date';
     }
-    if (form.cert_type === 'training' && courseDays.length > 1) {
+    if (sameHours) {
+      const n = parseFloat(form.hours);
+      if (!Number.isFinite(n) || n <= 0 || n > 24) return 'Enter the training hours (one day or every day)';
+    } else if (form.cert_type === 'training' && courseDays.length > 1) {
       for (const d of courseDays) {
         const n = parseFloat(form.day_hours[d] ?? '');
         if (!Number.isFinite(n) || n < 0 || n > 24) {
@@ -169,10 +176,14 @@ export function CourseForm({ mode, initial, existingCourseIds, defaultSignature,
         course_id: form.course_id.trim(),
         name: form.name.trim(),
         // Participation certificates don't show hours; store 0 if left blank.
-        hours: multiDayTraining ? dayTotal : parseFloat(form.hours) || 0,
-        day_hours: multiDayTraining
-          ? Object.fromEntries(courseDays.map((d) => [d, parseFloat(form.day_hours[d])]))
-          : null,
+        // Same hours for one day or every day: each day is worth those hours and
+        // the course total caps it, so two days still earn them once.
+        hours: sameHours ? parseFloat(form.hours) : multiDayTraining ? dayTotal : parseFloat(form.hours) || 0,
+        day_hours: sameHours
+          ? Object.fromEntries(courseDays.map((d) => [d, parseFloat(form.hours)]))
+          : multiDayTraining
+            ? Object.fromEntries(courseDays.map((d) => [d, parseFloat(form.day_hours[d])]))
+            : null,
         cert_type: form.cert_type,
         // Blank text falls back to the default wording on the certificate.
         participation_statement: form.participation_statement.trim() || null,
@@ -411,6 +422,53 @@ export function CourseForm({ mode, initial, existingCourseIds, defaultSignature,
           )}
 
           {multiDayTraining && (
+            <Field label="How training hours are earned" required>
+              <div className="space-y-2 text-sm">
+                <label className="flex items-start gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="hours_mode"
+                    checked={!sameHours}
+                    onChange={() => setForm((f) => ({ ...f, hours_mode: 'each' }))}
+                    className="mt-1 accent-amber-500"
+                  />
+                  <span>
+                    <span className="font-medium">Each day adds its hours.</span> Coming every day earns the total; coming some days earns those days&apos; hours.
+                  </span>
+                </label>
+                <label className="flex items-start gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="hours_mode"
+                    checked={sameHours}
+                    onChange={() => setForm((f) => ({ ...f, hours_mode: 'same' }))}
+                    className="mt-1 accent-amber-500"
+                  />
+                  <span>
+                    <span className="font-medium">Same hours for one day or every day.</span> E.g. New Trustee training: the same
+                    session runs each day, so attending either day (or both) earns the same hours, not double.
+                  </span>
+                </label>
+              </div>
+            </Field>
+          )}
+
+          {sameHours && (
+            <Field label="Training hours" required hint="What everyone who checks in and out on at least one day earns.">
+              <input
+                type="number"
+                step="0.25"
+                min="0"
+                max="24"
+                value={form.hours}
+                onChange={(e) => setForm((f) => ({ ...f, hours: e.target.value }))}
+                className={inputCls + ' w-28'}
+                placeholder="5"
+              />
+            </Field>
+          )}
+
+          {multiDayTraining && !sameHours && (
             <Field
               label="Training hours for each day"
               required

@@ -230,18 +230,17 @@ export function BadgeBack({ badge, event }: { badge: BadgeData; event?: BadgeEve
   }
   if (event?.sponsorLogoUrl) {
     // Like the plain back, but with a smaller QR code so the sponsor logo can be bigger.
-    // Name and logo are left-aligned; the top of the name lines up with the top of the QR code.
+    // Name and logo are left-aligned, close together, centred beside the QR code.
     return (
       <div style={{ width: '3.5in', height: '2.25in', boxSizing: 'border-box', padding: '0.2in', display: 'flex', alignItems: 'center', fontFamily: FONT, color: NAVY, background: '#fff', overflow: 'hidden' }}>
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'flex-start', gap: '0.16in' }}>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '0.16in' }}>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, width: '1.1in' }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={badge.qrSrc} alt="" style={{ width: '1.1in', height: '1.1in', imageRendering: 'pixelated' }} />
           <div style={{ fontSize: '7pt', fontWeight: 700, color: NAVY, marginTop: '0.06in', whiteSpace: 'nowrap', lineHeight: 1 }}>Scan to check in &amp; out</div>
         </div>
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.14in' }}>
-          {/* Pulled up a little so the tops of the letters, not the line box, meet the QR code's top edge. */}
-          <div style={{ marginTop: badge.firstName.length <= 9 ? '-0.06in' : '-0.04in' }}>
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.05in' }}>
+          <div>
             <div style={{ fontSize: badge.firstName.length <= 9 ? '22pt' : '16pt', fontWeight: 800, lineHeight: 1.05, wordBreak: 'break-word' }}>{badge.firstName}</div>
             <div style={{ fontSize: badge.lastName.length <= 12 ? '14pt' : '11pt', fontWeight: 800, lineHeight: 1.1, wordBreak: 'break-word' }}>{badge.lastName}</div>
           </div>

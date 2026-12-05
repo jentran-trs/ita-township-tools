@@ -33,7 +33,7 @@ export type BadgeEvent = {
   dates: string; // "December 9–10, 2026"
   times: string | null; // "9:00 AM – 4:00 PM"
   logoUrl: string;
-  // Name Badge sponsor (v51): logo above the type bar on the front (badge number stays top right), under the name on the back.
+  // Name Badge sponsor (v51): "Name badges sponsored by" + logo above the type bar on the front (badge number stays top right), under the name on the back.
   sponsorLogoUrl?: string | null;
   sponsorName?: string | null;
 };
@@ -115,7 +115,7 @@ export function BadgeFront({ badge, event }: { badge: BadgeData; event: BadgeEve
   const num = badge.isWalkIn ? badge.walkinNumber : badge.badgeNumber;
   // Sponsor logo sits above the type bar; the badge number stays top right.
   const sponsor = !!event.sponsorLogoUrl;
-  const logoSize = sponsor ? '0.4in' : '0.48in';
+  const logoSize = sponsor ? '0.36in' : '0.48in';
 
   return (
     <div
@@ -171,11 +171,16 @@ export function BadgeFront({ badge, event }: { badge: BadgeData; event: BadgeEve
       </div>
 
 
-      {/* Name Badge sponsor logo (no wording) */}
+      {/* Name Badge sponsor logo */}
       {sponsor && (
-        <div style={{ display: 'flex', justifyContent: 'center', marginTop: '0.03in', flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.08in', marginTop: '0.03in', flexShrink: 0 }}>
+          <span style={{ fontSize: '5.5pt', fontWeight: 700, color: MUTED, letterSpacing: '0.05em', lineHeight: 1.25, textAlign: 'right' }}>
+            NAME BADGES
+            <br />
+            SPONSORED BY
+          </span>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={event.sponsorLogoUrl!} alt={event.sponsorName || 'Sponsor'} style={{ height: '0.42in', maxWidth: '2.6in', objectFit: 'contain' }} />
+          <img src={event.sponsorLogoUrl!} alt={event.sponsorName || 'Sponsor'} style={{ height: '0.5in', maxWidth: '2.3in', objectFit: 'contain' }} />
         </div>
       )}
 

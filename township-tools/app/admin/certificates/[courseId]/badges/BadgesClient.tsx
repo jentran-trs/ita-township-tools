@@ -2074,7 +2074,7 @@ function SignupLinkRow({ courseId, eventName }: { courseId: string; eventName: s
       <ShareLinkRow
         title="Walk-in sign-up on their own phone (QR code)"
         url={url}
-        note="Walk-ins scan the QR code and fill in the form on their phone, so nobody waits for the tablet. They appear in the scanner's Pending walk-in registrations. The same QR code is on the Find my badge number screen and the scanner. Anyone with this link can add themselves as a walk-in for this event, nothing else."
+        note="Walk-ins scan the QR code and fill in the form on their phone, so nobody waits for the tablet. They appear in the scanner's Pending Walk-in. The same QR code is on the Find my badge number screen and the scanner. Anyone with this link can add themselves as a walk-in for this event, nothing else."
       />
       {qr && (
         <div className="mt-2 flex items-center gap-3">

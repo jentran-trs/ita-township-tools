@@ -680,7 +680,7 @@ function ScanScreen({
           }`}
         >
           <span className="flex items-center gap-2 text-xl font-bold">
-            <Tablet className="w-6 h-6 shrink-0" /> Pending walk-in registrations
+            <Tablet className="w-6 h-6 shrink-0" /> Pending Walk-in
           </span>
           <span
             className={`shrink-0 min-w-[2.5rem] px-2.5 py-1 rounded-full text-center text-xl font-extrabold ${
@@ -1242,7 +1242,7 @@ function PendingWalkInsSheet({
   onShowQr: () => void;
 }) {
   return (
-    <Sheet title={`Pending walk-in registrations (${people.length})`} onClose={onClose}>
+    <Sheet title={`Pending Walk-in (${people.length})`} onClose={onClose}>
       {people.length ? (
         <>
           <p className="text-base text-gray-600 mb-3">Signed up on the tablet or their phone. Tap a name to take payment, check in and print their label.</p>

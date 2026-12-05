@@ -5,6 +5,7 @@ import { CheckCircle2 } from 'lucide-react';
 
 const NAVY = '#1B2E5B';
 const TYPES = ['Attendee', 'Sponsor', 'Speaker', 'Resource Vendor', 'Staff'];
+type Done = { name: string; place: string; number: number | null; already?: string };
 type Fields = { first_name: string; last_name: string; title: string; township: string; county: string; organization: string; email: string };
 const EMPTY: Fields = { first_name: '', last_name: '', title: '', township: '', county: '', organization: '', email: '' };
 
@@ -16,7 +17,22 @@ export function RegisterPhoneClient({ courseId, linkKey }: { courseId: string; l
   const [type, setType] = useState('Attendee');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [done, setDone] = useState<{ name: string; already?: string } | null>(null);
+  const [done, setDoneRaw] = useState<Done | null>(null);
+  // Kept on the phone, so the screen is still there after it locks or the page reloads.
+  const doneKey = `tt_signup_done_${courseId}`;
+  const setDone = (d: Done | null) => {
+    setDoneRaw(d);
+    try {
+      if (d) localStorage.setItem(doneKey, JSON.stringify(d));
+      else localStorage.removeItem(doneKey);
+    } catch {}
+  };
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(doneKey);
+      if (saved) setDoneRaw(JSON.parse(saved));
+    } catch {}
+  }, [doneKey]);
 
   useEffect(() => {
     fetch(`/api/scan/${courseId}/register?k=${encodeURIComponent(linkKey)}`, { cache: 'no-store' })
@@ -49,7 +65,10 @@ export function RegisterPhoneClient({ courseId, linkKey }: { courseId: string; l
       });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error || 'Something went wrong. Please ask at the Registration Table.');
-      setDone({ name: `${f.first_name.trim()} ${f.last_name.trim()}`, already: j.already });
+      const twp = f.township.trim().replace(/\s+township$/i, '');
+      const cty = f.county.trim().replace(/\s+county$/i, '');
+      const place = [twp ? `${twp} Township` : '', cty ? `${cty} County` : ''].filter(Boolean).join(', ') || f.organization.trim();
+      setDone({ name: `${f.first_name.trim()} ${f.last_name.trim()}`, place, number: j.walkin_number ?? null, already: j.already });
       window.scrollTo(0, 0);
     } catch (e: any) {
       setErr(e?.message === 'Failed to fetch' ? 'No internet connection. Please try again or ask at the Registration Table.' : e.message);
@@ -81,20 +100,24 @@ export function RegisterPhoneClient({ courseId, linkKey }: { courseId: string; l
   }
 
   if (done) {
+    const pre = done.already === 'registered';
     return (
       <main className="min-h-dvh bg-white text-gray-900">
         {header}
-        <div className="px-6 py-10 text-center flex flex-col items-center gap-4">
-          <CheckCircle2 className="w-20 h-20 text-green-600" />
-          <p className="text-3xl font-extrabold" style={{ color: NAVY }}>
-            {done.already === 'registered' ? 'You’re already registered!' : 'You’re registered!'}
-          </p>
-          <p className="text-2xl font-bold">{done.name}</p>
-          <p className="text-lg text-gray-700">
-            {done.already === 'registered'
-              ? 'Go to the Registration Table to pick up your badge.'
-              : 'Go to the Registration Table and give them your name to pay and pick up your badge.'}
-          </p>
+        <div className="px-5 py-6 flex flex-col items-center text-center gap-4 max-w-lg mx-auto">
+          <div className="flex items-center gap-2 text-2xl font-extrabold text-green-700">
+            <CheckCircle2 className="w-8 h-8" /> {pre ? 'You’re already registered' : 'You’re registered!'}
+          </div>
+          <p className="text-lg text-gray-700">Show this screen at the Registration Table{pre ? ' to pick up your badge.' : ' to pay and pick up your badge.'}</p>
+          {/* Big, so the desk can read it at a glance. */}
+          <div className="w-full rounded-2xl border-4 px-4 py-6" style={{ borderColor: NAVY }}>
+            <p className="text-sm font-bold tracking-widest text-gray-500">{pre ? 'REGISTERED' : 'WALK-IN'}</p>
+            <p className="mt-1 text-4xl font-extrabold leading-tight break-words" style={{ color: NAVY }}>
+              {done.name}
+            </p>
+            {done.place && <p className="mt-2 text-xl text-gray-700">{done.place}</p>}
+            {done.number != null && <p className="mt-3 text-4xl font-extrabold text-[#C1272D]">Walk-in #{done.number}</p>}
+          </div>
           <button
             type="button"
             onClick={() => {
@@ -102,7 +125,7 @@ export function RegisterPhoneClient({ courseId, linkKey }: { courseId: string; l
               setF(EMPTY);
               setType('Attendee');
             }}
-            className="mt-4 text-base font-semibold underline underline-offset-2"
+            className="mt-2 text-base font-semibold underline underline-offset-2"
             style={{ color: NAVY }}
           >
             Register someone else

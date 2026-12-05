@@ -14,7 +14,7 @@ export const viewport: Viewport = {
 
 // Walk-ins scan the QR code on the registration sign and fill this in on
 // their own phone, so nobody waits for the tablet. They then show up in the
-// scanner's "Pending walk-in registrations" for payment and their label.
+// scanner's "Pending Walk-in" for payment and their label.
 export default function RegisterPhonePage({ params, searchParams }: { params: { courseId: string }; searchParams: { k?: string } }) {
   return (
     <>

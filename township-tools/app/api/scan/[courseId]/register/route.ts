@@ -29,7 +29,7 @@ export async function GET(req: Request, { params }: { params: { courseId: string
 // POST — a walk-in registers themselves, either on the check-in tablet (the
 // Find My Badge Number screen, unlocked with the event PIN) or on their own
 // phone from the sign-up QR code (body.k, the link's key). No payment here:
-// they wait in the scanner's "Pending walk-in registrations" until the desk
+// they wait in the scanner's "Pending Walk-in" until the desk
 // records payment, checks them in and prints their label.
 // Body: { first_name, last_name, email, title?, registrant_type?, township?, county?, organization?, k? }
 export async function POST(req: Request, { params }: { params: { courseId: string } }) {
@@ -60,13 +60,18 @@ export async function POST(req: Request, { params }: { params: { courseId: strin
   // don't add them again.
   const { data: same } = await supabase
     .from('cert_registrants')
-    .select('id, email, first_name, last_name, self_registered_at, cancelled_at')
+    .select('id, email, first_name, last_name, self_registered_at, cancelled_at, walkin_number')
     .eq('course_id', s.course.id)
     .ilike('email', email);
   const lc = (v: string | null) => (v || '').trim().toLowerCase();
   const match = (same || []).find((r: any) => !r.cancelled_at && lc(r.email) === email && lc(r.first_name) === lc(first) && lc(r.last_name) === lc(last));
   if (match) {
-    return NextResponse.json({ ok: true, first_name: first, already: match.self_registered_at ? 'walk_in' : 'registered' });
+    return NextResponse.json({
+      ok: true,
+      first_name: first,
+      already: match.self_registered_at ? 'walk_in' : 'registered',
+      walkin_number: match.self_registered_at ? (match as any).walkin_number ?? null : null,
+    });
   }
 
   // Events that track payment (AMO file had Balance Due): walk-ins owe until the desk records it.
@@ -97,5 +102,7 @@ export async function POST(req: Request, { params }: { params: { courseId: strin
   const { error } = await supabase.from('cert_registrants').insert(row);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   await assignWalkInNumbers(supabase, s.course.id);
-  return NextResponse.json({ ok: true, first_name: first });
+  // Their walk-in number, for the phone's "show this at the table" screen.
+  const { data: saved } = await supabase.from('cert_registrants').select('walkin_number').eq('id', row.id).maybeSingle();
+  return NextResponse.json({ ok: true, first_name: first, walkin_number: (saved as any)?.walkin_number ?? null });
 }

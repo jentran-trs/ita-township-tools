@@ -229,25 +229,30 @@ export function BadgeBack({ badge, event }: { badge: BadgeData; event?: BadgeEve
     );
   }
   if (event?.sponsorLogoUrl) {
-    // Smaller QR code on the left; name with the sponsor logo under it on the right.
+    // Like the plain back, but with a smaller QR code so the sponsor logo can be bigger.
+    // Name, label and logo are left-aligned.
     return (
-      <div style={{ width: '3.5in', height: '2.25in', boxSizing: 'border-box', padding: '0.16in 0.17in', display: 'flex', alignItems: 'center', gap: '0.14in', fontFamily: FONT, color: NAVY, background: '#fff', overflow: 'hidden' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, width: '0.85in' }}>
+      <div style={{ width: '3.5in', height: '2.25in', boxSizing: 'border-box', padding: '0.2in', display: 'flex', alignItems: 'center', gap: '0.16in', fontFamily: FONT, color: NAVY, background: '#fff', overflow: 'hidden' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, width: '1.1in' }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={badge.qrSrc} alt="" style={{ width: '0.85in', height: '0.85in', imageRendering: 'pixelated' }} />
-          <div style={{ fontSize: '6.5pt', fontWeight: 700, color: NAVY, marginTop: '0.05in', whiteSpace: 'nowrap', lineHeight: 1 }}>Scan to check in &amp; out</div>
+          <img src={badge.qrSrc} alt="" style={{ width: '1.1in', height: '1.1in', imageRendering: 'pixelated' }} />
+          <div style={{ fontSize: '7pt', fontWeight: 700, color: NAVY, marginTop: '0.06in', whiteSpace: 'nowrap', lineHeight: 1 }}>Scan to check in &amp; out</div>
         </div>
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '0.12in' }}>
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.14in' }}>
           <div>
             <div style={{ fontSize: badge.firstName.length <= 9 ? '22pt' : '16pt', fontWeight: 800, lineHeight: 1.05, wordBreak: 'break-word' }}>{badge.firstName}</div>
             <div style={{ fontSize: badge.lastName.length <= 12 ? '14pt' : '11pt', fontWeight: 800, lineHeight: 1.1, wordBreak: 'break-word' }}>{badge.lastName}</div>
           </div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={event.sponsorLogoUrl} alt={event.sponsorName || 'Sponsor'} style={{ height: '1.1in', maxWidth: '100%', objectFit: 'contain' }} />
+          <div style={{ width: '100%' }}>
+            <div style={{ fontSize: '6.5pt', fontWeight: 700, color: MUTED, letterSpacing: '0.06em', whiteSpace: 'nowrap', marginBottom: '0.04in' }}>NAME BADGES SPONSORED BY</div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={event.sponsorLogoUrl} alt={event.sponsorName || 'Sponsor'} style={{ display: 'block', height: '0.8in', maxWidth: '100%', objectFit: 'contain', objectPosition: 'left center' }} />
+          </div>
         </div>
       </div>
     );
   }
+
   return (
     <div style={{ width: '3.5in', height: '2.25in', boxSizing: 'border-box', padding: '0.2in', display: 'flex', alignItems: 'center', gap: '0.18in', fontFamily: FONT, color: NAVY, background: '#fff', overflow: 'hidden' }}>
       {/* QR with its caption underneath */}

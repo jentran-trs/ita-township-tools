@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from 'react';
-import { Check, Copy, CreditCard, FileCheck2, Globe, UserCheck, X } from 'lucide-react';
+import { Check, Copy, CreditCard, FileCheck2, Globe, StickyNote, UserCheck, X } from 'lucide-react';
 
 // How someone paid at the door. Only the method is recorded — no check
 // photos or check/card details, since those are sensitive.
@@ -180,9 +180,12 @@ export function PriorDebtSheet({
 export function DeskNote({ note }: { note?: string | null }) {
   if (!note) return null;
   return (
-    <p className="text-lg font-semibold text-amber-700">
-      Note from the office: <span className="text-gray-900">{note}</span>
-    </p>
+    <div className="flex items-start gap-2 text-xl font-bold leading-snug">
+      <StickyNote className="w-6 h-6 mt-0.5 flex-shrink-0 text-orange-600" />
+      <span>
+        <span className="text-orange-600 uppercase tracking-wide">Note:</span> <span className="text-gray-900">{note}</span>
+      </span>
+    </div>
   );
 }
 

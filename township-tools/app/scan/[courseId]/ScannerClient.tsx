@@ -10,7 +10,7 @@ import { extraOrganization, townshipLabel } from '@/lib/certificates/township';
 import { badgeNumberLabel } from '@/lib/badges/badge-numbers';
 import { formatCourseDates } from '@/lib/certificates/date-range';
 import { deliverLabel, renderNiimbotLabel } from '@/lib/badges/niimbot-label';
-import { CopyButton, DOOR_METHOD_LABEL, DoorPayment, PaymentSheet, PriorDebtSheet } from './PaymentFields';
+import { CopyButton, DeskNote, DOOR_METHOD_LABEL, DoorPayment, PaymentSheet, PriorDebtSheet } from './PaymentFields';
 import { useSignupQr } from './signup-qr';
 import {
   ScannerState,
@@ -1649,7 +1649,7 @@ function NameLookup({
               {matches.map((p) => {
                 const st = stateFor(p.id);
                 const owes = p.payment_status === 'due' || (p.prior_unpaid || []).length > 0;
-                const action = 'w-full py-3.5 px-4 rounded-xl text-xl font-bold text-left border-2';
+                const action = 'w-full py-3.5 px-4 rounded-xl text-xl font-bold text-left border-2 bg-white border-[#1B2E5B] text-[#1B2E5B]';
                 return (
                   <li key={p.id} className="py-4">
                     <div className="flex items-start gap-3">
@@ -1697,8 +1697,8 @@ function NameLookup({
                       </div>
                     )}
                     {p.desk_note && (
-                      <div className="mt-1 text-lg font-semibold text-amber-700">
-                        Note: <span className="text-gray-900">{p.desk_note}</span>
+                      <div className="mt-2">
+                        <DeskNote note={p.desk_note} />
                       </div>
                     )}
                     {p.cancelled && <div className="mt-1 text-base text-red-700">Came anyway? Check them in as usual.</div>}
@@ -1714,12 +1714,12 @@ function NameLookup({
                           onCheck(p);
                           setQ('');
                         }}
-                        className={`${action} bg-[#1B2E5B] border-[#1B2E5B] text-white`}
+                        className={action}
                       >
                         {mode === 'in' ? 'Check in without badge' : 'Check out without badge'}
                       </button>
                       {owes && (
-                        <button type="button" onClick={() => onPay(p)} className={`${action} bg-white border-red-600 text-red-700`}>
+                        <button type="button" onClick={() => onPay(p)} className={action}>
                           Record payment
                         </button>
                       )}
@@ -1729,7 +1729,7 @@ function NameLookup({
                           onFix(p);
                           setQ('');
                         }}
-                        className={`${action} bg-white border-gray-300 text-gray-900`}
+                        className={action}
                       >
                         Fix name &amp; reprint
                       </button>
@@ -1739,7 +1739,7 @@ function NameLookup({
                           onNote(p);
                           setQ('');
                         }}
-                        className={`${action} bg-white border-gray-300 text-gray-900 inline-flex items-center justify-center gap-2`}
+                        className={`${action} inline-flex items-center gap-2`}
                       >
                         <StickyNote className="w-5 h-5" />
                         {p.desk_note ? 'Edit note' : 'Add note'}
@@ -1751,7 +1751,7 @@ function NameLookup({
                             onSubstitute(p);
                             setQ('');
                           }}
-                          className={`${action} bg-white border-amber-500 text-amber-800`}
+                          className={action}
                         >
                           Someone else is attending
                         </button>

@@ -220,7 +220,7 @@ export function BadgesClient({
         t = localStorage.getItem(tabKey) as Tab | null;
       } catch {}
     }
-    // Registrants and Attendance are now one tab (People).
+    // Registrants and Attendance are now one tab (Attendees).
     if (t === 'registrants') t = 'attendance';
     const needsSetup = !course.badge_checkin_enabled || !hasPeople;
     if (needsSetup && t !== 'settings') t = 'setup';
@@ -264,7 +264,7 @@ export function BadgesClient({
   };
   const TABS: { id: Tab; label: string; badge?: number; disabled?: boolean }[] = [
     { id: 'setup', label: 'Setup & import' },
-    { id: 'attendance', label: `People (${registrants.length})`, badge: stats.review || undefined, disabled: !enabled || !hasPeople },
+    { id: 'attendance', label: `Attendees (${registrants.length})`, badge: stats.review || undefined, disabled: !enabled || !hasPeople },
     { id: 'certificates', label: 'Certificates', disabled: !enabled || !hasPeople },
     ...(settingsTab ? [{ id: 'settings' as Tab, label: 'Course settings' }] : []),
   ];
@@ -1550,7 +1550,7 @@ function PartialCreditCell({
   plan: Record<string, number> | null;
   busy: boolean;
   onSave: (dayHours: Record<string, number> | null) => void;
-  // Under the credit hours on the People tab: just the link until hours are set by hand.
+  // Under the credit hours on the Attendees tab: just the link until hours are set by hand.
   compact?: boolean;
 }) {
   const saved = registrant.day_hours;
@@ -2100,6 +2100,22 @@ function AttendanceCard({
   };
   const pageRows = shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
+  // Height of the scrolling list: from its top (with the page scrolled to the top) to the
+  // bottom of the window, leaving room for the page buttons. Never shorter than 18rem.
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const [frameH, setFrameH] = useState<number | null>(null);
+  useEffect(() => {
+    const measure = () => {
+      const el = frameRef.current;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      setFrameH(Math.max(288, window.innerHeight - top - (shown.length > PAGE_SIZE ? 76 : 24)));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  });
+
   const voidTime = async (r: AttRow, date: string, direction: 'in' | 'out') => {
     const why = window.prompt(
       `Remove ${r.first_name} ${r.last_name}'s check-${direction} on ${dayLabel(date)}?\n\nWhy? (required, kept on their record)`
@@ -2213,7 +2229,7 @@ function AttendanceCard({
     <section className={card}>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <div>
-          <h2 className="text-base font-bold">People ({registrants.length})</h2>
+          <h2 className="text-base font-bold">Attendees ({registrants.length})</h2>
           <p className="text-sm text-gray-500">
             Attended = checked in and checked out on every day{tracksPayment ? ', with payment recorded' : ''}. Times are
             Eastern.{live ? ' Updates every minute during the event.' : ''}
@@ -2424,11 +2440,17 @@ function AttendanceCard({
           )}
         </p>
       ) : (
-        <div className="overflow-x-auto">
+        // The list scrolls inside its own frame, sized to fill the window below the search,
+        // filters and actions, so they stay in view.
+        <div
+          ref={frameRef}
+          style={{ maxHeight: frameH ? `${frameH}px` : undefined }}
+          className="overflow-auto border border-gray-200 dark:border-gray-800 rounded-lg"
+        >
           <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-gray-500 border-b border-gray-200 dark:border-gray-800">
-                <th className="py-2 pr-2 w-6">
+            <thead className="sticky top-0 z-10 bg-white dark:bg-gray-900 shadow-[0_1px_0_0_rgb(229,231,235)] dark:shadow-[0_1px_0_0_rgb(31,41,55)]">
+              <tr className="text-left text-gray-500">
+                <th className="py-2 pl-3 pr-2 w-6">
                   <input
                     type="checkbox"
                     checked={allPicked}
@@ -2455,7 +2477,7 @@ function AttendanceCard({
                 return (
                 <Fragment key={r.id}>
                 <tr className="border-b border-gray-100 dark:border-gray-800 align-top">
-                  <td className="py-2 pr-2">
+                  <td className="py-2 pl-3 pr-2">
                     <input
                       type="checkbox"
                       checked={picked.has(r.id)}
@@ -2665,7 +2687,7 @@ function AttendanceCard({
                       />
                     )}
                   </td>
-                  <td className="py-2 text-right whitespace-nowrap">
+                  <td className="py-2 pr-3 text-right whitespace-nowrap">
                     {reg && (
                       <>
                         <button
@@ -3112,7 +3134,7 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
             </p>
             <ol className="list-decimal pl-5 space-y-1">
               <li>
-                <strong>Fix the record</strong> (best): add the missing check-in or check-out time on the People tab,
+                <strong>Fix the record</strong> (best): add the missing check-in or check-out time on the Attendees tab,
                 or give partial credit there. They then move to Ready.
               </li>
               <li>
@@ -3123,13 +3145,13 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
                     They get a certificate for the full {Number(course.hours)} hours, or the partial hours you entered
                     for them.
                   </li>
-                  <li>Their check-in/out records aren&apos;t changed, so the gap still shows on the People tab.</li>
+                  <li>Their check-in/out records aren&apos;t changed, so the gap still shows on the Attendees tab.</li>
                   <li>If they still owe, the certificate is on payment hold until you mark them paid.</li>
                   <li>They can look it up right away. You can revoke it later on the Manual import page.</li>
                 </ul>
               </li>
             </ol>
-            <p className="text-xs">People with no email can&apos;t be ticked. Add their email on the People tab first.</p>
+            <p className="text-xs">People with no email can&apos;t be ticked. Add their email on the Attendees tab first.</p>
           </div>
         )}
         {msg && <p className={`text-sm ${msg.ok ? 'text-green-600' : 'text-red-600'}`}>{msg.text}</p>}
@@ -3184,7 +3206,7 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
                     checked={force.has(r.id)}
                     onChange={() => toggleForce(r.id)}
                     aria-label={`Select ${r.name}`}
-                    title={r.has_email ? 'Select to issue anyway' : 'Add an email first (People tab)'}
+                    title={r.has_email ? 'Select to issue anyway' : 'Add an email first (Attendees tab)'}
                     className="h-4 w-4 mt-0.5 accent-amber-500 disabled:opacity-40"
                   />
                 )}

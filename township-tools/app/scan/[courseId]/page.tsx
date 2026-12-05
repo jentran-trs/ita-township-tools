@@ -19,8 +19,8 @@ export default function ScanPage({ params }: { params: { courseId: string } }) {
     <>
       {/* The site-wide dark-mode button would cover the scanner's bottom sheets on phones. */}
       <style>{`button.fixed.bottom-4.right-4.z-50 { display: none !important; }`}</style>
-      {/* Every font on the scanner 2pt smaller than the Tailwind size it names (spacing unchanged). */}
-      <style>{`.scanner-text { font-size: calc(1rem - 2pt); } .scanner-text .text-xs { font-size: calc(0.75rem - 2pt); } .scanner-text .text-sm { font-size: calc(0.875rem - 2pt); } .scanner-text .text-base { font-size: calc(1rem - 2pt); } .scanner-text .text-lg { font-size: calc(1.125rem - 2pt); } .scanner-text .text-xl { font-size: calc(1.25rem - 2pt); } .scanner-text .text-2xl { font-size: calc(1.5rem - 2pt); } .scanner-text .text-3xl { font-size: calc(1.875rem - 2pt); } .scanner-text .text-4xl { font-size: calc(2.25rem - 2pt); } .scanner-text .text-5xl { font-size: calc(3rem - 2pt); }`}</style>
+      {/* Every font on the scanner 1pt smaller than the Tailwind size it names (spacing unchanged). */}
+      <style>{`.scanner-text { font-size: calc(1rem - 1pt); } .scanner-text .text-xs { font-size: calc(0.75rem - 1pt); } .scanner-text .text-sm { font-size: calc(0.875rem - 1pt); } .scanner-text .text-base { font-size: calc(1rem - 1pt); } .scanner-text .text-lg { font-size: calc(1.125rem - 1pt); } .scanner-text .text-xl { font-size: calc(1.25rem - 1pt); } .scanner-text .text-2xl { font-size: calc(1.5rem - 1pt); } .scanner-text .text-3xl { font-size: calc(1.875rem - 1pt); } .scanner-text .text-4xl { font-size: calc(2.25rem - 1pt); } .scanner-text .text-5xl { font-size: calc(3rem - 1pt); }`}</style>
       <div className="scanner-text">
         <ScannerClient courseId={params.courseId} />
       </div>

@@ -517,10 +517,11 @@ function ScanScreen({
         device_label: state.deviceLabel || undefined,
       };
       setState((s) => ({ ...s, scans: [...s.scans, rec], pendingScans: [...s.pendingScans, rec] }));
+      const deskNote = mode === 'in' && person.desk_note ? `Note: ${person.desk_note}` : null;
       if (mode === 'out' && same.length) {
         show({ kind: 'ok', title: `${name} checked out again`, detail: `Check-out time updated to ${easternTime(now)}.`, undoScanId: rec.client_scan_id, out: true });
       } else if (mode === 'in' && opts?.paidBy === 'none') {
-        show({ kind: 'warn', title: `${name} checked in`, detail: 'No payment collected. They will be listed for follow-up.', undoScanId: rec.client_scan_id });
+        show({ kind: 'warn', title: `${name} checked in`, detail: [deskNote, 'No payment collected. They will be listed for follow-up.'].filter(Boolean).join(' · '), undoScanId: rec.client_scan_id });
       } else {
         const paid = opts?.paidBy && opts.paidBy !== 'none' ? DOOR_METHOD_LABEL[opts.paidBy] : null;
         const owes = mode === 'out' && person.payment_status === 'due' ? 'Payment still due' : null;
@@ -529,7 +530,7 @@ function ScanScreen({
           kind: owes || cancelledNote ? 'warn' : 'ok',
           out: mode === 'out',
           title: `${name} ${mode === 'in' ? 'checked in' : 'checked out'}`,
-          detail: [cancelledNote, mode === 'in' ? (badgeNumberLabel(person) ? `Badge ${badgeNumberLabel(person)}` : null) : null, paid, owes, person.title, townshipLabel(person.township)].filter(Boolean).join(' · ') || undefined,
+          detail: [deskNote, cancelledNote, mode === 'in' ? (badgeNumberLabel(person) ? `Badge ${badgeNumberLabel(person)}` : null) : null, paid, owes, person.title, townshipLabel(person.township)].filter(Boolean).join(' · ') || undefined,
           undoScanId: rec.client_scan_id,
         });
       }
@@ -826,6 +827,7 @@ function ScanScreen({
           debts={priorFor.person.prior_unpaid || []}
           paymentOnly={priorFor.payOnly}
           alsoDue={priorFor.person.payment_status === 'due' && (priorFor.person.balance_due ?? null)}
+          note={priorFor.person.desk_note}
           onCancel={() => setPriorFor(null)}
           onDone={(pay) => {
             const { person, source, opts, payOnly } = priorFor;
@@ -865,6 +867,7 @@ function ScanScreen({
         <PaymentSheet
           name={`${payOnlyFor.first_name} ${payOnlyFor.last_name}`}
           balance={payOnlyFor.balance_due}
+          note={payOnlyFor.desk_note}
           paymentOnly
           onCancel={() => setPayOnlyFor(null)}
           onDone={(pay) => {
@@ -885,6 +888,7 @@ function ScanScreen({
         <PaymentSheet
           name={`${paymentFor.person.first_name} ${paymentFor.person.last_name}`}
           balance={paymentFor.person.balance_due}
+          note={paymentFor.person.desk_note}
           onCancel={() => setPaymentFor(null)}
           onDone={(pay) => {
             const { person, source } = paymentFor;
@@ -1612,6 +1616,11 @@ function NameLookup({
                       </div>
                     )}
                     {p.in_place_of && <div className="mt-1 text-lg font-semibold text-amber-700">In place of {p.in_place_of}</div>}
+                    {p.desk_note && (
+                      <div className="mt-1 text-lg font-semibold text-amber-700">
+                        Note: <span className="text-gray-900">{p.desk_note}</span>
+                      </div>
+                    )}
                     {p.cancelled && <div className="mt-1 text-base text-red-700">Came anyway? Check them in as usual.</div>}
                     {(p.prior_unpaid || []).map((d, i) => (
                       <div key={i} className="mt-1 text-lg font-semibold text-red-700">

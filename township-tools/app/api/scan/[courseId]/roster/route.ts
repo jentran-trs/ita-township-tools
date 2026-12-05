@@ -70,6 +70,8 @@ export async function GET(_req: Request, { params }: { params: { courseId: strin
       in_place_of: inPlaceOf(r),
       // Marked cancelled (v45): shown on search; a scan still records (they came after all).
       cancelled: !!r.cancelled_at,
+      // Note for the check-in desk (v53), e.g. "Payment arranged, don't collect".
+      desk_note: r.desk_note || null,
       // Registered themselves on the check-in tablet (v46): the desk finishes
       // them (payment, check-in, label) and copies their email to the card reader.
       self_registered: !!r.self_registered_at,

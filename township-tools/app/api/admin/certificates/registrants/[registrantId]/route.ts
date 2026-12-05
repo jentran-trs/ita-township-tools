@@ -16,6 +16,7 @@ type RouteParams = { params: { registrantId: string } };
 // to record partial-credit hours. Or edit details: first_name, last_name,
 // email, title, registrant_type, organization, township, county (hand edits
 // are kept by later AMO imports, and copied to an issued certificate).
+// desk_note: a short note the check-in desk sees on the scanner.
 // substitute: true = someone else attends on this registration (the original
 // registrant is kept in substituted_for); undo_substitute: true puts them back.
 export async function PATCH(req: Request, { params }: RouteParams) {
@@ -103,6 +104,8 @@ export async function PATCH(req: Request, { params }: RouteParams) {
       patch[k] = v;
     }
   }
+  // Note for the check-in desk (v53), shown on the scanner.
+  if ('desk_note' in body) patch.desk_note = text(body.desk_note, 300) || null;
   if ('title' in body) patch.title = text(body.title, 150) || null;
   if ('registrant_type' in body) patch.registrant_type = text(body.registrant_type, 50) || null;
   if ('organization' in body) patch.organization = text(body.organization, 150) || null;

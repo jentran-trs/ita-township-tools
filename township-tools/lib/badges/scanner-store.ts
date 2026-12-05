@@ -19,6 +19,8 @@ export type RosterPerson = {
   prior_unpaid?: { registrant_id: string; course_name: string; balance_due: number | null; matched_by: 'email' | 'name' }[];
   // 'due' = owes (AMO Balance Due > $0, or a walk-in at a paid event).
   payment_status?: 'paid' | 'due' | null;
+  // Note for the check-in desk (v53).
+  desk_note?: string | null;
   balance_due?: number | null;
   // "Sheri Bartoli": someone else is attending on her registration.
   in_place_of?: string | null;

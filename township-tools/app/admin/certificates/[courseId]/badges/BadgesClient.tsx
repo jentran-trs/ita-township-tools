@@ -68,6 +68,8 @@ type Registrant = {
   cancel_note?: string | null;
   payment_status?: 'paid' | 'due' | null;
   balance_due?: number | string | null;
+  // Note for the check-in desk (v53), shown on the scanner.
+  desk_note?: string | null;
 };
 
 type PreviewRow = {
@@ -1385,6 +1387,7 @@ function RegistrantsCard({
                         {(r as any).cancel_note || ''}
                       </div>
                     )}
+                    {r.desk_note && <div className="text-xs font-semibold text-amber-700 dark:text-amber-400">Note: {r.desk_note}</div>}
                     {r.email ? (
                       <div className="text-xs text-gray-500">{r.email}</div>
                     ) : (
@@ -1546,6 +1549,7 @@ function EditRegistrant({
   // Amount owed (only while they still owe): e.g. a sponsor's fee.
   const owes = r.payment_status === 'due';
   const [owed, setOwed] = useState(r.balance_due != null ? String(Number(r.balance_due)) : '');
+  const [deskNote, setDeskNote] = useState(r.desk_note || '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   // "Someone else is attending": the registration becomes them; the original is kept.
@@ -1595,7 +1599,7 @@ function EditRegistrant({
       const res = await fetch(`/api/admin/certificates/registrants/${r.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...(substitute ? { ...f, substitute: true } : f), ...(owes ? { balance_due: owed.trim() === '' ? null : owed.trim() } : {}) }),
+        body: JSON.stringify({ ...(substitute ? { ...f, substitute: true } : f), ...(owes ? { balance_due: owed.trim() === '' ? null : owed.trim() } : {}), desk_note: deskNote }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Could not save');
@@ -1692,6 +1696,17 @@ function EditRegistrant({
             </span>
           </label>
         )}
+        <label className="block text-sm">
+          <span className="block font-medium mb-1">Note for check-in</span>
+          <textarea
+            value={deskNote}
+            onChange={(e) => setDeskNote(e.target.value.slice(0, 300))}
+            rows={2}
+            placeholder="e.g. Payment arranged with the trustee, don't collect at the door"
+            className={inputCls + ' w-full'}
+          />
+          <span className="block text-xs text-gray-500 mt-1">The check-in team sees this on the scanner when they find or scan this person.</span>
+        </label>
         <p className="text-xs text-gray-500">
           The badge shows Township &amp; County when filled in; otherwise the Organization. Your changes are kept when you
           re-import the AMO file.

@@ -25,9 +25,12 @@ export function PaymentSheet({
   onDone,
   onCancel,
   paymentOnly,
+  note,
 }: {
   name: string;
   balance: number | null | undefined;
+  // The office's note for the desk (v53), e.g. "Payment arranged, don't collect".
+  note?: string | null;
   onDone: (payment: DoorPayment | null) => void;
   onCancel: () => void;
   // Recording a payment ahead of time (e.g. a trustee paying for staff): no check-in.
@@ -46,6 +49,7 @@ export function PaymentSheet({
           </button>
         </div>
         <div className="overflow-y-auto p-4 space-y-3">
+          <DeskNote note={note} />
           <BigChoice icon={<FileCheck2 className="w-6 h-6" />} label="Paid by check" onClick={() => onDone({ method: 'check' })} />
           <BigChoice icon={<CreditCard className="w-6 h-6" />} label="Paid by credit card" onClick={() => onDone({ method: 'card' })} />
           <BigChoice
@@ -103,8 +107,10 @@ export function PriorDebtSheet({
   onCancel,
   paymentOnly,
   alsoDue,
+  note,
 }: {
   name: string;
+  note?: string | null;
   // They also owe for this event: taken on the next screen.
   alsoDue?: number | null | false;
   debts: { course_name: string; balance_due: number | null; matched_by: 'email' | 'name' }[];
@@ -129,6 +135,7 @@ export function PriorDebtSheet({
           </button>
         </div>
         <div className="overflow-y-auto p-4 space-y-3">
+          <DeskNote note={note} />
           <ul className="text-sm text-gray-800 space-y-1">
             {debts.map((d, i) => (
               <li key={i}>
@@ -159,5 +166,15 @@ export function PriorDebtSheet({
         </div>
       </div>
     </div>
+  );
+}
+
+/** The office's note for the check-in desk (v53), shown above the payment choices. */
+export function DeskNote({ note }: { note?: string | null }) {
+  if (!note) return null;
+  return (
+    <p className="text-lg font-semibold text-amber-700">
+      Note from the office: <span className="text-gray-900">{note}</span>
+    </p>
   );
 }

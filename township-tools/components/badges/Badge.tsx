@@ -176,7 +176,7 @@ export function BadgeFront({ badge, event }: { badge: BadgeData; event: BadgeEve
       {/* Name Badge sponsor logo */}
       {sponsor && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.08in', marginTop: '0.03in', flexShrink: 0 }}>
-          <span style={{ fontSize: '5.5pt', fontWeight: 700, color: MUTED, letterSpacing: '0.05em', lineHeight: 1.25, textAlign: 'right' }}>
+          <span style={{ fontSize: '5.5pt', fontWeight: 800, color: GOLD, letterSpacing: '0.05em', lineHeight: 1.25, textAlign: 'right' }}>
             NAME BADGES
             <br />
             SPONSORED BY

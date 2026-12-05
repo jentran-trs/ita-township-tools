@@ -825,6 +825,7 @@ function ScanScreen({
           name={`${priorFor.person.first_name} ${priorFor.person.last_name}`}
           debts={priorFor.person.prior_unpaid || []}
           paymentOnly={priorFor.payOnly}
+          alsoDue={priorFor.person.payment_status === 'due' && (priorFor.person.balance_due ?? null)}
           onCancel={() => setPriorFor(null)}
           onDone={(pay) => {
             const { person, source, opts, payOnly } = priorFor;
@@ -844,6 +845,8 @@ function ScanScreen({
                   detail: `${DOOR_METHOD_LABEL[pay.method]} · not checked in yet.`,
                 });
               }
+              // Then this event's balance, as the sheet said.
+              if (person.payment_status === 'due') setPayOnlyFor(person);
               return;
             }
             record(next, source, { ...(opts || {}), skipPrior: true });

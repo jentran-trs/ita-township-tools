@@ -102,8 +102,11 @@ export function PriorDebtSheet({
   onDone,
   onCancel,
   paymentOnly,
+  alsoDue,
 }: {
   name: string;
+  // They also owe for this event: taken on the next screen.
+  alsoDue?: number | null | false;
   debts: { course_name: string; balance_due: number | null; matched_by: 'email' | 'name' }[];
   onDone: (payment: DoorPayment | null) => void;
   onCancel: () => void;
@@ -136,6 +139,11 @@ export function PriorDebtSheet({
             ))}
           </ul>
           <p className="text-sm text-gray-600">Please collect this before checking them in.</p>
+          {alsoDue !== undefined && alsoDue !== false && (
+            <p className="text-sm font-semibold text-amber-700">
+              Also owes {alsoDue ? money(alsoDue) : 'a balance'} for this event. You&apos;ll take that on the next screen.
+            </p>
+          )}
           <BigChoice icon={<FileCheck2 className="w-6 h-6" />} label="Collected by check" onClick={() => onDone({ method: 'check' })} />
           <BigChoice icon={<CreditCard className="w-6 h-6" />} label="Collected by credit card" onClick={() => onDone({ method: 'card' })} />
           <BigChoice icon={<Globe className="w-6 h-6" />} label="Already paid in AMO" onClick={() => onDone({ method: 'amo' })} />

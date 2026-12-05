@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from 'react';
-import { Download, FileText, Loader2 } from 'lucide-react';
+import { Download, FileText, Loader2, Printer } from 'lucide-react';
 
 // Files to print for the event, on the badge print page (Lydia's PIN link and
 // the admin print page): copies needed, Download, and a "Printed" tick.
@@ -24,10 +24,82 @@ export const fileSize = (n: number | null) =>
 export const printedWhen = (at: string) =>
   new Date(at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
+// Files the browser can print itself: PDFs and pictures. Word/Excel etc. need downloading.
+const printKind = (name: string): 'pdf' | 'image' | null => {
+  const ext = name.toLowerCase().split('.').pop() || '';
+  if (ext === 'pdf') return 'pdf';
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) return 'image';
+  return null;
+};
+
+/**
+ * Opens the browser's print dialog for one file, without saving it first. The file is
+ * fetched into this page (so it's same-origin) and printed from a hidden frame.
+ */
+async function printFile(url: string, kind: 'pdf' | 'image') {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('Could not open the file. Try Download instead.');
+  const blob = await res.blob();
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+  document.body.appendChild(frame);
+  const cleanup = (u: string) =>
+    setTimeout(() => {
+      frame.remove();
+      URL.revokeObjectURL(u);
+    }, 60_000);
+  if (kind === 'pdf') {
+    const u = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+    await new Promise<void>((done) => {
+      frame.onload = () => done();
+      frame.src = u;
+    });
+    try {
+      // Give the PDF viewer a moment to lay the pages out.
+      await new Promise((d) => setTimeout(d, 400));
+      frame.contentWindow?.focus();
+      frame.contentWindow?.print();
+    } catch {
+      // Some browsers (Safari) won't print a PDF from a frame: open it in a tab to print there.
+      window.open(u, '_blank');
+    }
+    cleanup(u);
+  } else {
+    const u = URL.createObjectURL(blob);
+    const doc = frame.contentDocument!;
+    doc.open();
+    doc.write(
+      `<!doctype html><html><head><style>@page{margin:0.4in}html,body{margin:0;height:100%}img{max-width:100%;max-height:100vh;display:block;margin:0 auto;object-fit:contain}</style></head><body><img src="${u}"></body></html>`
+    );
+    doc.close();
+    const img = doc.querySelector('img')!;
+    await new Promise<void>((done) => {
+      if (img.complete) done();
+      else img.onload = () => done();
+    });
+    frame.contentWindow?.focus();
+    frame.contentWindow?.print();
+    cleanup(u);
+  }
+}
+
 export function PrintFilesList({ api }: { api: string }) {
   const [files, setFiles] = useState<PrintFileRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [printing, setPrinting] = useState<string | null>(null);
+  const doPrint = async (f: PrintFileRow, kind: 'pdf' | 'image') => {
+    if (!f.download_url) return;
+    setPrinting(f.id);
+    setErr(null);
+    try {
+      await printFile(f.download_url, kind);
+    } catch (e: any) {
+      setErr(e.message || 'Could not print. Try Download instead.');
+    } finally {
+      setPrinting(null);
+    }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -72,8 +144,8 @@ export function PrintFilesList({ api }: { api: string }) {
       <div>
         <div className="font-bold">Other files to print</div>
         <p className="text-gray-600">
-          {left ? `${left} of ${files.length} still to print.` : 'All printed.'} Download each one, print the number of copies on the paper size
-          shown, then tick <strong>Printed</strong>.
+          {left ? `${left} of ${files.length} still to print.` : 'All printed.'} Click <strong>Print</strong> (or Download for Word and
+          other files), set the number of copies and the paper size shown, then tick <strong>Printed</strong>.
         </p>
       </div>
       <ul className="divide-y divide-gray-100 border border-gray-100 rounded-lg">
@@ -83,7 +155,7 @@ export function PrintFilesList({ api }: { api: string }) {
             <div className="flex-1 min-w-0">
               <div className="font-medium break-words">{f.file_name}</div>
               <div className="text-xs text-gray-500">
-                <strong className="text-gray-900">
+                <strong className="text-red-600 text-sm">
                   {f.copies} cop{f.copies === 1 ? 'y' : 'ies'}
                   {f.paper_size ? ` · ${f.paper_size}` : ''}
                 </strong>
@@ -92,6 +164,17 @@ export function PrintFilesList({ api }: { api: string }) {
               </div>
               {f.notes && <div className="mt-1 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-2 py-1 whitespace-pre-wrap">Note: {f.notes}</div>}
             </div>
+            {f.download_url && printKind(f.file_name) && (
+              <button
+                type="button"
+                onClick={() => doPrint(f, printKind(f.file_name)!)}
+                disabled={printing === f.id}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1B2E5B] text-white hover:bg-[#15244a] font-semibold flex-shrink-0 disabled:opacity-60"
+                title={`Opens the print dialog. Set copies to ${f.copies}${f.paper_size ? ` and paper to ${f.paper_size}` : ''}.`}
+              >
+                {printing === f.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />} Print
+              </button>
+            )}
             {f.download_url && (
               <a
                 href={f.download_url}

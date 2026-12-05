@@ -33,7 +33,7 @@ export type BadgeEvent = {
   dates: string; // "December 9–10, 2026"
   times: string | null; // "9:00 AM – 4:00 PM"
   logoUrl: string;
-  // Name Badge sponsor (v51): logo on the front above the type bar, and across the bottom of the back.
+  // Name Badge sponsor (v51): logo top right on the front (badge number moves into the type bar), across the bottom of the back.
   sponsorLogoUrl?: string | null;
   sponsorName?: string | null;
 };
@@ -113,8 +113,9 @@ export function BadgeFront({ badge, event }: { badge: BadgeData; event: BadgeEve
   const when = [event.dates, event.times].filter(Boolean).join(' · ');
   const type = badgeTypeStyle(badge.registrantType);
   const num = badge.isWalkIn ? badge.walkinNumber : badge.badgeNumber;
-  // Smaller ITA logo when a sponsor logo takes room at the bottom.
-  const logoSize = event.sponsorLogoUrl ? '0.36in' : '0.48in';
+  // Sponsor logo goes top right; the badge number then sits in the type bar.
+  const sponsor = !!event.sponsorLogoUrl;
+  const logoSize = sponsor ? '0.42in' : '0.48in';
 
   return (
     <div
@@ -139,11 +140,19 @@ export function BadgeFront({ badge, event }: { badge: BadgeData; event: BadgeEve
           <div style={{ fontSize: eventNameSize(event.name), fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.02em', maxHeight: '2.4em', overflow: 'hidden' }}>
             {event.name}
           </div>
-          {event.tagline && <div style={{ fontSize: '7.5pt', fontWeight: 700, color: GOLD, lineHeight: 1.3, ...oneLine }}>{event.tagline}</div>}
-          {when && <div style={{ fontSize: '6.5pt', fontWeight: 600, color: MUTED, whiteSpace: 'nowrap' }}>{when}</div>}
+          {event.tagline && <div style={{ fontSize: sponsor ? '6.8pt' : '7.5pt', fontWeight: 700, color: GOLD, lineHeight: 1.3, ...oneLine }}>{event.tagline}</div>}
+          {when && <div style={{ fontSize: '6.5pt', fontWeight: 600, color: MUTED, whiteSpace: sponsor ? 'normal' : 'nowrap' }}>{when}</div>}
         </div>
-        {/* Badge number, big and bold, for finding the badge in the box */}
-        {num ? (
+        {/* Sponsor logo top right (the badge number moves into the type bar) */}
+        {sponsor ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={event.sponsorLogoUrl!}
+            alt={event.sponsorName || 'Sponsor'}
+            style={{ marginLeft: 'auto', flexShrink: 0, height: '0.55in', maxWidth: '1.05in', objectFit: 'contain', objectPosition: 'right center' }}
+          />
+        ) : /* Badge number, big and bold, for finding the badge in the box */
+        num ? (
           <div style={{ marginLeft: 'auto', flexShrink: 0, textAlign: 'right', lineHeight: 1, paddingLeft: '0.06in' }}>
             {badge.isWalkIn && (
               <div style={{ fontSize: '6pt', fontWeight: 800, letterSpacing: '0.08em', color: MUTED }}>WALK-IN</div>
@@ -169,22 +178,12 @@ export function BadgeFront({ badge, event }: { badge: BadgeData; event: BadgeEve
         )}
       </div>
 
-      {event.sponsorLogoUrl && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.08in', marginTop: '0.03in', flexShrink: 0 }}>
-          <span style={{ fontSize: '5.5pt', fontWeight: 700, color: MUTED, letterSpacing: '0.05em', lineHeight: 1.25, textAlign: 'right' }}>
-            NAME BADGES
-            <br />
-            SPONSORED BY
-          </span>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={event.sponsorLogoUrl} alt={event.sponsorName || 'Sponsor'} style={{ height: '0.5in', maxWidth: '2.3in', objectFit: 'contain' }} />
-        </div>
-      )}
 
-      {/* Registrant type bar */}
+      {/* Registrant type bar (with the badge number when the sponsor logo has the top corner) */}
       <div
         style={{
-          height: '0.21in',
+          position: 'relative',
+          height: sponsor ? '0.28in' : '0.21in',
           marginTop: '0.04in',
           borderRadius: '0.05in',
           background: type.bg,
@@ -200,6 +199,11 @@ export function BadgeFront({ badge, event }: { badge: BadgeData; event: BadgeEve
         }}
       >
         {type.label}
+        {sponsor && num ? (
+          <span style={{ position: 'absolute', right: '0.08in', top: 0, bottom: 0, display: 'flex', alignItems: 'center', gap: '0.04in', letterSpacing: 0, fontSize: num >= 1000 ? '11pt' : '13pt', fontWeight: 800 }}>
+            {badge.isWalkIn && <span style={{ fontSize: '6pt', letterSpacing: '0.06em' }}>WALK-IN</span>}#{num}
+          </span>
+        ) : null}
       </div>
     </div>
   );
@@ -208,15 +212,12 @@ export function BadgeFront({ badge, event }: { badge: BadgeData; event: BadgeEve
 function SponsorBlock({ event, big }: { event?: BadgeEvent; big?: boolean }) {
   if (!event?.sponsorLogoUrl) return null;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.03in' }}>
-      <div style={{ fontSize: big ? '7.5pt' : '6pt', fontWeight: 700, color: MUTED, letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>NAME BADGES SPONSORED BY</div>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={event.sponsorLogoUrl}
-        alt={event.sponsorName || 'Sponsor'}
-        style={{ height: big ? '1.3in' : '0.62in', maxWidth: big ? '3.1in' : '3.1in', objectFit: 'contain', objectPosition: 'center' }}
-      />
-    </div>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={event.sponsorLogoUrl}
+      alt={event.sponsorName || 'Sponsor'}
+      style={{ height: big ? '1.6in' : '0.75in', maxWidth: '3.1in', objectFit: 'contain', objectPosition: 'center' }}
+    />
   );
 }
 

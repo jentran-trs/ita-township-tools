@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import QRCode from 'qrcode';
-import { Camera, Check, CheckCircle2, CloudOff, Copy, LogIn, LogOut, QrCode, RefreshCw, Search, Tablet, UserPlus, X, XCircle, AlertTriangle } from 'lucide-react';
+import { Camera, Check, CheckCircle2, CloudOff, Copy, LogIn, LogOut, QrCode, RefreshCw, RotateCw, Search, Tablet, UserPlus, X, XCircle, AlertTriangle } from 'lucide-react';
 import { easternDate, easternTime } from '@/lib/badges/attendance';
 import { isBadgeToken } from '@/lib/badges/token';
 import { extraOrganization, townshipLabel } from '@/lib/certificates/township';
@@ -596,6 +596,23 @@ function ScanScreen({
   return (
     <div className="min-h-[100dvh] bg-gray-100 text-gray-900 flex flex-col">
       <header className="bg-[#1B2E5B] text-white px-4 pt-3 pb-3 relative">
+        {/* Reload the page if the screen seems stuck. Scans waiting to upload are kept on the phone. */}
+        <button
+          type="button"
+          onClick={() => {
+            if (
+              !online &&
+              !window.confirm('No signal right now. The page may not load again until you have signal. Refresh anyway? Your scans are kept.')
+            )
+              return;
+            window.location.reload();
+          }}
+          className="absolute top-3 right-[4.75rem] flex flex-col items-center gap-0.5 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold"
+          aria-label="Refresh the page"
+        >
+          <RotateCw className="w-7 h-7" />
+          Refresh
+        </button>
         <button
           type="button"
           onClick={() => setShareOpen(true)}
@@ -605,8 +622,8 @@ function ScanScreen({
           <QrCode className="w-7 h-7" />
           Share
         </button>
-        <div className="text-xs opacity-80 pr-20">{formatCourseDates(today, null)}{isEventDay ? '' : ' · not an event day'}</div>
-        <div className="font-semibold leading-tight truncate pr-20">{event.name}</div>
+        <div className="text-xs opacity-80 pr-40">{formatCourseDates(today, null)}{isEventDay ? '' : ' · not an event day'}</div>
+        <div className="font-semibold leading-tight truncate pr-40">{event.name}</div>
         <button type="button" onClick={onSync} className="mt-1 inline-flex items-center gap-1.5 text-xs opacity-90">
           {syncing ? (
             <><RefreshCw className="w-3.5 h-3.5 animate-spin" /> Uploading…</>

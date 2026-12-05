@@ -157,10 +157,12 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
     return hits.sort((a, b) => Number(!b.last.toLowerCase().startsWith(term)) - Number(!a.last.toLowerCase().startsWith(term)));
   }, [data, term]);
 
-  // One match: fold the keyboard away after a short pause so the number fills the screen.
+  // Matches on screen: fold the keyboard away after a pause in typing so the numbers and the
+  // instruction line show. One match folds sooner; several wait a little longer in case
+  // they're still typing. "Show keyboard" (or tapping the name box) brings it back.
   useEffect(() => {
-    if (matches.length !== 1) return;
-    const t = setTimeout(() => setKbOpen(false), 1200);
+    if (!matches.length) return;
+    const t = setTimeout(() => setKbOpen(false), matches.length === 1 ? 1200 : 2000);
     return () => clearTimeout(t);
   }, [matches.length, term]);
 

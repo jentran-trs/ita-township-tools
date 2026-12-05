@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, Download, FileUp, Loader2, MoreHorizontal, Printer, RotateCcw, Search, Tag, Trash2, Upload, X, Copy } from 'lucide-react';
+import { AlertTriangle, Check, Pencil, ChevronLeft, ChevronRight, Download, FileUp, Loader2, MoreHorizontal, Printer, RotateCcw, Search, Tag, Trash2, Upload, X, Copy } from 'lucide-react';
 import { deliverLabel, renderNiimbotLabel } from '@/lib/badges/niimbot-label';
 import { badgeNumberLabel } from '@/lib/badges/badge-numbers';
 import { inPlaceOf } from '@/lib/badges/registrant-edit';
@@ -532,9 +532,11 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
   const [pin, setPin] = useState('');
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pinMsg, setPinMsg] = useState<string | null>(null);
   const save = async () => {
     setSaving(true);
     setMsg(null);
+    setPinMsg(null);
     try {
       const body: Record<string, any> = {
         badge_checkin_enabled: enabled,
@@ -543,7 +545,8 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
         badge_tagline: tagline,
         registration_fee: fee.trim() === '' ? null : fee.trim(),
       };
-      if (pin.trim()) body.scanner_pin = pin.trim();
+      const newPin = !!pin.trim();
+      if (newPin) body.scanner_pin = pin.trim();
       const res = await fetch(`/api/admin/certificates/courses/${course.id}/badges`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -553,6 +556,7 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
       if (!res.ok) throw new Error(json.error || 'Save failed');
       setPin('');
       setMsg({ ok: true, text: 'Saved' });
+      setPinMsg(newPin ? 'New PIN saved. Phones and the print page need to unlock again with it.' : null);
       onSaved();
     } catch (e: any) {
       setMsg({ ok: false, text: e.message || 'Save failed' });
@@ -622,17 +626,35 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
           <span className="block font-medium mb-1">
             Scanner PIN {course.has_pin && <span className="text-green-600 font-normal">· set</span>}
           </span>
-          <input
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            pattern="[0-9]*"
-            maxLength={8}
-            value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-            placeholder={course.has_pin ? 'New PIN to change it' : '4–8 numbers'}
-            className={inputCls + ' w-full'}
-          />
+          <span className="flex gap-2">
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              pattern="[0-9]*"
+              maxLength={8}
+              value={pin}
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && pin) {
+                  e.preventDefault();
+                  save();
+                }
+              }}
+              placeholder={course.has_pin ? 'New PIN to change it' : '4–8 numbers'}
+              className={inputCls + ' w-full min-w-0'}
+            />
+            <button
+              type="button"
+              onClick={save}
+              disabled={saving || !pin}
+              className={btn + ' bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-40 shrink-0'}
+              title={pin ? 'Save the new PIN (and the other settings)' : 'Type a new PIN first'}
+            >
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Save PIN
+            </button>
+          </span>
+          {pinMsg && <span className="block text-xs font-semibold text-green-700 dark:text-green-400 mt-1">{pinMsg}</span>}
           <span className="block text-xs text-gray-500 mt-1">Numbers only. Changing it signs out every phone.</span>
           {course.has_pin && <CurrentPin pin={course.pin ?? null} />}
         </label>
@@ -2460,7 +2482,7 @@ function AttendanceCard({
                     className="h-4 w-4 align-middle"
                   />
                 </th>
-                <th className="py-2 pr-3 whitespace-nowrap" title="Badge number, printed big on the front of the badge">Badge #</th>
+                <th className="py-2 pr-2 whitespace-nowrap" title="Badge number, printed big on the front of the badge">#</th>
                 <th className="py-2 pr-3">Name</th>
                 {days.map((d) => (
                   <th key={d} className="py-2 pr-3 whitespace-nowrap">{formatCourseDates(d, null, 'short').replace(/, \d{4}$/, '')}</th>
@@ -2489,7 +2511,7 @@ function AttendanceCard({
                   <td className="py-2 pr-3 whitespace-nowrap font-bold text-[#1B2E5B] dark:text-blue-300">
                     {(reg && badgeNumberLabel(reg)) || <span className="font-normal text-xs text-gray-400" title="Numbered when the badges are first opened for printing">—</span>}
                   </td>
-                  <td className="py-2 pr-3 min-w-[13rem]">
+                  <td className="py-2 pr-3 min-w-[11rem]">
                     <div className="font-medium">
                       {r.first_name} {r.last_name}
                       {r.is_walk_in && (
@@ -2611,7 +2633,7 @@ function AttendanceCard({
                       })}
                     </td>
                   ))}
-                  <td className="py-2 pr-3 min-w-[15rem]">
+                  <td className="py-2 pr-3">
                     <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${STATUS_CLS[r.status]}`}>{statusLabel(r.status)}</span>
                     {r.status === 'review' && r.reasons.length > 0 && (
                       <div className="mt-1.5 rounded-md bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 px-2 py-1.5">
@@ -2652,7 +2674,7 @@ function AttendanceCard({
                     )}
                   </td>
                   {tracksPayment && (
-                    <td className="py-2 pr-3 min-w-[13rem]">
+                    <td className="py-2 pr-3 min-w-[8rem]">
                       {payingId === r.id ? (
                         <MarkPaidForm
                           registrantId={r.id}
@@ -2666,7 +2688,7 @@ function AttendanceCard({
                       )}
                     </td>
                   )}
-                  <td className="py-2 whitespace-nowrap">
+                  <td className="py-2 pr-3 whitespace-nowrap">
                     {r.credit_hours} hrs
                     {r.day_hours && !multiDay ? (
                       <span className="text-xs text-amber-600"> partial (by hand)</span>
@@ -2687,23 +2709,26 @@ function AttendanceCard({
                       />
                     )}
                   </td>
-                  <td className="py-2 pr-3 text-right whitespace-nowrap">
+                  <td className="py-1 pl-1 pr-2 whitespace-nowrap">
+                    <div className="flex items-center justify-end gap-0.5">
                     {reg && (
                       <>
                         <button
                           type="button"
                           onClick={() => setEditingReg(reg)}
-                          className="text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline mr-3"
-                          title="Fix their name, email, title, type, township/county or organization"
+                          className="p-1.5 rounded-md text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/30"
+                          title="Edit: fix their name, email, title, type, township/county or organization"
+                          aria-label={`Edit ${r.first_name} ${r.last_name}`}
                         >
-                          Edit
+                          <Pencil className="w-4 h-4" />
                         </button>
                         <Link
                           href={`/admin/certificates/${course.id}/badges/print?ids=${r.id}`}
-                          className="text-xs text-gray-600 dark:text-gray-300 hover:underline mr-2"
+                          className="p-1.5 rounded-md text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
                           title="Print or reprint this person's badge"
+                          aria-label={`Print ${r.first_name} ${r.last_name}'s badge`}
                         >
-                          Print badge
+                          <Printer className="w-4 h-4" />
                         </Link>
                         <RowMenu
                           items={[
@@ -2774,6 +2799,7 @@ function AttendanceCard({
                     >
                       {removing === r.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                     </button>
+                    </div>
                   </td>
                 </tr>
                 {historyId === r.id && (

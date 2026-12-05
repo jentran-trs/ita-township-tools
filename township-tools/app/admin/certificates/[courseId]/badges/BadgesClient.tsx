@@ -883,8 +883,17 @@ function PrintFilesCard({ courseId }: { courseId: string }) {
       ) : (
         <ul className="divide-y divide-gray-100 dark:divide-gray-800 border border-gray-200 dark:border-gray-800 rounded-lg text-sm">
           {files.map((f) => (
-            <li key={f.id} className="px-3 py-2.5 flex flex-wrap items-center gap-3">
-              <div className="flex-1 min-w-[12rem]">
+            <li key={f.id} className="px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              {/* One row per file: printed tick, name, notes, copies, paper, remove */}
+              <input
+                type="checkbox"
+                checked={!!f.printed_at}
+                onChange={() => patch(f.id, { printed: !f.printed_at })}
+                className="h-4 w-4 accent-green-600 cursor-pointer flex-shrink-0"
+                title={f.printed_at ? `Printed ${printedWhen(f.printed_at)}${f.printed_by ? ` by ${f.printed_by}` : ''}` : 'Not printed yet'}
+                aria-label={`Printed: ${f.file_name}`}
+              />
+              <div className="min-w-[10rem] flex-1 lg:flex-none lg:w-72">
                 {f.download_url ? (
                   <a href={f.download_url} className="font-medium hover:underline break-words">
                     {f.file_name}
@@ -892,8 +901,22 @@ function PrintFilesCard({ courseId }: { courseId: string }) {
                 ) : (
                   <span className="font-medium break-words">{f.file_name}</span>
                 )}
-                <div className="text-xs text-gray-500">{fileSize(f.size_bytes)}</div>
+                <div className="text-xs text-gray-500">
+                  {fileSize(f.size_bytes)}
+                  {f.printed_at && <span className="text-green-700 dark:text-green-400 font-semibold"> · Printed {printedWhen(f.printed_at)}</span>}
+                </div>
               </div>
+              <input
+                type="text"
+                defaultValue={f.notes || ''}
+                onBlur={(e) => {
+                  const v = e.target.value.trim();
+                  if (v !== (f.notes || '')) patch(f.id, { notes: v || null });
+                }}
+                placeholder="Notes for the printer (e.g. color, staple)"
+                className={inputCls + ' flex-1 min-w-[12rem] py-1 text-sm'}
+                aria-label={`Notes for ${f.file_name}`}
+              />
               <label className="flex items-center gap-1.5">
                 <span className="text-xs text-gray-500">Copies</span>
                 <input
@@ -909,23 +932,6 @@ function PrintFilesCard({ courseId }: { courseId: string }) {
                 />
               </label>
               <PaperSizeSelect value={f.paper_size} onChange={(v) => v !== f.paper_size && patch(f.id, { paper_size: v })} />
-              <textarea
-                defaultValue={f.notes || ''}
-                onBlur={(e) => {
-                  const v = e.target.value.trim();
-                  if (v !== (f.notes || '')) patch(f.id, { notes: v || null });
-                }}
-                rows={1}
-                placeholder="Notes for the printer (e.g. double-sided, staple, color)"
-                className={inputCls + ' basis-full min-h-[2.25rem] py-1.5 text-sm'}
-                aria-label={`Notes for ${f.file_name}`}
-              />
-              <label className="flex items-center gap-1.5 cursor-pointer" title={f.printed_at ? `Ticked by ${f.printed_by || 'printer'}` : ''}>
-                <input type="checkbox" checked={!!f.printed_at} onChange={() => patch(f.id, { printed: !f.printed_at })} className="h-4 w-4 accent-green-600" />
-                <span className={f.printed_at ? 'text-green-700 dark:text-green-400 font-semibold' : 'text-gray-600'}>
-                  {f.printed_at ? `Printed ${printedWhen(f.printed_at)}` : 'Not printed'}
-                </span>
-              </label>
               <button type="button" onClick={() => remove(f)} className="text-red-600 hover:text-red-700" aria-label={`Remove ${f.file_name}`} title="Remove">
                 <Trash2 className="w-4 h-4" />
               </button>

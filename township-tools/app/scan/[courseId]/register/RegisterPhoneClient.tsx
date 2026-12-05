@@ -112,8 +112,7 @@ export function RegisterPhoneClient({ courseId, linkKey }: { courseId: string; l
             <p className="text-lg text-gray-700">Show this screen at the Registration Table to pick up your badge.</p>
           ) : (
             <p className="text-lg text-gray-700">
-              <strong className="text-gray-900">Show this screen at the Registration Table</strong> to pay and get your badge.
-              We already have your registration.
+              We have your registration. Show this screen at registration table to pay and get your badge.
             </p>
           )}
           {/* Big, so the desk can read it at a glance. */}

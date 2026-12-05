@@ -108,7 +108,14 @@ export function RegisterPhoneClient({ courseId, linkKey }: { courseId: string; l
           <div className="flex items-center gap-2 text-2xl font-extrabold text-green-700">
             <CheckCircle2 className="w-8 h-8" /> {pre ? 'You’re already registered' : 'You’re registered!'}
           </div>
-          <p className="text-lg text-gray-700">Show this screen at the Registration Table{pre ? ' to pick up your badge.' : ' to pay and pick up your badge.'}</p>
+          {pre ? (
+            <p className="text-lg text-gray-700">Show this screen at the Registration Table to pick up your badge.</p>
+          ) : (
+            <p className="text-lg text-gray-700">
+              Your registration is now on our screen at the Registration Table. Come to the table and show this screen, and
+              we&rsquo;ll take your payment and give you your badge.
+            </p>
+          )}
           {/* Big, so the desk can read it at a glance. */}
           <div className="w-full rounded-2xl border-4 px-4 py-6" style={{ borderColor: NAVY }}>
             <p className="text-sm font-bold tracking-widest text-gray-500">{pre ? 'REGISTERED' : 'WALK-IN'}</p>

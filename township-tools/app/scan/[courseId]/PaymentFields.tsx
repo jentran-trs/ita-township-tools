@@ -1,6 +1,7 @@
 "use client";
 
-import { CreditCard, FileCheck2, Globe, UserCheck, X } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Copy, CreditCard, FileCheck2, Globe, UserCheck, X } from 'lucide-react';
 
 // How someone paid at the door. Only the method is recorded — no check
 // photos or check/card details, since those are sensitive.
@@ -26,9 +27,11 @@ export function PaymentSheet({
   onCancel,
   paymentOnly,
   note,
+  email,
 }: {
   name: string;
   balance: number | null | undefined;
+  email?: string | null;
   // The office's note for the desk (v53), e.g. "Payment arranged, don't collect".
   note?: string | null;
   onDone: (payment: DoorPayment | null) => void;
@@ -50,6 +53,7 @@ export function PaymentSheet({
         </div>
         <div className="overflow-y-auto p-4 space-y-3">
           <DeskNote note={note} />
+          <EmailCopy email={email} />
           <BigChoice icon={<FileCheck2 className="w-6 h-6" />} label="Paid by check" onClick={() => onDone({ method: 'check' })} />
           <BigChoice icon={<CreditCard className="w-6 h-6" />} label="Paid by credit card" onClick={() => onDone({ method: 'card' })} />
           <BigChoice
@@ -108,9 +112,11 @@ export function PriorDebtSheet({
   paymentOnly,
   alsoDue,
   note,
+  email,
 }: {
   name: string;
   note?: string | null;
+  email?: string | null;
   // They also owe for this event: taken on the next screen.
   alsoDue?: number | null | false;
   debts: { course_name: string; balance_due: number | null; matched_by: 'email' | 'name' }[];
@@ -146,6 +152,7 @@ export function PriorDebtSheet({
             ))}
           </ul>
           <p className="text-sm text-gray-600">Please collect this before checking them in.</p>
+          <EmailCopy email={email} />
           {alsoDue !== undefined && alsoDue !== false && (
             <p className="text-sm font-semibold text-amber-700">
               Also owes {alsoDue ? money(alsoDue) : 'a balance'} for this event. You&apos;ll take that on the next screen.
@@ -176,5 +183,54 @@ export function DeskNote({ note }: { note?: string | null }) {
     <p className="text-lg font-semibold text-amber-700">
       Note from the office: <span className="text-gray-900">{note}</span>
     </p>
+  );
+}
+
+/** Copy to the clipboard (e.g. an email into the Square card reader). */
+export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
+  const [done, setDone] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Older browsers: copy through a hidden field.
+      const t = document.createElement('textarea');
+      t.value = text;
+      t.style.position = 'fixed';
+      t.style.opacity = '0';
+      document.body.appendChild(t);
+      t.select();
+      try {
+        document.execCommand('copy');
+      } catch {}
+      document.body.removeChild(t);
+    }
+    setDone(true);
+    setTimeout(() => setDone(false), 1500);
+  };
+  return (
+    <button
+      type="button"
+      onClick={copy}
+      className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-lg font-bold ${done ? 'bg-green-600 text-white' : 'bg-gray-200 text-gray-900 active:bg-gray-300'}`}
+      aria-label={`${label} ${text}`}
+    >
+      {done ? <Check className="w-5 h-5" /> : <Copy className="w-5 h-5" />}
+      {done ? 'Copied' : label}
+    </button>
+  );
+}
+
+/** Their email with a Copy button, for typing into the card reader. */
+export function EmailCopy({ email }: { email?: string | null }) {
+  if (!email) return null;
+  return (
+    <div>
+      <div className="text-base font-semibold text-gray-600 mb-1">Email (for the card reader)</div>
+      <div className="flex items-center gap-2">
+        <div className="flex-1 min-w-0 px-3 py-2.5 bg-gray-100 rounded-xl text-lg break-all">{email}</div>
+        <CopyButton text={email} />
+      </div>
+    </div>
   );
 }

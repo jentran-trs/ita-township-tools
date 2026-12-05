@@ -26,8 +26,9 @@ export type RosterPerson = {
   in_place_of?: string | null;
   // Registration marked cancelled by the office.
   cancelled?: boolean;
-  // Walk-in who registered on the check-in tablet; email/type only for them.
+  // Walk-in who registered on the check-in tablet; type only for them.
   self_registered?: boolean;
+  // Their email, copied into the card reader for a card payment.
   email?: string;
   registrant_type?: string | null;
 };

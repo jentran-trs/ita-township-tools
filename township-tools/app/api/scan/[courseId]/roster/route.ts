@@ -45,7 +45,7 @@ export async function GET(_req: Request, { params }: { params: { courseId: strin
       end_time: course.event_end_time,
       tagline: course.badge_tagline ?? null,
     },
-    // Only what the door needs (no emails etc. on volunteers' phones).
+    // Only what the door needs (email for card payments; nothing else private).
     registrants: (registrants || []).map((r: any) => ({
       id: r.id,
       first_name: r.first_name,
@@ -75,7 +75,8 @@ export async function GET(_req: Request, { params }: { params: { courseId: strin
       // Registered themselves on the check-in tablet (v46): the desk finishes
       // them (payment, check-in, label) and copies their email to the card reader.
       self_registered: !!r.self_registered_at,
-      email: r.self_registered_at ? r.email : undefined,
+      // Email for everyone: the desk copies it into the card reader for a card payment.
+      email: r.email || undefined,
       registrant_type: r.self_registered_at ? r.registrant_type : undefined,
     })),
     scans: scans || [],

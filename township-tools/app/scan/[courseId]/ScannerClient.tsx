@@ -10,7 +10,7 @@ import { extraOrganization, townshipLabel } from '@/lib/certificates/township';
 import { badgeNumberLabel } from '@/lib/badges/badge-numbers';
 import { formatCourseDates } from '@/lib/certificates/date-range';
 import { deliverLabel, renderNiimbotLabel } from '@/lib/badges/niimbot-label';
-import { DOOR_METHOD_LABEL, DoorPayment, PaymentSheet, PriorDebtSheet } from './PaymentFields';
+import { CopyButton, DOOR_METHOD_LABEL, DoorPayment, PaymentSheet, PriorDebtSheet } from './PaymentFields';
 import { useSignupQr } from './signup-qr';
 import {
   ScannerState,
@@ -828,6 +828,7 @@ function ScanScreen({
           paymentOnly={priorFor.payOnly}
           alsoDue={priorFor.person.payment_status === 'due' && (priorFor.person.balance_due ?? null)}
           note={priorFor.person.desk_note}
+          email={priorFor.person.email}
           onCancel={() => setPriorFor(null)}
           onDone={(pay) => {
             const { person, source, opts, payOnly } = priorFor;
@@ -868,6 +869,7 @@ function ScanScreen({
           name={`${payOnlyFor.first_name} ${payOnlyFor.last_name}`}
           balance={payOnlyFor.balance_due}
           note={payOnlyFor.desk_note}
+          email={payOnlyFor.email}
           paymentOnly
           onCancel={() => setPayOnlyFor(null)}
           onDone={(pay) => {
@@ -889,6 +891,7 @@ function ScanScreen({
           name={`${paymentFor.person.first_name} ${paymentFor.person.last_name}`}
           balance={paymentFor.person.balance_due}
           note={paymentFor.person.desk_note}
+          email={paymentFor.person.email}
           onCancel={() => setPaymentFor(null)}
           onDone={(pay) => {
             const { person, source } = paymentFor;
@@ -913,6 +916,7 @@ function ScanScreen({
               county: w.county || null,
               organization: w.organization || null,
               badge_token: w.badge_token,
+              email: w.email || undefined,
               is_walk_in: true,
               payment_status: tracksPayment ? (pay ? 'paid' : 'due') : null,
             };
@@ -1123,40 +1127,6 @@ function NameScreen({ onSave }: { onSave: (label: string) => void }) {
   );
 }
 
-/** Copy to the clipboard (e.g. an email into the Square card reader). */
-function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
-  const [done, setDone] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // Older browsers: copy through a hidden field.
-      const t = document.createElement('textarea');
-      t.value = text;
-      t.style.position = 'fixed';
-      t.style.opacity = '0';
-      document.body.appendChild(t);
-      t.select();
-      try {
-        document.execCommand('copy');
-      } catch {}
-      document.body.removeChild(t);
-    }
-    setDone(true);
-    setTimeout(() => setDone(false), 1500);
-  };
-  return (
-    <button
-      type="button"
-      onClick={copy}
-      className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-lg font-bold ${done ? 'bg-green-600 text-white' : 'bg-gray-200 text-gray-900 active:bg-gray-300'}`}
-      aria-label={`${label} ${text}`}
-    >
-      {done ? <Check className="w-5 h-5" /> : <Copy className="w-5 h-5" />}
-      {done ? 'Copied' : label}
-    </button>
-  );
-}
 
 /** Finish a walk-in who registered on the tablet: payment, check-in, then their label. */
 function FinishWalkInSheet({
@@ -1616,6 +1586,12 @@ function NameLookup({
                       </div>
                     )}
                     {p.in_place_of && <div className="mt-1 text-lg font-semibold text-amber-700">In place of {p.in_place_of}</div>}
+                    {p.email && (
+                      <div className="mt-2 flex items-center gap-2">
+                        <span className="flex-1 min-w-0 text-lg text-gray-700 break-all">{p.email}</span>
+                        <CopyButton text={p.email} label="Copy email" />
+                      </div>
+                    )}
                     {p.desk_note && (
                       <div className="mt-1 text-lg font-semibold text-amber-700">
                         Note: <span className="text-gray-900">{p.desk_note}</span>

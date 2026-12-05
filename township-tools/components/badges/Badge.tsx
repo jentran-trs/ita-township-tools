@@ -248,24 +248,34 @@ export function BadgeBack({ badge, event }: { badge: BadgeData; event?: BadgeEve
     );
   }
   if (event?.sponsorLogoUrl) {
-    // Sponsor logo across the top middle; QR code and name in the middle;
-    // "Scan to check in & out" big across the bottom.
+    // Name in a navy banner across the top; below it the QR code (caption under
+    // it) on the left and the sponsor logo as big as the rest of the space allows.
+    const full = `${badge.firstName} ${badge.lastName}`.trim();
+    const nameSize = full.length <= 16 ? '18pt' : full.length <= 21 ? '15pt' : full.length <= 26 ? '13pt' : '11pt';
     return (
-      <div style={{ width: '3.5in', height: '2.25in', boxSizing: 'border-box', padding: '0.12in 0.18in', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.06in', fontFamily: FONT, color: NAVY, background: '#fff', overflow: 'hidden' }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={event.sponsorLogoUrl} alt={event.sponsorName || 'Sponsor'} style={{ display: 'block', height: '0.6in', maxWidth: '3in', objectFit: 'contain', flexShrink: 0 }} />
-        <div style={{ flex: 1, minHeight: 0, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.16in' }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={badge.qrSrc} alt="" style={{ width: '1.05in', height: '1.05in', flexShrink: 0, imageRendering: 'pixelated' }} />
-          <div style={{ minWidth: 0 }}>
-            <BackName badge={badge} oneLineMax={13} />
+      <div style={{ width: '3.5in', height: '2.25in', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', fontFamily: FONT, color: NAVY, background: '#fff', overflow: 'hidden' }}>
+        <div style={{ background: NAVY, color: '#fff', borderBottom: `0.05in solid ${GOLD}`, height: '0.44in', padding: '0 0.14in', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <div style={{ fontSize: nameSize, fontWeight: 800, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{full}</div>
+        </div>
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', gap: '0.12in', padding: '0.08in 0.12in 0.1in 0.14in' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, width: '1.08in' }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={badge.qrSrc} alt="" style={{ width: '1.08in', height: '1.08in', imageRendering: 'pixelated' }} />
+            <div style={{ fontSize: '9.5pt', fontWeight: 800, textAlign: 'center', marginTop: '0.05in', lineHeight: 1.15 }}>
+              Scan to check
+              <br />
+              in &amp; out
+            </div>
+          </div>
+          <div style={{ flex: 1, minWidth: 0, alignSelf: 'stretch', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={event.sponsorLogoUrl} alt={event.sponsorName || 'Sponsor'} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
           </div>
         </div>
-        {/* Big instruction, so people can read it */}
-        <div style={{ textAlign: 'center', fontSize: '13pt', fontWeight: 800, lineHeight: 1.1, whiteSpace: 'nowrap', flexShrink: 0 }}>Scan to check in &amp; out</div>
       </div>
     );
   }
+
 
 
   return (

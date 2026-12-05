@@ -404,6 +404,7 @@ export function BadgesClient({
           live={eventToday}
           query={query}
           setQuery={setQuery}
+          onRemoved={load}
         />
       )}
       {tab === 'settings' && settingsTab}
@@ -2226,6 +2227,7 @@ function AttendanceCard({
   live,
   query,
   setQuery,
+  onRemoved,
 }: {
   course: Course;
   rows: AttRow[] | null;
@@ -2242,6 +2244,8 @@ function AttendanceCard({
   live: boolean;
   query: string;
   setQuery: (q: string) => void;
+  // Someone was removed from the event: refresh the registrant list too.
+  onRemoved: () => void;
 }) {
   const [actionError, setError] = useState<string | null>(null);
   const error = actionError || loadError;
@@ -2468,6 +2472,28 @@ function AttendanceCard({
     load();
   };
 
+  const [removing, setRemoving] = useState<string | null>(null);
+  const removePerson = async (r: AttRow) => {
+    if (
+      !window.confirm(
+        `Delete ${r.first_name} ${r.last_name} from this event?\n\nThis removes them from the list along with their check-ins and payments. It can't be undone. (To keep them on the list without a badge, use Mark registration cancelled on the Registrants tab instead.)`
+      )
+    )
+      return;
+    setRemoving(r.id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/certificates/registrants/${r.id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Could not delete');
+      onRemoved();
+      load();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setRemoving(null);
+    }
+  };
+
   const undoPayment = async (r: AttRow) => {
     if (!window.confirm(`Undo ${r.first_name} ${r.last_name}'s payment? They'll show as owing again, and an issued certificate goes back on hold.`)) return;
     const res = await fetch(`/api/admin/certificates/registrants/${r.id}/payment`, { method: 'DELETE' });
@@ -2645,7 +2671,8 @@ function AttendanceCard({
                 ))}
                 <th className="py-2 pr-3">Status</th>
                 {tracksPayment && <th className="py-2 pr-3">Payment</th>}
-                <th className="py-2">Credit</th>
+                <th className="py-2 pr-3">Credit</th>
+                <th className="py-2 w-8"><span className="sr-only">Delete</span></th>
               </tr>
             </thead>
             <tbody>
@@ -2828,10 +2855,22 @@ function AttendanceCard({
                       </span>
                     ) : null}
                   </td>
+                  <td className="py-2 text-right">
+                    <button
+                      type="button"
+                      onClick={() => removePerson(r)}
+                      disabled={removing === r.id}
+                      className="p-1.5 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 disabled:opacity-50"
+                      title={`Delete ${r.first_name} ${r.last_name} from this event`}
+                      aria-label={`Delete ${r.first_name} ${r.last_name} from this event`}
+                    >
+                      {removing === r.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                    </button>
+                  </td>
                 </tr>
                 {historyId === r.id && (
                   <tr className="border-b border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/40">
-                    <td colSpan={days.length + 4 + (tracksPayment ? 1 : 0)} className="px-3 py-3">
+                    <td colSpan={days.length + 5 + (tracksPayment ? 1 : 0)} className="px-3 py-3">
                       <ScanHistory log={r.log || []} />
                     </td>
                   </tr>

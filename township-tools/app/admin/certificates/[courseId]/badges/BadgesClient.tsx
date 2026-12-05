@@ -13,6 +13,7 @@ import { townshipLabel } from '@/lib/certificates/township';
 import { formatCourseDates } from '@/lib/certificates/date-range';
 import { easternDate, easternTime, easternToUtc, eventDays, formatEventTimes } from '@/lib/badges/attendance';
 import { isAnyDayCredit } from '@/lib/certificates/day-hours';
+import { signupSignHtml } from '@/lib/badges/signup-sign';
 
 type Course = {
   id: string;
@@ -2069,25 +2070,17 @@ function SignupLinkRow({ courseId, eventName }: { courseId: string; eventName: s
       .catch(() => setQr(null));
   }, [url]);
   if (!url) return null;
-  const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
   const printSign = () => {
     if (!qr) return;
     const w = window.open('', '_blank');
     if (!w) return;
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Walk-in sign-up</title><style>
-      @page { size: letter portrait; margin: 0.6in; }
-      body { font-family: Arial, Helvetica, sans-serif; color: #1B2E5B; text-align: center; margin: 0; }
-      h1 { font-size: 54pt; margin: 0.3in 0 0.1in; } p { font-size: 22pt; margin: 0.08in 0; color: #333; }
-      .ev { font-size: 18pt; font-weight: bold; color: #1B2E5B; margin-bottom: 0.25in; }
-      img { width: 5.2in; height: 5.2in; image-rendering: pixelated; margin: 0.2in auto; display: block; }
-    </style></head><body>
-      <div class="ev">${esc(eventName)}</div>
-      <h1>Not registered?</h1>
-      <p>Scan with your phone camera to sign up.</p>
-      <img src="${qr}" alt="">
-      <p>Then come to the Registration Table to pay and pick up your badge.</p>
-      <script>window.onload = () => { window.print(); };</script>
-    </body></html>`);
+    // Folded table tent: wait for the logo, QR and font, then print.
+    w.document.write(
+      signupSignHtml({ qr, eventName, logoUrl: `${window.location.origin}/certificates/ita-logo.png` }).replace(
+        '</body>',
+        '<script>window.onload = () => { (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => window.print()); };</script></body>'
+      )
+    );
     w.document.close();
   };
   return (

@@ -240,7 +240,8 @@ export function BadgeBack({ badge, event }: { badge: BadgeData; event?: BadgeEve
           <div style={{ fontSize: '7pt', fontWeight: 700, color: NAVY, marginTop: '0.06in', whiteSpace: 'nowrap', lineHeight: 1 }}>Scan to check in &amp; out</div>
         </div>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0 }}>
-          <div>
+          {/* Tucked down onto the logo (logo images usually have blank space at the top). */}
+          <div style={{ marginBottom: '-0.1in', position: 'relative', zIndex: 1 }}>
             <div style={{ fontSize: badge.firstName.length <= 9 ? '22pt' : '16pt', fontWeight: 800, lineHeight: 1.05, wordBreak: 'break-word' }}>{badge.firstName}</div>
             <div style={{ fontSize: badge.lastName.length <= 12 ? '14pt' : '11pt', fontWeight: 800, lineHeight: 1.1, wordBreak: 'break-word' }}>{badge.lastName}</div>
           </div>

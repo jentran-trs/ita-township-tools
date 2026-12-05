@@ -136,7 +136,7 @@ export function BadgesClient({
   const [course, setCourse] = useState<Course | null>(null);
   const [registrants, setRegistrants] = useState<Registrant[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [att, setAtt] = useState<{ rows: AttRow[]; days: string[]; eventOver: boolean } | null>(null);
+  const [att, setAtt] = useState<{ rows: AttRow[]; days: string[]; eventOver: boolean; early: { scans: number; people: number } } | null>(null);
   const [attError, setAttError] = useState<string | null>(null);
   const [tab, setTabState] = useState<Tab | null>(null);
   const [attFilter, setAttFilter] = useState<Filter>('review');
@@ -161,7 +161,7 @@ export function BadgesClient({
       const res = await fetch(`/api/admin/certificates/courses/${courseId}/attendance`, { cache: 'no-store' });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Failed to load attendance');
-      setAtt({ rows: json.rows, days: json.days, eventOver: !!json.event_over });
+      setAtt({ rows: json.rows, days: json.days, eventOver: !!json.event_over, early: { scans: json.early_scans || 0, people: json.early_people || 0 } });
       setAttError(null);
     } catch (e: any) {
       setAttError(e.message);
@@ -370,6 +370,7 @@ export function BadgesClient({
           rows={att?.rows || null}
           days={att?.days || []}
           eventOver={!!att?.eventOver}
+          early={att?.early || null}
           loadError={attError}
           reload={loadAtt}
           filter={attFilter}
@@ -2208,6 +2209,7 @@ function AttendanceCard({
   rows,
   days,
   eventOver,
+  early,
   loadError,
   reload,
   filter,
@@ -2222,6 +2224,8 @@ function AttendanceCard({
   days: string[];
   // Past the end time on the last day: never checked in = "No show".
   eventOver: boolean;
+  // Check-ins/outs from before the first event day (test scans), which can be cleared.
+  early: { scans: number; people: number } | null;
   loadError: string | null;
   reload: () => Promise<void> | void;
   filter: Filter;
@@ -2238,6 +2242,30 @@ function AttendanceCard({
   const filterLabel = (f: Filter) => (f === 'no_show' ? noShow : FILTER_LABEL[f]);
   const [notice] = useState<string | null>(null);
   const [massNotice, setMassNotice] = useState<string | null>(null);
+  const [clearing, setClearing] = useState(false);
+  const clearEarly = async () => {
+    if (!early?.scans) return;
+    const first = days[0] ? new Date(`${days[0]}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }) : 'the event';
+    if (
+      !window.confirm(
+        `Clear ${early.scans} check-in${early.scans === 1 ? '' : 's'}/out${early.scans === 1 ? '' : 's'} from before ${first} (${early.people} ${early.people === 1 ? 'person' : 'people'})?\n\nUse this to remove test scans. They stay in each person's History as removed. Check-ins on the event days are not touched.`
+      )
+    )
+      return;
+    setClearing(true);
+    try {
+      const res = await fetch(`/api/admin/certificates/courses/${course.id}/attendance?early=1`, { method: 'DELETE' });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Could not clear them');
+      setError(null);
+      setMassNotice(`Cleared ${json.cleared} test check-in${json.cleared === 1 ? '' : 's'} from before the event.`);
+      await load();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setClearing(false);
+    }
+  };
   // Accept someone in Needs review (they move to Attended), or undo that.
   const [reviewBusy, setReviewBusy] = useState<string | null>(null);
   const setReview = async (r: AttRow, body: Record<string, any>) => {
@@ -2556,6 +2584,22 @@ function AttendanceCard({
             load();
           }}
         />
+      )}
+      {!!early?.scans && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-3 text-sm">
+          <span className="text-amber-700 dark:text-amber-400 font-medium">
+            {early.scans} check-in{early.scans === 1 ? '' : 's'}/out{early.scans === 1 ? '' : 's'} from before the event ({early.people}{' '}
+            {early.people === 1 ? 'person' : 'people'}), e.g. testing the scanner.
+          </span>
+          <button
+            type="button"
+            onClick={clearEarly}
+            disabled={clearing}
+            className={btn + ' bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-50'}
+          >
+            <RotateCcw className="w-4 h-4" /> {clearing ? 'Clearing…' : 'Clear test check-ins'}
+          </button>
+        </div>
       )}
       {massNotice && <p className="text-sm text-green-600 mb-3">{massNotice}</p>}
 

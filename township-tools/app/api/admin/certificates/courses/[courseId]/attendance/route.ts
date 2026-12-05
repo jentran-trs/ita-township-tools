@@ -24,6 +24,8 @@ export async function GET(_req: Request, { params }: RouteParams) {
     .eq('course_id', params.courseId)
     .is('voided_at', null)
     .order('recorded_at', { ascending: false });
+  // Check-ins/outs from before the first event day (e.g. testing the scanner).
+  const early = await earlyScans(supabase, params.courseId, data.days[0]);
   const latest = new Map<string, any>();
   (pays || []).forEach((p: any) => {
     if (!latest.has(p.registrant_id)) latest.set(p.registrant_id, p);
@@ -32,6 +34,8 @@ export async function GET(_req: Request, { params }: RouteParams) {
   return NextResponse.json({
     days: data.days,
     event_over: data.event_over,
+    early_scans: early.length,
+    early_people: new Set(early.map((e) => e.registrant_id)).size,
     course: { hours: Number(data.course.hours), event_start_time: data.course.event_start_time, event_end_time: data.course.event_end_time },
     rows: data.rows.map((r) => ({ ...r, payment: latest.get(r.id) || null })),
   });
@@ -116,10 +120,38 @@ export async function POST(req: Request, { params }: RouteParams) {
   return NextResponse.json({ ok: true });
 }
 
+async function earlyScans(supabase: any, courseId: string, firstDay: string | undefined) {
+  if (!firstDay) return [] as { id: string; registrant_id: string }[];
+  const { data } = await supabase
+    .from('cert_attendance_scans')
+    .select('id, registrant_id')
+    .eq('course_id', courseId)
+    .lt('scan_date', firstDay)
+    .is('voided_at', null);
+  return (data || []) as { id: string; registrant_id: string }[];
+}
+
 export async function DELETE(req: Request, { params }: RouteParams) {
   const sErr = await requireSuperadmin();
   if (sErr) return sErr;
   const url = new URL(req.url);
+  // ?early=1 — clear every check-in/out from before the first event day (test
+  // scans). They're kept, marked removed with a note, like any other removal.
+  if (url.searchParams.get('early') === '1') {
+    const data = await loadCourseAttendance(params.courseId);
+    if (!data) return NextResponse.json({ error: 'Course not found' }, { status: 404 });
+    const supabase = createServerSupabaseClient();
+    const early = await earlyScans(supabase, params.courseId, data.days[0]);
+    if (early.length) {
+      const { error } = await supabase
+        .from('cert_attendance_scans')
+        .update({ voided_at: new Date().toISOString(), voided_by: await adminName(), void_note: 'Test check-in before the event (cleared)' })
+        .in('id', early.map((e) => e.id))
+        .is('voided_at', null);
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+    return NextResponse.json({ ok: true, cleared: early.length });
+  }
   const registrantId = url.searchParams.get('registrant_id');
   const scanDate = url.searchParams.get('scan_date');
   const direction = url.searchParams.get('direction');

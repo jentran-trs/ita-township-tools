@@ -230,15 +230,14 @@ export function BadgeBack({ badge, event }: { badge: BadgeData; event?: BadgeEve
   }
   if (event?.sponsorLogoUrl) {
     // Like the plain back, but with a smaller QR code so the sponsor logo can be bigger.
-    // Name and logo are left-aligned, close together, centred beside the QR code.
+    // "Scan to check in & out" big across the top; name and logo left-aligned, close together, beside the QR code.
     return (
-      <div style={{ width: '3.5in', height: '2.25in', boxSizing: 'border-box', padding: '0.2in', display: 'flex', alignItems: 'center', fontFamily: FONT, color: NAVY, background: '#fff', overflow: 'hidden' }}>
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '0.16in' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, width: '1.1in' }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={badge.qrSrc} alt="" style={{ width: '1.1in', height: '1.1in', imageRendering: 'pixelated' }} />
-          <div style={{ fontSize: '7pt', fontWeight: 700, color: NAVY, marginTop: '0.06in', whiteSpace: 'nowrap', lineHeight: 1 }}>Scan to check in &amp; out</div>
-        </div>
+      <div style={{ width: '3.5in', height: '2.25in', boxSizing: 'border-box', padding: '0.14in 0.2in 0.2in', display: 'flex', flexDirection: 'column', fontFamily: FONT, color: NAVY, background: '#fff', overflow: 'hidden' }}>
+      {/* Big instruction across the top, so people can read it */}
+      <div style={{ textAlign: 'center', fontSize: '13pt', fontWeight: 800, lineHeight: 1.1, whiteSpace: 'nowrap', flexShrink: 0 }}>Scan to check in &amp; out</div>
+      <div style={{ flex: 1, minHeight: 0, minWidth: 0, display: 'flex', alignItems: 'center', gap: '0.16in' }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={badge.qrSrc} alt="" style={{ width: '1.1in', height: '1.1in', flexShrink: 0, imageRendering: 'pixelated' }} />
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0 }}>
           {/* Tucked down onto the logo (logo images usually have blank space at the top). */}
           <div style={{ marginBottom: '-0.1in', position: 'relative', zIndex: 1 }}>

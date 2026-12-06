@@ -77,6 +77,9 @@ type Registrant = {
   balance_due?: number | string | null;
   // Note for the check-in desk (v53), shown on the scanner.
   desk_note?: string | null;
+  // Badge marked printed on the print page (v54).
+  badge_printed_at?: string | null;
+  badge_printed_by?: string | null;
 };
 
 type PreviewRow = {
@@ -390,6 +393,9 @@ export function BadgesClient({
                 goAttendance('all');
               }}
             />
+          )}
+          {enabled && hasPeople && (
+            <BadgesPrintedLine courseId={courseId} registrants={registrants} onShowUnprinted={() => goAttendance('unprinted')} />
           )}
           {enabled && <SponsorTentsCard course={course} onSaved={load} />}
           {enabled && <PrintFilesCard courseId={courseId} />}
@@ -822,6 +828,46 @@ function BadgeSponsorField({ course, onSaved }: { course: Course; onSaved: () =>
  * Sponsor table tents (v56): tick this event's sponsors from the saved list,
  * then print one folded tent per sponsor (the ITA design, lib/badges/sponsor-tent.ts).
  */
+/** Setup tab: how many badges the printer has marked printed (v54), who last
+ *  marked some, and links to the ones still to print. Cancelled people get no badge. */
+function BadgesPrintedLine({ courseId, registrants, onShowUnprinted }: { courseId: string; registrants: Registrant[]; onShowUnprinted: () => void }) {
+  const need = registrants.filter((r) => !r.cancelled_at);
+  const printed = need.filter((r) => r.badge_printed_at);
+  const left = need.length - printed.length;
+  const last = printed.reduce<Registrant | null>((m, r) => (!m || r.badge_printed_at! > m.badge_printed_at! ? r : m), null);
+  if (!need.length) return null;
+  return (
+    <section className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl px-4 py-3 text-sm flex flex-wrap items-center gap-x-4 gap-y-2">
+      <span className="inline-flex items-center gap-2 font-bold">
+        <Printer className="w-4 h-4 text-[#1B2E5B] dark:text-blue-300" />
+        Badges printed: {printed.length} of {need.length}
+      </span>
+      {last ? (
+        <span className="text-gray-600 dark:text-gray-400">
+          Last marked{last.badge_printed_by ? ` by ${last.badge_printed_by}` : ''}, {printedWhen(last.badge_printed_at!)}
+        </span>
+      ) : (
+        <span className="text-gray-500">None marked printed yet.</span>
+      )}
+      {left > 0 && printed.length > 0 && (
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <button type="button" onClick={onShowUnprinted} className="font-semibold text-amber-700 dark:text-amber-400 hover:underline">
+            See the {left} not printed yet
+          </button>
+          <Link href={`/admin/certificates/${courseId}/badges/print`} className="font-semibold text-amber-700 dark:text-amber-400 hover:underline">
+            Print them
+          </Link>
+        </span>
+      )}
+      {left === 0 && (
+        <span className="inline-flex items-center gap-1 font-semibold text-green-700 dark:text-green-400">
+          <Check className="w-4 h-4" /> All printed
+        </span>
+      )}
+    </section>
+  );
+}
+
 function SponsorTentsCard({ course, onSaved }: { course: Course; onSaved: () => void }) {
   const [sponsors, setSponsors] = useState<Sponsor[] | null>(null);
   const [picked, setPicked] = useState<string[]>(course.tent_sponsor_ids || []);
@@ -2193,10 +2239,10 @@ type AttRow = {
   attendance: { days: DayAtt[] };
   log?: LogEntry[];
 };
-type Filter = 'review' | 'payment' | 'paid' | 'prior' | 'attended' | 'no_show' | 'not_out' | 'cancelled' | 'walkin' | 'all';
+type Filter = 'review' | 'payment' | 'paid' | 'prior' | 'attended' | 'no_show' | 'not_out' | 'cancelled' | 'walkin' | 'unprinted' | 'all';
 
 const STATUS_LABEL: Record<AttRow['status'], string> = { attended: 'Attended', review: 'Needs review', no_show: 'No show', cancelled: 'Cancelled' };
-const FILTER_LABEL: Record<Filter, string> = { review: 'Needs review', payment: 'Payment due', paid: 'Paid', prior: 'Owes from past event', attended: 'Attended', no_show: 'No show', not_out: 'Not checked out', cancelled: 'Cancelled', walkin: 'Walk-ins', all: 'Everyone' };
+const FILTER_LABEL: Record<Filter, string> = { review: 'Needs review', payment: 'Payment due', paid: 'Paid', prior: 'Owes from past event', attended: 'Attended', no_show: 'No show', not_out: 'Not checked out', cancelled: 'Cancelled', walkin: 'Walk-ins', unprinted: 'Badge not printed', all: 'Everyone' };
 const STATUS_CLS: Record<AttRow['status'], string> = {
   attended: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
   review: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
@@ -2362,9 +2408,12 @@ function AttendanceCard({
   const load = reload;
 
   const counts = useMemo(() => {
-    const c = { review: 0, payment: 0, paid: 0, prior: 0, attended: 0, no_show: 0, not_out: 0, cancelled: 0, walkin: 0, all: rows?.length || 0 };
+    const c = { review: 0, payment: 0, paid: 0, prior: 0, attended: 0, no_show: 0, not_out: 0, cancelled: 0, walkin: 0, unprinted: 0, printed: 0, all: rows?.length || 0 };
     rows?.forEach((r) => {
       c[r.status] += 1;
+      const reg = regById.get(r.id);
+      if (reg?.badge_printed_at) c.printed += 1;
+      else if (r.status !== 'cancelled') c.unprinted += 1;
       if (r.is_walk_in) c.walkin += 1;
       if (notOut(r)) c.not_out += 1;
       if (r.payment_status === 'due' && r.status !== 'cancelled') c.payment += 1;
@@ -2372,7 +2421,7 @@ function AttendanceCard({
       if ((r.prior_unpaid || []).length) c.prior += 1;
     });
     return c;
-  }, [rows]);
+  }, [rows, regById]);
   // Search uses the fuller registrant record (email, county, organization).
   const searchText = useMemo(() => {
     const m = new Map<string, string>();
@@ -2396,7 +2445,9 @@ function AttendanceCard({
               ? r.is_walk_in
               : filter === 'not_out'
                 ? notOut(r)
-                : r.status === filter) &&
+                : filter === 'unprinted'
+                  ? r.status !== 'cancelled' && !regById.get(r.id)?.badge_printed_at
+                  : r.status === filter) &&
       (!typeFilter ||
         (typeFilter === 'walkin' ? r.is_walk_in : (regById.get(r.id)?.registrant_type || 'Attendee') === typeFilter)) &&
       (!query.trim() || matches(searchText.get(r.id) || haystack(r.first_name, r.last_name, r.title, r.township), query))
@@ -2683,7 +2734,7 @@ function AttendanceCard({
         onError={setError}
       />
       <div className="flex flex-wrap gap-1 mb-3">
-        {(['review', ...(tracksPayment ? ['payment', 'paid'] : []), ...(counts.prior ? ['prior'] : []), 'attended', 'no_show', ...(counts.not_out ? ['not_out'] : []), ...(counts.cancelled ? ['cancelled'] : []), ...(counts.walkin ? ['walkin'] : []), 'all'] as Filter[]).map((f) => (
+        {(['review', ...(tracksPayment ? ['payment', 'paid'] : []), ...(counts.prior ? ['prior'] : []), 'attended', 'no_show', ...(counts.not_out ? ['not_out'] : []), ...(counts.cancelled ? ['cancelled'] : []), ...(counts.walkin ? ['walkin'] : []), ...(counts.printed || filter === 'unprinted' ? ['unprinted'] : []), 'all'] as Filter[]).map((f) => (
           <button
             key={f}
             type="button"
@@ -2869,6 +2920,14 @@ function AttendanceCard({
                   </td>
                   <td className="py-2 pr-3 whitespace-nowrap font-bold text-[#1B2E5B] dark:text-blue-300">
                     {(reg && badgeNumberLabel(reg)) || <span className="font-normal text-xs text-gray-400" title="Numbered when the badges are first opened for printing">—</span>}
+                    {reg?.badge_printed_at && (
+                      <Printer
+                        className="inline-block w-3.5 h-3.5 ml-1 -mt-0.5 text-green-600 dark:text-green-400"
+                        aria-label="Badge printed"
+                      >
+                        <title>{`Badge printed ${printedWhen(reg.badge_printed_at)}${reg.badge_printed_by ? ` by ${reg.badge_printed_by}` : ''}`}</title>
+                      </Printer>
+                    )}
                   </td>
                   <td className="py-2 pr-3 min-w-[11rem]">
                     <div className="font-medium">

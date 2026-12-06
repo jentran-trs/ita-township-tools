@@ -83,6 +83,12 @@ export async function PATCH(req: Request, { params }: RouteParams) {
     patch.badge_sponsor_name = String(body.badge_sponsor_name || '').trim().slice(0, 120) || null;
   }
 
+  // Sponsor table tents (v56): the saved sponsors ticked for this event.
+  if ('tent_sponsor_ids' in body) {
+    const ids = Array.isArray(body.tent_sponsor_ids) ? body.tent_sponsor_ids.map(String).filter(Boolean).slice(0, 200) : [];
+    patch.tent_sponsor_ids = ids.length ? Array.from(new Set(ids)) : null;
+  }
+
   // Registration fee (v48): what a walk-in owes; blank = not set.
   if ('registration_fee' in body) {
     const raw = body.registration_fee;

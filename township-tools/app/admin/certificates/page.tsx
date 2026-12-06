@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import { Award, FileSignature, Plus, ShieldCheck, Wallet } from 'lucide-react';
+import { Award, FileSignature, Plus, ShieldCheck, Wallet, HeartHandshake } from 'lucide-react';
 import { isSuperadmin } from '@/lib/auth/superadmin';
 import { createServerSupabaseClient } from '@/lib/supabase';
 import { BackLink } from './_shared/BackLink';
@@ -37,6 +37,13 @@ export default async function CertificateCoursesPage() {
             >
               <Wallet className="w-4 h-4" />
               Unpaid across events
+            </Link>
+            <Link
+              href="/admin/certificates/sponsors"
+              className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium bg-violet-50 text-violet-800 dark:bg-violet-900/30 dark:text-violet-300 rounded-lg hover:bg-violet-100 dark:hover:bg-violet-900/50"
+            >
+              <HeartHandshake className="w-4 h-4" />
+              Sponsors
             </Link>
             <Link
               href="/admin/certificates/signatures"

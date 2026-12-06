@@ -14,6 +14,8 @@ import { formatCourseDates } from '@/lib/certificates/date-range';
 import { easternDate, easternTime, easternToUtc, eventDays, formatEventTimes } from '@/lib/badges/attendance';
 import { isAnyDayCredit } from '@/lib/certificates/day-hours';
 import { signupSignHtml } from '@/lib/badges/signup-sign';
+import { sponsorTentsHtml } from '@/lib/badges/sponsor-tent';
+import { loadSponsors, saveSponsor, Sponsor, uploadSponsorLogo } from '@/lib/badges/sponsors-client';
 
 type Course = {
   id: string;
@@ -37,6 +39,8 @@ type Course = {
   // Name Badge sponsor (v51).
   badge_sponsor_logo_url?: string | null;
   badge_sponsor_name?: string | null;
+  // Saved sponsors ticked for this event's table tents (v56).
+  tent_sponsor_ids?: string[] | null;
 };
 
 /** The course's hours per day, when set for every event day. */
@@ -348,6 +352,7 @@ export function BadgesClient({
             <div className="flex flex-col gap-4">
               <SettingsCard course={course} onSaved={load} />
               {enabled && <BadgeSponsorField course={course} onSaved={load} />}
+              {enabled && <SponsorTentsCard course={course} onSaved={load} />}
             </div>
             <div className="flex flex-col">
             {enabled && course.has_pin ? (
@@ -698,19 +703,39 @@ function BadgeSponsorField({ course, onSaved }: { course: Course; onSaved: () =>
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Could not save');
     onSaved();
   };
-  const upload = async (file: File) => {
+  // Saved sponsors (v56) to pick from.
+  const [saved, setSaved] = useState<Sponsor[]>([]);
+  useEffect(() => {
+    loadSponsors().then(setSaved).catch(() => {});
+  }, []);
+  const pick = async (id: string) => {
+    const sp = saved.find((x) => x.id === id);
+    if (!sp) return;
     setBusy(true);
     setErr(null);
     try {
-      const fd = new FormData();
-      fd.set('file', file);
-      fd.set('kind', 'logo');
-      fd.set('prefix', 'badge-sponsors');
-      if (course.badge_sponsor_logo_url) fd.set('oldUrl', course.badge_sponsor_logo_url);
-      const res = await fetch('/api/admin/certificates/upload', { method: 'POST', body: fd });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Upload failed');
-      await save({ badge_sponsor_logo_url: json.url, badge_sponsor_name: name });
+      await save({ badge_sponsor_logo_url: sp.logo_url, badge_sponsor_name: sp.name });
+      setName(sp.name);
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const upload = async (file: File) => {
+    if (!name.trim()) {
+      setErr('Type the sponsor name first, so the logo is saved to the sponsor list too.');
+      if (fileRef.current) fileRef.current.value = '';
+      return;
+    }
+    setBusy(true);
+    setErr(null);
+    try {
+      // Logos are shared with the sponsor list, so the old one isn't deleted.
+      const url = await uploadSponsorLogo(file);
+      await saveSponsor('POST', { name, logo_url: url }).catch(() => null);
+      loadSponsors().then(setSaved).catch(() => {});
+      await save({ badge_sponsor_logo_url: url, badge_sponsor_name: name });
     } catch (e: any) {
       setErr(e.message);
     } finally {
@@ -738,6 +763,24 @@ function BadgeSponsorField({ course, onSaved }: { course: Course; onSaved: () =>
         Their logo prints on the front (&ldquo;Name badges sponsored by&rdquo;) and on the back of every badge. PNG, JPG or WebP up to 2 MB;
         a transparent PNG looks best. Saves right away.
       </p>
+      {saved.length > 0 && (
+        <label className="flex flex-wrap items-center gap-2 mb-2">
+          <span className="font-medium">Choose a saved sponsor</span>
+          <select
+            value={saved.find((x) => x.logo_url === logo)?.id || ''}
+            onChange={(e) => e.target.value && pick(e.target.value)}
+            disabled={busy}
+            className={inputCls + ' flex-1 min-w-[12rem]'}
+          >
+            <option value="">{logo ? 'Other (uploaded below)' : 'Pick one…'}</option>
+            {saved.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         {logo && (
           // eslint-disable-next-line @next/next/no-img-element
@@ -770,6 +813,108 @@ function BadgeSponsorField({ course, onSaved }: { course: Course; onSaved: () =>
       </div>
       {err && <p className="text-sm text-red-600 mt-2">{err}</p>}
       {logo && <p className="text-xs text-green-700 dark:text-green-400 mt-2">On every badge. Reprint badges already printed if you want the logo on them.</p>}
+    </section>
+  );
+}
+
+/**
+ * Sponsor table tents (v56): tick this event's sponsors from the saved list,
+ * then print one folded tent per sponsor (the ITA design, lib/badges/sponsor-tent.ts).
+ */
+function SponsorTentsCard({ course, onSaved }: { course: Course; onSaved: () => void }) {
+  const [sponsors, setSponsors] = useState<Sponsor[] | null>(null);
+  const [picked, setPicked] = useState<string[]>(course.tent_sponsor_ids || []);
+  const [q, setQ] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    loadSponsors().then(setSponsors).catch((e) => setErr(e.message));
+  }, []);
+  useEffect(() => setPicked(course.tent_sponsor_ids || []), [course.tent_sponsor_ids]);
+  const save = async (ids: string[]) => {
+    setPicked(ids);
+    setErr(null);
+    const res = await fetch(`/api/admin/certificates/courses/${course.id}/badges`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tent_sponsor_ids: ids }),
+    });
+    if (!res.ok) setErr((await res.json().catch(() => ({}))).error || 'Could not save');
+    else onSaved();
+  };
+  const toggle = (id: string) => save(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
+  const chosen = (sponsors || []).filter((x) => picked.includes(x.id));
+  const shown = (sponsors || []).filter((x) => !q.trim() || x.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const print = (list: Sponsor[]) => {
+    if (!list.length) return;
+    const w = window.open('', '_blank');
+    if (!w) return;
+    const html = sponsorTentsHtml({
+      sponsors: list,
+      eventName: course.name,
+      dates: formatCourseDates(course.course_date, course.course_end_date),
+      sealUrl: `${window.location.origin}/certificates/ita-logo.png`,
+    });
+    // Wait for the logos and font, then print.
+    w.document.write(
+      html.replace(
+        '</body>',
+        '<script>window.onload = () => { (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => window.print()); };</script></body>'
+      )
+    );
+    w.document.close();
+  };
+  return (
+    <section className={tone.violet + ' text-sm'}>
+      <h2 className="text-base font-bold mb-1">Sponsor table tents</h2>
+      <p className="text-xs text-gray-600 dark:text-gray-400 mb-2">
+        Tick this event&apos;s sponsors, then print: one folded tent per sponsor on letter paper, with their logo, the
+        event name and dates. Add or change logos on the{' '}
+        <Link href="/admin/certificates/sponsors" className="font-semibold underline">
+          Sponsors
+        </Link>{' '}
+        page.
+      </p>
+      {!sponsors ? (
+        <p className="text-gray-500">{err || 'Loading…'}</p>
+      ) : !sponsors.length ? (
+        <p className="text-gray-600 dark:text-gray-400">
+          No saved sponsors yet.{' '}
+          <Link href="/admin/certificates/sponsors" className="font-semibold underline">
+            Add sponsors
+          </Link>
+          .
+        </p>
+      ) : (
+        <>
+          {sponsors.length > 8 && (
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sponsors" className={inputCls + ' w-full mb-2'} />
+          )}
+          <ul className="max-h-64 overflow-y-auto grid sm:grid-cols-2 gap-1.5 pr-1">
+            {shown.map((x) => (
+              <li key={x.id}>
+                <label className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 cursor-pointer">
+                  <input type="checkbox" checked={picked.includes(x.id)} onChange={() => toggle(x.id)} className="h-4 w-4 accent-violet-600" />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={x.logo_url} alt="" className="h-7 w-14 object-contain flex-shrink-0" />
+                  <span className="truncate">{x.name}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap items-center gap-3 mt-3">
+            <button type="button" onClick={() => print(chosen)} disabled={!chosen.length} className={btn + ' bg-violet-600 text-white hover:bg-violet-700'}>
+              <Printer className="w-4 h-4" /> Print {chosen.length || ''} table tent{chosen.length === 1 ? '' : 's'}
+            </button>
+            {chosen.length > 0 && (
+              <button type="button" onClick={() => save([])} className="text-gray-600 dark:text-gray-400 hover:underline">
+                Clear ticks
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-gray-500 mt-2">Print on letter paper, portrait, 100% (not &ldquo;Fit to page&rdquo;). Fold along the navy band.</p>
+        </>
+      )}
+      {err && sponsors && <p className="text-red-600 mt-2">{err}</p>}
     </section>
   );
 }

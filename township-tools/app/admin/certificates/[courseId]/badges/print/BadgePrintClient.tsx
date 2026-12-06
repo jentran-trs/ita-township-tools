@@ -154,7 +154,8 @@ export function BadgePrintClient({
             ? 'blank Sponsor badges'
             : `added ${dayName(batch)} only`;
 
-  const [side, setSide] = useState<Side>('front');
+  // 2-sided is the default (most printers print both sides).
+  const [side, setSide] = useState<Side>('both');
   const [start, setStart] = useState(1);
   const [nudge, setNudge] = useState<Nudge>({ x: 0, y: 0 });
   // Cut lines print by default (plain-paper alignment test); untick for Avery sheets if preferred.
@@ -296,16 +297,16 @@ export function BadgePrintClient({
 
 
 
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => printSide('front')} disabled={!badges.length} className="inline-flex items-center gap-2 px-4 py-2 font-semibold bg-amber-500 text-white rounded-lg hover:bg-amber-600 disabled:opacity-50">
-              <Printer className="w-4 h-4" /> 1. Print fronts
-            </button>
-            <button type="button" onClick={() => printSide('back')} disabled={!badges.length} className="inline-flex items-center gap-2 px-4 py-2 font-semibold bg-[#1B2E5B] text-white rounded-lg hover:opacity-90 disabled:opacity-50">
-              <Printer className="w-4 h-4" /> 2. Print backs
-            </button>
-            <span className="self-center text-gray-400">or</span>
-            <button type="button" onClick={() => printSide('both')} disabled={!badges.length} className="inline-flex items-center gap-2 px-4 py-2 font-semibold bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => printSide('both')} disabled={!badges.length} className="inline-flex items-center gap-2 px-5 py-2.5 font-semibold bg-[#1B2E5B] text-white rounded-lg hover:opacity-90 disabled:opacity-50">
               <Printer className="w-4 h-4" /> Print 2-sided
+            </button>
+            <span className="text-gray-500">Printer prints one side only?</span>
+            <button type="button" onClick={() => printSide('front')} disabled={!badges.length} className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">
+              1. Print fronts
+            </button>
+            <button type="button" onClick={() => printSide('back')} disabled={!badges.length} className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">
+              2. Print backs
             </button>
           </div>
           {printedApi && isBlank && (
@@ -331,11 +332,11 @@ export function BadgePrintClient({
           <div>
             <span className="text-gray-500">
               Previewing:{' '}
+              <button type="button" onClick={() => setSide('both')} className={side === 'both' ? 'font-semibold underline' : 'hover:underline'}>2-sided</button>
+              {' / '}
               <button type="button" onClick={() => setSide('front')} className={side === 'front' ? 'font-semibold underline' : 'hover:underline'}>fronts</button>
               {' / '}
               <button type="button" onClick={() => setSide('back')} className={side === 'back' ? 'font-semibold underline' : 'hover:underline'}>backs</button>
-              {' / '}
-              <button type="button" onClick={() => setSide('both')} className={side === 'both' ? 'font-semibold underline' : 'hover:underline'}>2-sided</button>
             </span>
           </div>
 

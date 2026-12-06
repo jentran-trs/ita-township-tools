@@ -2,12 +2,12 @@
 
 import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Check, Pencil, ChevronLeft, ChevronRight, Download, FileUp, Loader2, MoreHorizontal, Printer, RotateCcw, Search, Tag, Trash2, Upload, X, Copy } from 'lucide-react';
+import { AlertTriangle, Check, Eye, Pencil, ChevronLeft, ChevronRight, Download, FileUp, Loader2, MoreHorizontal, Printer, RotateCcw, Search, Tag, Trash2, Upload, X, Copy } from 'lucide-react';
 import { deliverLabel, renderNiimbotLabel } from '@/lib/badges/niimbot-label';
 import { badgeNumberLabel } from '@/lib/badges/badge-numbers';
 import { inPlaceOf } from '@/lib/badges/registrant-edit';
 import { getSupabaseClient } from '@/lib/supabase';
-import { fileSize, printedWhen } from '@/components/badges/PrintFilesList';
+import { fileSize, printKind, printedWhen } from '@/components/badges/PrintFilesList';
 import { PaperSizeSelect } from '@/components/badges/PaperSize';
 import { townshipLabel } from '@/lib/certificates/township';
 import { formatCourseDates } from '@/lib/certificates/date-range';
@@ -822,6 +822,7 @@ type AdminPrintFile = {
   printed_at: string | null;
   printed_by: string | null;
   download_url: string | null;
+  preview_url: string | null;
 };
 
 /** Files for whoever prints (Lydia) to download, print N copies of, and tick "Printed". */
@@ -834,6 +835,8 @@ function PrintFilesCard({ courseId }: { courseId: string }) {
   const [uploading, setUploading] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  // File open in the Preview window.
+  const [previewing, setPreviewing] = useState<AdminPrintFile | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -977,6 +980,16 @@ function PrintFilesCard({ courseId }: { courseId: string }) {
                 />
               </label>
               <PaperSizeSelect value={f.paper_size} onChange={(v) => v !== f.paper_size && patch(f.id, { paper_size: v })} />
+              {f.preview_url && printKind(f.file_name) && (
+                <button
+                  type="button"
+                  onClick={() => setPreviewing(f)}
+                  className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold border border-gray-300 dark:border-gray-700 rounded-md hover:bg-gray-50 dark:hover:bg-gray-800"
+                  title="Preview this file"
+                >
+                  <Eye className="w-3.5 h-3.5" /> Preview
+                </button>
+              )}
               <button type="button" onClick={() => remove(f)} className="text-red-600 hover:text-red-700" aria-label={`Remove ${f.file_name}`} title="Remove">
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -984,7 +997,55 @@ function PrintFilesCard({ courseId }: { courseId: string }) {
           ))}
         </ul>
       )}
+      {files && files.some((f) => !printKind(f.file_name)) && (
+        <p className="text-xs text-gray-500 mt-2">Preview works for PDFs and pictures. To check a Word or Excel file, click its name to download it.</p>
+      )}
+      {previewing && <FilePreview file={previewing} onClose={() => setPreviewing(null)} />}
     </section>
+  );
+}
+
+/** Full-screen look at an uploaded file (PDF or picture), to check it's the right one. */
+function FilePreview({ file, onClose }: { file: AdminPrintFile; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const kind = printKind(file.file_name);
+  return (
+    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-2 sm:p-6" onClick={onClose}>
+      <div className="bg-white dark:bg-gray-900 w-full max-w-5xl h-full rounded-xl flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-3 px-4 py-2.5 border-b border-gray-200 dark:border-gray-800">
+          <div className="flex-1 min-w-0">
+            <div className="font-semibold truncate">{file.file_name}</div>
+            <div className="text-xs text-red-600">
+              {file.copies} {file.copies === 1 ? 'copy' : 'copies'}
+              {file.paper_size ? ` · ${file.paper_size}` : ''}
+              {file.notes ? <span className="text-gray-500"> · {file.notes}</span> : null}
+            </div>
+          </div>
+          {file.preview_url && (
+            <a href={file.preview_url} target="_blank" rel="noreferrer" className="text-sm font-medium hover:underline whitespace-nowrap">
+              Open in new tab
+            </a>
+          )}
+          <button type="button" onClick={onClose} aria-label="Close preview" className="p-1 hover:bg-gray-100 dark:hover:bg-gray-800 rounded">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <div className="flex-1 min-h-0 bg-gray-100 dark:bg-gray-950">
+          {kind === 'pdf' ? (
+            <iframe src={file.preview_url || ''} title={file.file_name} className="w-full h-full border-0" />
+          ) : (
+            <div className="w-full h-full overflow-auto flex items-start justify-center p-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={file.preview_url || ''} alt={file.file_name} className="max-w-full h-auto shadow" />
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 

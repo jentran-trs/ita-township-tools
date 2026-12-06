@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireScanSession } from '@/lib/badges/scan-session';
-import { loadBadgePrintData } from '@/lib/badges/print-data';
+import { loadBadgePrintData, setBadgesPrinted } from '@/lib/badges/print-data';
+import { createServerSupabaseClient } from '@/lib/supabase';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,4 +20,15 @@ export async function GET(req: Request, { params }: { params: { courseId: string
   const data = await loadBadgePrintData(params.courseId, [], { from, to }, { clientQr: url.searchParams.get('qr') === 'client' });
   if (!data) return NextResponse.json({ error: 'Event not found' }, { status: 404 });
   return NextResponse.json(data);
+}
+
+// PATCH { ids, printed } — mark these badges printed (or not printed yet), v54.
+export async function PATCH(req: Request, { params }: { params: { courseId: string } }) {
+  const s = await requireScanSession(params.courseId);
+  if (s.error) return s.error;
+  const b = await req.json().catch(() => null);
+  if (!Array.isArray(b?.ids) || typeof b.printed !== 'boolean') return NextResponse.json({ error: 'Bad request' }, { status: 400 });
+  const r = await setBadgesPrinted(createServerSupabaseClient(), s.course.id, b.ids, b.printed, 'Print page');
+  if (r.error) return NextResponse.json({ error: r.error.message }, { status: 500 });
+  return NextResponse.json({ ok: true, count: r.count });
 }

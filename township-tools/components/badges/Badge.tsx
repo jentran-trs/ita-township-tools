@@ -27,6 +27,9 @@ export type BadgeData = {
   addedOn?: string | null;
   // Blank template: type bar only (a walk-in's NIIMBOT label goes on it).
   blank?: boolean;
+  // Marked printed on the print page (v54); null = not printed yet.
+  printedAt?: string | null;
+  printedBy?: string | null;
 };
 
 export type BadgeEvent = {

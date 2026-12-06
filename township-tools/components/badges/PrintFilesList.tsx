@@ -25,7 +25,7 @@ export const printedWhen = (at: string) =>
   new Date(at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 // Files the browser can print itself: PDFs and pictures. Word/Excel etc. need downloading.
-const printKind = (name: string): 'pdf' | 'image' | null => {
+export const printKind = (name: string): 'pdf' | 'image' | null => {
   const ext = name.toLowerCase().split('.').pop() || '';
   if (ext === 'pdf') return 'pdf';
   if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) return 'image';

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Copy, Printer } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Copy, Loader2, Printer } from 'lucide-react';
 import { BadgeBack, BadgeData, BadgeEvent, BadgeFront } from '@/components/badges/Badge';
 import { PrintFilesList } from '@/components/badges/PrintFilesList';
 
@@ -30,6 +30,7 @@ const PRINT_STEPS_TWO_SIDED = [
   'Click "Print 2-sided".',
   'In the print dialog: Letter, scale 100% / Actual size (not "Fit to page"), 2-sided / duplex ON, flip on long edge, paper type Matte or card stock.',
   'Print one sheet first and check each QR code is behind the right badge.',
+  'When they\'re printed, click "Mark … as printed", so next time "Not printed yet" shows only the new badges.',
 ];
 const PRINT_STEPS_ONE_SIDED = [
   'Paper: Avery 5390 name badge inserts (3.5" x 2.25", 8 per sheet).',
@@ -37,6 +38,7 @@ const PRINT_STEPS_ONE_SIDED = [
   'Flip the printed sheets over left to right (like turning a page), keep the top edge going in first, and put them back in the same order.',
   'Click "2. Print backs".',
   'Test one sheet on plain paper first: hold it up to a window and check each QR code sits behind its badge.',
+  'When they\'re printed, click "Mark … as printed", so next time "Not printed yet" shows only the new badges.',
 ];
 
 export function BadgePrintClient({
@@ -47,6 +49,7 @@ export function BadgePrintClient({
   showShareLink,
   range,
   filesApi,
+  printedApi,
 }: {
   courseId: string;
   badges: BadgeData[];
@@ -58,14 +61,24 @@ export function BadgePrintClient({
   filesApi?: string;
   // Printing only badges #from–#to (e.g. late registrants).
   range?: { from: number | null; to: number | null };
+  // PATCH { ids, printed } to mark badges printed (v54).
+  printedApi?: string;
 }) {
   const rangeLabel = range ? `#${range.from ?? 1}–${range.to ? `#${range.to}` : 'end'}` : null;
   // Which badges to print: everyone, only those added on one day (e.g. the
   // final AMO import), or walk-ins. ?added=YYYY-MM-DD / ?added=walkin preselects.
   const [batch, setBatch] = useState<string>('all');
+  // Which badges are marked printed (v54), kept here so marking updates the page.
+  const [printed, setPrinted] = useState<Record<string, { at: string; by: string | null }>>(() =>
+    Object.fromEntries(allBadges.filter((b) => b.printedAt).map((b) => [b.id, { at: b.printedAt!, by: b.printedBy ?? null }]))
+  );
+  const unprintedCount = allBadges.filter((b) => !printed[b.id]).length;
   useEffect(() => {
     const v = new URLSearchParams(window.location.search).get('added');
     if (v) setBatch(v);
+    // Some already printed: start with just the ones still to print.
+    else if (Object.keys(printed).length && unprintedCount) setBatch('unprinted');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const batches = useMemo(() => {
     const byDay = new Map<string, number>();
@@ -97,10 +110,12 @@ export function BadgePrintClient({
     }
     return batch === 'all'
       ? allBadges
-      : batch === 'walkin'
+      : batch === 'unprinted'
+        ? allBadges.filter((b) => !printed[b.id])
+        : batch === 'walkin'
         ? allBadges.filter((b) => b.isWalkIn)
         : allBadges.filter((b) => !b.isWalkIn && b.addedOn === batch);
-  }, [allBadges, batch, isBlank, blankSheets]);
+  }, [allBadges, batch, isBlank, blankSheets, printed]);
   const chooseBatch = (v: string) => {
     setBatch(v);
     try {
@@ -115,7 +130,9 @@ export function BadgePrintClient({
   const batchLabel =
     batch === 'all'
       ? null
-      : batch === 'walkin'
+      : batch === 'unprinted'
+        ? 'not printed yet'
+        : batch === 'walkin'
         ? 'walk-ins only'
         : batch === 'blank-attendee'
           ? 'blank Attendee badges'
@@ -225,6 +242,7 @@ export function BadgePrintClient({
                 <span className="block font-medium mb-1">Which badges</span>
                 <select value={batch} onChange={(e) => chooseBatch(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white">
                   <option value="all">All badges ({allBadges.length})</option>
+                  {Object.keys(printed).length > 0 && <option value="unprinted">Not printed yet ({unprintedCount})</option>}
                   {batches.days.map(([d, n]) => (
                     <option key={d} value={d}>
                       Added {dayName(d)} ({n})
@@ -235,7 +253,7 @@ export function BadgePrintClient({
                   <option value="blank-sponsor">Blank badges · Sponsor</option>
                 </select>
                 <span className="block text-xs text-gray-500 mt-1">
-                  To print only the people added in the latest import, pick that day. Blank badges have only the
+                  To print only new people, pick Not printed yet (or the day they were added). Blank badges have only the
                   Attendee/Sponsor bar, for walk-ins: stick their NIIMBOT label in the middle.
                 </span>
               </label>
@@ -272,6 +290,9 @@ export function BadgePrintClient({
               <Printer className="w-4 h-4" /> Print 2-sided
             </button>
           </div>
+          {printedApi && !isBlank && (
+            <MarkPrinted api={printedApi} badges={badges} printed={printed} setPrinted={setPrinted} unprintedView={batch === 'unprinted'} />
+          )}
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={guides} onChange={(e) => setGuides(e.target.checked)} />
             Print the cut lines too (for the plain-paper alignment test)
@@ -359,6 +380,95 @@ export function BadgePrintClient({
           ))
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * "Mark these N badges as printed" for the badges selected above (v54), so the
+ * next print run can pick "Not printed yet" and get only the new people.
+ */
+function MarkPrinted({
+  api,
+  badges,
+  printed,
+  setPrinted,
+  unprintedView,
+}: {
+  api: string;
+  badges: BadgeData[];
+  printed: Record<string, { at: string; by: string | null }>;
+  setPrinted: React.Dispatch<React.SetStateAction<Record<string, { at: string; by: string | null }>>>;
+  unprintedView: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const todo = badges.filter((b) => !printed[b.id]);
+  const already = badges.length - todo.length;
+  const when = (iso: string) =>
+    new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
+  const save = async (ids: string[], value: boolean) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch(api, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids, printed: value }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Could not save');
+      const at = new Date().toISOString();
+      setPrinted((cur) => {
+        const next = { ...cur };
+        ids.forEach((id) => (value ? (next[id] = { at, by: null }) : delete next[id]));
+        return next;
+      });
+      setDone(value ? `Marked ${ids.length} badge${ids.length === 1 ? '' : 's'} as printed.` : `${ids.length} badge${ids.length === 1 ? '' : 's'} back to not printed.`);
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!badges.length) {
+    return unprintedView ? (
+      <p className="flex items-center gap-2 font-semibold text-green-700">
+        <CheckCircle2 className="w-5 h-5" /> {done || 'Every badge is marked printed.'} To reprint, pick All badges above.
+      </p>
+    ) : null;
+  }
+  const last = badges.map((b) => printed[b.id]).filter(Boolean).sort((a, b) => b!.at.localeCompare(a!.at))[0];
+  return (
+    <div className="space-y-1.5">
+      {todo.length > 0 ? (
+        <button
+          type="button"
+          onClick={() => save(todo.map((b) => b.id), true)}
+          disabled={busy}
+          className="inline-flex items-center gap-2 px-4 py-2 font-semibold bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50"
+        >
+          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+          Mark {todo.length === badges.length ? 'these' : 'the other'} {todo.length} badge{todo.length === 1 ? '' : 's'} as printed
+        </button>
+      ) : (
+        <p className="flex flex-wrap items-center gap-x-2 font-semibold text-green-700">
+          <CheckCircle2 className="w-5 h-5" />
+          {badges.length === 1 ? 'This badge is' : `All ${badges.length} badges are`} marked printed
+          {last ? <span className="font-normal text-gray-600">(last {when(last.at)}{last.by ? ` by ${last.by}` : ''})</span> : null}
+          <button type="button" disabled={busy} onClick={() => save(badges.map((b) => b.id), false)} className="font-normal text-gray-600 underline hover:text-gray-900">
+            Undo
+          </button>
+        </p>
+      )}
+      {todo.length > 0 && already > 0 && <p className="text-gray-600">{already} of these {badges.length} are already marked printed.</p>}
+      {done && todo.length > 0 && <p className="text-green-700">{done}</p>}
+      {err && <p className="text-red-600">{err}</p>}
+      <p className="text-xs text-gray-500">
+        After printing, mark them so the next new list shows up under <strong>Not printed yet</strong> in Which badges.
+      </p>
     </div>
   );
 }

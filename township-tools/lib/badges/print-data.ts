@@ -35,7 +35,7 @@ export async function loadBadgePrintData(
 
   let query = supabase
     .from('cert_registrants')
-    .select('id, first_name, last_name, title, registrant_type, organization, township, county, badge_token, badge_number, walkin_number, is_walk_in, created_at')
+    .select('id, first_name, last_name, title, registrant_type, organization, township, county, badge_token, badge_number, walkin_number, is_walk_in, created_at, badge_printed_at, badge_printed_by')
     .eq('course_id', course.id)
     // Cancelled registrations get no badge (v45).
     .is('cancelled_at', null)
@@ -63,6 +63,9 @@ export async function loadBadgePrintData(
       walkinNumber: r.walkin_number ?? null,
       isWalkIn: !!r.is_walk_in,
       addedOn: r.created_at ? easternDate(r.created_at) : null,
+      // Marked printed on the print page (v54).
+      printedAt: r.badge_printed_at ?? null,
+      printedBy: r.badge_printed_by ?? null,
       // 480px PNG = ~300 dpi at the 1.6" printed size.
       qrSrc: opts?.clientQr ? '' : await QRCode.toDataURL(r.badge_token, { margin: 0, width: 480, errorCorrectionLevel: 'M' }),
       ...(opts?.clientQr ? { badgeToken: r.badge_token } : {}),
@@ -82,4 +85,17 @@ export async function loadBadgePrintData(
     sponsorName: (course as any).badge_sponsor_name || null,
   };
   return { event, badges };
+}
+
+/** Mark badges as printed (or not printed yet) on the badge print page (v54). */
+export async function setBadgesPrinted(supabase: any, courseId: string, ids: string[], printed: boolean, by: string) {
+  const clean = Array.from(new Set(ids.map(String).filter(Boolean))).slice(0, 2000);
+  if (!clean.length) return { error: { message: 'No badges' }, count: 0 };
+  const { data, error } = await supabase
+    .from('cert_registrants')
+    .update(printed ? { badge_printed_at: new Date().toISOString(), badge_printed_by: by.slice(0, 80) } : { badge_printed_at: null, badge_printed_by: null })
+    .eq('course_id', courseId)
+    .in('id', clean)
+    .select('id');
+  return { error, count: (data || []).length };
 }

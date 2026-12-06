@@ -20,6 +20,8 @@ export type PrintFile = {
   printed_by: string | null;
   created_at: string;
   download_url: string | null;
+  // Same file opened in the browser instead of saved (Preview on the Setup tab).
+  preview_url: string | null;
 };
 
 /** The event's uploaded files, oldest first, each with a fresh download link. */
@@ -33,9 +35,10 @@ export async function listPrintFiles(supabase: any, courseId: string): Promise<P
   const rows = data || [];
   return Promise.all(
     rows.map(async (r: any) => {
-      const { data: signed } = await supabase.storage
-        .from(PRINT_FILES_BUCKET)
-        .createSignedUrl(r.storage_path, 60 * 60, { download: r.file_name });
+      const [{ data: signed }, { data: view }] = await Promise.all([
+        supabase.storage.from(PRINT_FILES_BUCKET).createSignedUrl(r.storage_path, 60 * 60, { download: r.file_name }),
+        supabase.storage.from(PRINT_FILES_BUCKET).createSignedUrl(r.storage_path, 60 * 60),
+      ]);
       return {
         id: r.id,
         file_name: r.file_name,
@@ -48,6 +51,7 @@ export async function listPrintFiles(supabase: any, courseId: string): Promise<P
         printed_by: r.printed_by,
         created_at: r.created_at,
         download_url: signed?.signedUrl || null,
+        preview_url: view?.signedUrl || null,
       };
     })
   );

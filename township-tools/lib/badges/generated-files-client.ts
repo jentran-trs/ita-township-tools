@@ -32,11 +32,19 @@ export function keyOf(v: unknown): string {
 }
 
 /** Rebuild and upload the file if `key` differs from the one in Files to print.
- *  Returns true when a new version was saved. */
-export async function syncGeneratedFile(courseId: string, kind: GeneratedKind, key: string, build: () => Promise<Blob>, count = 1): Promise<boolean> {
+ *  'dismissed' = the admin removed this version by hand (pass force to add it back). */
+export async function syncGeneratedFile(
+  courseId: string,
+  kind: GeneratedKind,
+  key: string,
+  build: () => Promise<Blob>,
+  count = 1,
+  force = false
+): Promise<'saved' | 'same' | 'dismissed'> {
   const url = api(courseId, kind);
-  const { source_key } = await call(url, 'GET');
-  if (source_key === key) return false;
+  const { source_key, dismissed_key } = await call(url, 'GET');
+  if (source_key === key) return 'same';
+  if (!force && dismissed_key === key) return 'dismissed';
   const blob = await build();
   const start = await call(url, 'POST', { size_bytes: blob.size });
   const { error } = await getSupabaseClient()
@@ -45,13 +53,19 @@ export async function syncGeneratedFile(courseId: string, kind: GeneratedKind, k
   if (error) throw new Error(error.message);
   await call(url, 'PATCH', { path: start.path, source_key: key, size_bytes: blob.size, count });
   window.dispatchEvent(new Event(PRINT_FILES_CHANGED));
-  return true;
+  return 'saved';
+}
+
+/** The admin doesn't need it printed: take it off Files to print and don't make it again until it changes. */
+export async function dismissGeneratedFile(courseId: string, kind: GeneratedKind) {
+  await call(api(courseId, kind) + '&dismiss=1', 'DELETE');
+  window.dispatchEvent(new Event(PRINT_FILES_CHANGED));
 }
 
 /** Take the file off Files to print. */
 export async function removeGeneratedFile(courseId: string, kind: GeneratedKind) {
-  const { source_key } = await call(api(courseId, kind), 'GET');
-  if (source_key == null) return;
+  const { source_key, dismissed_key } = await call(api(courseId, kind), 'GET');
+  if (source_key == null && dismissed_key == null) return;
   await call(api(courseId, kind), 'DELETE');
   window.dispatchEvent(new Event(PRINT_FILES_CHANGED));
 }

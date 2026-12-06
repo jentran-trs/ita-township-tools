@@ -15,7 +15,7 @@ import { easternDate, easternTime, easternToUtc, eventDays, formatEventTimes } f
 import { isAnyDayCredit } from '@/lib/certificates/day-hours';
 import { buildSignupSignPdf } from '@/lib/badges/signup-sign';
 import { buildSponsorTentsPdf } from '@/lib/badges/sponsor-tent-pdf';
-import { keyOf, PRINT_FILES_CHANGED, removeGeneratedFile, syncGeneratedFile } from '@/lib/badges/generated-files-client';
+import { dismissGeneratedFile, GeneratedKind, keyOf, PRINT_FILES_CHANGED, removeGeneratedFile, syncGeneratedFile } from '@/lib/badges/generated-files-client';
 import { loadSponsors, saveSponsor, Sponsor, uploadSponsorLogo } from '@/lib/badges/sponsors-client';
 
 type Course = {
@@ -901,7 +901,8 @@ function SponsorTentsCard({ course, onSaved }: { course: Course; onSaved: () => 
   latest.current = { chosen, key, name: course.name, dates };
   const running = useRef(false);
   const again = useRef(false);
-  const [fileStatus, setFileStatus] = useState<'idle' | 'updating' | 'saved' | 'error'>('idle');
+  const [fileStatus, setFileStatus] = useState<'idle' | 'updating' | 'saved' | 'dismissed' | 'error'>('idle');
+  const force = useRef(false);
   const syncFile = useCallback(async () => {
     if (running.current) {
       again.current = true;
@@ -917,7 +918,9 @@ function SponsorTentsCard({ course, onSaved }: { course: Course; onSaved: () => 
           setFileStatus('idle');
         } else {
           setFileStatus('updating');
-          await syncGeneratedFile(
+          const forced = force.current;
+          force.current = false;
+          const r = await syncGeneratedFile(
             course.id,
             'sponsor_tents',
             cur.key,
@@ -928,9 +931,10 @@ function SponsorTentsCard({ course, onSaved }: { course: Course; onSaved: () => 
                 dates: cur.dates,
                 sealUrl: `${window.location.origin}/certificates/ita-logo.png`,
               }),
-            cur.chosen.length
+            cur.chosen.length,
+            forced
           );
-          setFileStatus('saved');
+          setFileStatus(r === 'dismissed' ? 'dismissed' : 'saved');
         }
       } while (again.current);
       setErr(null);
@@ -946,6 +950,12 @@ function SponsorTentsCard({ course, onSaved }: { course: Course; onSaved: () => 
     const t = setTimeout(syncFile, 1200);
     return () => clearTimeout(t);
   }, [sponsors, key, syncFile]);
+  // Removed (or changed) from Files to print: show where it stands.
+  useEffect(() => {
+    if (!sponsors) return;
+    window.addEventListener(PRINT_FILES_CHANGED, syncFile);
+    return () => window.removeEventListener(PRINT_FILES_CHANGED, syncFile);
+  }, [sponsors, syncFile]);
 
   return (
     <section className={tone.violet + ' text-sm'}>
@@ -998,6 +1008,20 @@ function SponsorTentsCard({ course, onSaved }: { course: Course; onSaved: () => 
               <button type="button" onClick={syncFile} className="font-semibold text-red-600 hover:underline">
                 Try again
               </button>
+            ) : fileStatus === 'dismissed' && chosen.length ? (
+              <span className="text-gray-600 dark:text-gray-400">
+                Removed from Files to print.{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    force.current = true;
+                    syncFile();
+                  }}
+                  className="font-semibold text-violet-700 dark:text-violet-400 hover:underline"
+                >
+                  Add it back
+                </button>
+              </span>
             ) : chosen.length ? (
               <span className="inline-flex items-center gap-1 text-green-700 dark:text-green-400">
                 <Check className="w-3.5 h-3.5" /> In Files to print below
@@ -1147,18 +1171,17 @@ function PrintFileRow({
             {f.printed_at && <span className="text-green-700 dark:text-green-400 font-semibold"> · Printed {printedWhen(f.printed_at)}</span>}
           </span>
         </div>
-        {f.generated ? (
+        {f.generated && (
           <span
             className="text-[11px] font-semibold uppercase tracking-wide text-gray-500 flex-shrink-0"
-            title={f.generated === 'sponsor_tents' ? 'Updates when you tick sponsors in Sponsor table tents. Untick them all to remove it.' : 'Made from the walk-in sign-up QR code.'}
+            title={f.generated === 'sponsor_tents' ? 'Updates when you tick sponsors in Sponsor table tents.' : 'Made from the walk-in sign-up QR code.'}
           >
             Made automatically
           </span>
-        ) : (
-          <button type="button" onClick={onRemove} className="text-red-600 hover:text-red-700 flex-shrink-0" aria-label={`Remove ${f.file_name}`} title="Remove">
-            <Trash2 className="w-4 h-4" />
-          </button>
         )}
+        <button type="button" onClick={onRemove} className="text-red-600 hover:text-red-700 flex-shrink-0" aria-label={`Remove ${f.file_name}`} title="Remove">
+          <Trash2 className="w-4 h-4" />
+        </button>
       </div>
       <div className="flex flex-wrap items-center gap-2 pl-7">
         <input
@@ -1268,6 +1291,17 @@ function PrintFilesCard({ courseId }: { courseId: string }) {
     return res.ok;
   };
   const remove = async (f: AdminPrintFile) => {
+    if (f.generated) {
+      const where = f.generated === 'sponsor_tents' ? 'Sponsor table tents' : 'Links for the event team';
+      if (!window.confirm(`Remove "${f.file_name}" from Files to print? It disappears from the print page too, and won't be made again unless something in it changes. You can add it back in ${where}.`)) return;
+      try {
+        await dismissGeneratedFile(courseId, f.generated as GeneratedKind);
+      } catch (e: any) {
+        setErr(e.message);
+      }
+      load();
+      return;
+    }
     if (!window.confirm(`Remove "${f.file_name}"? It disappears from the print page too.`)) return;
     await fetch(`${api}?id=${f.id}`, { method: 'DELETE' });
     load();
@@ -2111,21 +2145,38 @@ function SignupLinkRow({ courseId, eventName }: { courseId: string; eventName: s
   }, [url]);
   // The sign goes into Files to print as soon as the QR code exists (and is
   // rebuilt if the link or the event name changes).
-  const [signStatus, setSignStatus] = useState<'idle' | 'updating' | 'saved' | 'error'>('idle');
-  const syncSign = useCallback(async () => {
-    if (!qr || !url) return;
-    setSignStatus('updating');
-    try {
-      await syncGeneratedFile(courseId, 'signup_sign', keyOf([url, eventName]), () =>
-        buildSignupSignPdf({ qr, eventName, logoUrl: `${window.location.origin}/certificates/ita-logo.png` })
-      );
-      setSignStatus('saved');
-    } catch {
-      setSignStatus('error');
-    }
-  }, [courseId, qr, url, eventName]);
+  const [signStatus, setSignStatus] = useState<'idle' | 'updating' | 'saved' | 'dismissed' | 'error'>('idle');
+  const signBusy = useRef(false);
+  const syncSign = useCallback(
+    async (force = false) => {
+      if (!qr || !url || signBusy.current) return;
+      signBusy.current = true;
+      try {
+        const r = await syncGeneratedFile(
+          courseId,
+          'signup_sign',
+          keyOf([url, eventName]),
+          () => {
+            setSignStatus('updating');
+            return buildSignupSignPdf({ qr, eventName, logoUrl: `${window.location.origin}/certificates/ita-logo.png` });
+          },
+          1,
+          force
+        );
+        setSignStatus(r === 'dismissed' ? 'dismissed' : 'saved');
+      } catch {
+        setSignStatus('error');
+      } finally {
+        signBusy.current = false;
+      }
+    },
+    [courseId, qr, url, eventName]
+  );
   useEffect(() => {
     syncSign();
+    const again = () => syncSign();
+    window.addEventListener(PRINT_FILES_CHANGED, again);
+    return () => window.removeEventListener(PRINT_FILES_CHANGED, again);
   }, [syncSign]);
   if (!url) return null;
   return (
@@ -2145,9 +2196,16 @@ function SignupLinkRow({ courseId, eventName }: { courseId: string; eventName: s
                 <Loader2 className="w-3.5 h-3.5 animate-spin" /> Adding the table sign to Files to print…
               </span>
             ) : signStatus === 'error' ? (
-              <button type="button" onClick={syncSign} className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-600 hover:underline">
+              <button type="button" onClick={() => syncSign()} className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-600 hover:underline">
                 Couldn&apos;t add the table sign to Files to print. Try again
               </button>
+            ) : signStatus === 'dismissed' ? (
+              <span className="text-xs text-gray-600 dark:text-gray-400">
+                Table sign removed from Files to print.{' '}
+                <button type="button" onClick={() => syncSign(true)} className="font-semibold text-amber-700 dark:text-amber-400 hover:underline">
+                  Add it back
+                </button>
+              </span>
             ) : signStatus === 'saved' ? (
               <span className="inline-flex items-center gap-1.5 text-xs text-green-700 dark:text-green-400">
                 <Check className="w-3.5 h-3.5" /> Table sign is in Files to print

@@ -12,6 +12,9 @@ export const dynamic = 'force-dynamic';
 //   ?kind=signup_sign   — the walk-in sign-up sign with its QR code
 // POST starts an upload of a new version, PATCH puts it in place (the old
 // version is deleted and the Printed tick cleared), DELETE removes the file.
+// DELETE ?dismiss=1 is the admin removing it by hand: the row stays hidden
+// (uploaded = false) with its key, so the Setup tab doesn't make it again
+// until what it's built from changes or the admin adds it back.
 
 type RouteParams = { params: { courseId: string } };
 const KINDS: Record<string, { name: (count: number) => string; notes: string }> = {
@@ -40,14 +43,16 @@ async function current(supabase: any, courseId: string, KIND: string) {
   return data as { id: string; storage_path: string; source_key: string | null; uploaded: boolean } | null;
 }
 
-// GET — { source_key } of the file now in Files to print (null if none).
+// GET — { source_key } of the file now in Files to print (null if none), and
+// { dismissed_key } when the admin removed it by hand.
 export async function GET(req: Request, { params }: RouteParams) {
   const sErr = await requireSuperadmin();
   if (sErr) return sErr;
   const KIND = kindOf(req);
   if (!KIND) return badKind();
   const row = await current(createServerSupabaseClient(), params.courseId, KIND);
-  return NextResponse.json({ source_key: row?.uploaded ? row.source_key : null });
+  const dismissed = !!row && !row.uploaded && row.storage_path === 'pending' && !!row.source_key;
+  return NextResponse.json({ source_key: row?.uploaded ? row.source_key : null, dismissed_key: dismissed ? row!.source_key : null });
 }
 
 // POST { size_bytes } — where to upload the new version.
@@ -130,6 +135,13 @@ export async function DELETE(req: Request, { params }: RouteParams) {
   const row = await current(supabase, params.courseId, KIND);
   if (!row) return NextResponse.json({ ok: true });
   if (row.storage_path !== 'pending') await supabase.storage.from(PRINT_FILES_BUCKET).remove([row.storage_path]).catch(() => {});
-  await supabase.from('cert_print_files').delete().eq('id', row.id);
+  if (new URL(req.url).searchParams.get('dismiss') === '1') {
+    await supabase
+      .from('cert_print_files')
+      .update({ uploaded: false, storage_path: 'pending', printed_at: null, printed_by: null })
+      .eq('id', row.id);
+  } else {
+    await supabase.from('cert_print_files').delete().eq('id', row.id);
+  }
   return NextResponse.json({ ok: true });
 }

@@ -352,7 +352,6 @@ export function BadgesClient({
             <div className="flex flex-col gap-4">
               <SettingsCard course={course} onSaved={load} />
               {enabled && <BadgeSponsorField course={course} onSaved={load} />}
-              {enabled && <SponsorTentsCard course={course} onSaved={load} />}
             </div>
             <div className="flex flex-col">
             {enabled && course.has_pin ? (
@@ -391,6 +390,7 @@ export function BadgesClient({
               }}
             />
           )}
+          {enabled && <SponsorTentsCard course={course} onSaved={load} />}
           {enabled && <PrintFilesCard courseId={courseId} />}
         </div>
       )}

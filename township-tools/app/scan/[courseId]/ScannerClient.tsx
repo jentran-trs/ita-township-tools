@@ -1326,23 +1326,23 @@ function CameraView({ paused, onCode, onStart, mode }: { paused: boolean; onCode
           <div className="h-[84%] aspect-square border-4 border-white/80 rounded-2xl" />
         </div>
       )}
-      {status === 'running' && (cameras.length > 1 || torch !== null) && (
-        <div className="absolute bottom-2 right-2 flex gap-2">
-          {torch !== null && (
-            <button
-              type="button"
-              onClick={toggleTorch}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-sm font-semibold ${torch ? 'bg-yellow-300 text-gray-900' : 'bg-black/60 text-white'}`}
-            >
-              <Flashlight className="w-4 h-4" /> Light
-            </button>
-          )}
-          {cameras.length > 1 && (
-            <button type="button" onClick={switchCamera} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-black/60 text-white text-sm font-semibold">
-              <SwitchCamera className="w-4 h-4" /> Switch camera
-            </button>
-          )}
-        </div>
+      {status === 'running' && torch !== null && (
+        <button
+          type="button"
+          onClick={toggleTorch}
+          className={`absolute top-2 left-2 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold ${torch ? 'bg-yellow-300 text-gray-900' : 'bg-black/60 text-white'}`}
+        >
+          <Flashlight className="w-4 h-4" /> Light
+        </button>
+      )}
+      {status === 'running' && cameras.length > 1 && (
+        <button
+          type="button"
+          onClick={switchCamera}
+          className="absolute top-2 right-2 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-black/60 text-white text-xs font-semibold"
+        >
+          <SwitchCamera className="w-4 h-4" /> Switch camera
+        </button>
       )}
       {status !== 'running' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center text-white text-center p-4 gap-3">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Plus, Search, Trash2, Upload, X } from 'lucide-react';
+import { Check, Loader2, Plus, Search, Trash2, Upload, X } from 'lucide-react';
 import { loadSponsors, saveSponsor, Sponsor, SPONSORS_API, uploadSponsorLogo } from '@/lib/badges/sponsors-client';
 
 const inputCls =
@@ -182,6 +182,7 @@ function SponsorRow({ sponsor, onChanged }: { sponsor: Sponsor; onChanged: () =>
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [savedName, setSavedName] = useState(false);
   useEffect(() => setName(sponsor.name), [sponsor.name]);
   const run = async (fn: () => Promise<any>) => {
     setBusy(true);
@@ -189,10 +190,20 @@ function SponsorRow({ sponsor, onChanged }: { sponsor: Sponsor; onChanged: () =>
     try {
       await fn();
       onChanged();
+      return true;
     } catch (e: any) {
       setErr(e.message);
+      return false;
     } finally {
       setBusy(false);
+    }
+  };
+  const nameDirty = !!name.trim() && name.trim() !== sponsor.name;
+  const saveName = async () => {
+    if (!nameDirty || busy) return;
+    if (await run(() => saveSponsor('PATCH', { id: sponsor.id, name: name.trim() }))) {
+      setSavedName(true);
+      setTimeout(() => setSavedName(false), 2000);
     }
   };
   return (
@@ -201,14 +212,32 @@ function SponsorRow({ sponsor, onChanged }: { sponsor: Sponsor; onChanged: () =>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={sponsor.logo_url} alt={sponsor.name} className="max-h-full max-w-full object-contain" />
       </div>
-      <input
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        onBlur={() => name.trim() && name.trim() !== sponsor.name && run(() => saveSponsor('PATCH', { id: sponsor.id, name }))}
-        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-        className={inputCls + ' font-semibold'}
-        aria-label="Sponsor name"
-      />
+      <div className="flex items-center gap-2">
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && saveName()}
+          className={inputCls + ' font-semibold flex-1 min-w-0'}
+          aria-label="Sponsor name"
+        />
+        <button
+          type="button"
+          onClick={saveName}
+          disabled={!nameDirty || busy}
+          className={
+            'inline-flex items-center gap-1 px-3 py-2 text-sm font-semibold rounded-lg flex-shrink-0 ' +
+            (nameDirty ? 'bg-violet-600 text-white hover:bg-violet-700' : 'border border-gray-200 dark:border-gray-700 text-gray-400')
+          }
+        >
+          {savedName && !nameDirty ? (
+            <>
+              <Check className="w-4 h-4" /> Saved
+            </>
+          ) : (
+            'Save'
+          )}
+        </button>
+      </div>
       <div className="flex items-center gap-3 text-sm">
         <label className="inline-flex items-center gap-1.5 font-medium text-violet-700 dark:text-violet-400 hover:underline cursor-pointer">
           {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />} Replace logo

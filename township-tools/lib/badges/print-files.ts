@@ -22,6 +22,8 @@ export type PrintFile = {
   download_url: string | null;
   // Same file opened in the browser instead of saved (Preview on the Setup tab).
   preview_url: string | null;
+  // Made by the app (v57), e.g. 'sponsor_tents'; null = uploaded by hand.
+  generated: string | null;
 };
 
 /** The event's uploaded files, oldest first, each with a fresh download link. */
@@ -52,6 +54,7 @@ export async function listPrintFiles(supabase: any, courseId: string): Promise<P
         created_at: r.created_at,
         download_url: signed?.signedUrl || null,
         preview_url: view?.signedUrl || null,
+        generated: r.generated ?? null,
       };
     })
   );

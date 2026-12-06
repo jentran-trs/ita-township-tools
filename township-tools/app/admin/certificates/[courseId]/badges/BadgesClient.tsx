@@ -13,8 +13,9 @@ import { townshipLabel } from '@/lib/certificates/township';
 import { formatCourseDates } from '@/lib/certificates/date-range';
 import { easternDate, easternTime, easternToUtc, eventDays, formatEventTimes } from '@/lib/badges/attendance';
 import { isAnyDayCredit } from '@/lib/certificates/day-hours';
-import { signupSignHtml } from '@/lib/badges/signup-sign';
-import { sponsorTentsHtml } from '@/lib/badges/sponsor-tent';
+import { buildSignupSignPdf } from '@/lib/badges/signup-sign';
+import { buildSponsorTentsPdf } from '@/lib/badges/sponsor-tent-pdf';
+import { keyOf, PRINT_FILES_CHANGED, removeGeneratedFile, syncGeneratedFile } from '@/lib/badges/generated-files-client';
 import { loadSponsors, saveSponsor, Sponsor, uploadSponsorLogo } from '@/lib/badges/sponsors-client';
 
 type Course = {
@@ -844,31 +845,69 @@ function SponsorTentsCard({ course, onSaved }: { course: Course; onSaved: () => 
   const toggle = (id: string) => save(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
   const chosen = (sponsors || []).filter((x) => picked.includes(x.id));
   const shown = (sponsors || []).filter((x) => !q.trim() || x.name.toLowerCase().includes(q.trim().toLowerCase()));
-  const print = (list: Sponsor[]) => {
-    if (!list.length) return;
-    const w = window.open('', '_blank');
-    if (!w) return;
-    const html = sponsorTentsHtml({
-      sponsors: list,
-      eventName: course.name,
-      dates: formatCourseDates(course.course_date, course.course_end_date),
-      sealUrl: `${window.location.origin}/certificates/ita-logo.png`,
-    });
-    // Wait for the logos and font, then print.
-    w.document.write(
-      html.replace(
-        '</body>',
-        '<script>window.onload = () => { (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => window.print()); };</script></body>'
-      )
-    );
-    w.document.close();
-  };
+
+  // The tents PDF in Files to print follows the ticks: rebuilt a moment after
+  // they change (or when a ticked sponsor's logo, the event name or dates
+  // change), removed when nothing is ticked.
+  const dates = formatCourseDates(course.course_date, course.course_end_date);
+  const key = chosen.length ? keyOf([chosen.map((x) => [x.id, x.logo_url]), course.name, dates]) : '';
+  const latest = useRef({ chosen, key, name: course.name, dates });
+  latest.current = { chosen, key, name: course.name, dates };
+  const running = useRef(false);
+  const again = useRef(false);
+  const [fileStatus, setFileStatus] = useState<'idle' | 'updating' | 'saved' | 'error'>('idle');
+  const syncFile = useCallback(async () => {
+    if (running.current) {
+      again.current = true;
+      return;
+    }
+    running.current = true;
+    try {
+      do {
+        again.current = false;
+        const cur = latest.current;
+        if (!cur.chosen.length) {
+          await removeGeneratedFile(course.id, 'sponsor_tents');
+          setFileStatus('idle');
+        } else {
+          setFileStatus('updating');
+          await syncGeneratedFile(
+            course.id,
+            'sponsor_tents',
+            cur.key,
+            () =>
+              buildSponsorTentsPdf({
+                sponsors: cur.chosen,
+                eventName: cur.name,
+                dates: cur.dates,
+                sealUrl: `${window.location.origin}/certificates/ita-logo.png`,
+              }),
+            cur.chosen.length
+          );
+          setFileStatus('saved');
+        }
+      } while (again.current);
+      setErr(null);
+    } catch (e: any) {
+      setErr(e.message);
+      setFileStatus('error');
+    } finally {
+      running.current = false;
+    }
+  }, [course.id]);
+  useEffect(() => {
+    if (!sponsors) return;
+    const t = setTimeout(syncFile, 1200);
+    return () => clearTimeout(t);
+  }, [sponsors, key, syncFile]);
+
   return (
     <section className={tone.violet + ' text-sm'}>
       <h2 className="text-base font-bold mb-1">Sponsor table tents</h2>
       <p className="text-xs text-gray-600 dark:text-gray-400 mb-2">
-        Tick this event&apos;s sponsors, then print: one folded tent per sponsor on letter paper, with their logo, the
-        event name and dates. Add or change logos on the{' '}
+        Tick this event&apos;s sponsors. Their tents (one folded tent per sponsor on letter paper, with their logo, the
+        event name and dates) go into <strong>Files to print</strong> below as one PDF, and it updates when you tick or
+        untick sponsors. Add or change logos on the{' '}
         <Link href="/admin/certificates/sponsors" className="font-semibold underline">
           Sponsors
         </Link>{' '}
@@ -902,16 +941,29 @@ function SponsorTentsCard({ course, onSaved }: { course: Course; onSaved: () => 
             ))}
           </ul>
           <div className="flex flex-wrap items-center gap-3 mt-3">
-            <button type="button" onClick={() => print(chosen)} disabled={!chosen.length} className={btn + ' bg-violet-600 text-white hover:bg-violet-700'}>
-              <Printer className="w-4 h-4" /> Print {chosen.length || ''} table tent{chosen.length === 1 ? '' : 's'}
-            </button>
+            <span className="font-medium">
+              {chosen.length ? `${chosen.length} sponsor${chosen.length === 1 ? '' : 's'} ticked` : 'No sponsors ticked'}
+            </span>
+            {fileStatus === 'updating' ? (
+              <span className="inline-flex items-center gap-1.5 text-violet-700 dark:text-violet-400">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" /> Updating the tents file…
+              </span>
+            ) : fileStatus === 'error' ? (
+              <button type="button" onClick={syncFile} className="font-semibold text-red-600 hover:underline">
+                Try again
+              </button>
+            ) : chosen.length ? (
+              <span className="inline-flex items-center gap-1 text-green-700 dark:text-green-400">
+                <Check className="w-3.5 h-3.5" /> In Files to print below
+              </span>
+            ) : null}
             {chosen.length > 0 && (
               <button type="button" onClick={() => save([])} className="text-gray-600 dark:text-gray-400 hover:underline">
                 Clear ticks
               </button>
             )}
           </div>
-          <p className="text-xs text-gray-500 mt-2">Print on letter paper, portrait, 100% (not &ldquo;Fit to page&rdquo;). Fold along the navy band.</p>
+
         </>
       )}
       {err && sponsors && <p className="text-red-600 mt-2">{err}</p>}
@@ -968,6 +1020,8 @@ type AdminPrintFile = {
   printed_by: string | null;
   download_url: string | null;
   preview_url: string | null;
+  // Made by the app (v57): 'sponsor_tents' | 'signup_sign'.
+  generated?: string | null;
 };
 
 /** Files for whoever prints (Lydia) to download, print N copies of, and tick "Printed". */
@@ -1047,9 +1101,18 @@ function PrintFileRow({
             {f.printed_at && <span className="text-green-700 dark:text-green-400 font-semibold"> · Printed {printedWhen(f.printed_at)}</span>}
           </span>
         </div>
-        <button type="button" onClick={onRemove} className="text-red-600 hover:text-red-700 flex-shrink-0" aria-label={`Remove ${f.file_name}`} title="Remove">
-          <Trash2 className="w-4 h-4" />
-        </button>
+        {f.generated ? (
+          <span
+            className="text-[11px] font-semibold uppercase tracking-wide text-gray-500 flex-shrink-0"
+            title={f.generated === 'sponsor_tents' ? 'Updates when you tick sponsors in Sponsor table tents. Untick them all to remove it.' : 'Made from the walk-in sign-up QR code.'}
+          >
+            Made automatically
+          </span>
+        ) : (
+          <button type="button" onClick={onRemove} className="text-red-600 hover:text-red-700 flex-shrink-0" aria-label={`Remove ${f.file_name}`} title="Remove">
+            <Trash2 className="w-4 h-4" />
+          </button>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2 pl-7">
         <input
@@ -1115,6 +1178,9 @@ function PrintFilesCard({ courseId }: { courseId: string }) {
   }, [api]);
   useEffect(() => {
     load();
+    // Sponsor tents / sign-up sign rebuilt elsewhere on the Setup tab.
+    window.addEventListener(PRINT_FILES_CHANGED, load);
+    return () => window.removeEventListener(PRINT_FILES_CHANGED, load);
   }, [load]);
 
   const upload = async (list: FileList | null) => {
@@ -1997,20 +2063,25 @@ function SignupLinkRow({ courseId, eventName }: { courseId: string; eventName: s
       .then(setQr)
       .catch(() => setQr(null));
   }, [url]);
+  // The sign goes into Files to print as soon as the QR code exists (and is
+  // rebuilt if the link or the event name changes).
+  const [signStatus, setSignStatus] = useState<'idle' | 'updating' | 'saved' | 'error'>('idle');
+  const syncSign = useCallback(async () => {
+    if (!qr || !url) return;
+    setSignStatus('updating');
+    try {
+      await syncGeneratedFile(courseId, 'signup_sign', keyOf([url, eventName]), () =>
+        buildSignupSignPdf({ qr, eventName, logoUrl: `${window.location.origin}/certificates/ita-logo.png` })
+      );
+      setSignStatus('saved');
+    } catch {
+      setSignStatus('error');
+    }
+  }, [courseId, qr, url, eventName]);
+  useEffect(() => {
+    syncSign();
+  }, [syncSign]);
   if (!url) return null;
-  const printSign = () => {
-    if (!qr) return;
-    const w = window.open('', '_blank');
-    if (!w) return;
-    // Folded table tent: wait for the logo, QR and font, then print.
-    w.document.write(
-      signupSignHtml({ qr, eventName, logoUrl: `${window.location.origin}/certificates/ita-logo.png` }).replace(
-        '</body>',
-        '<script>window.onload = () => { (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => window.print()); };</script></body>'
-      )
-    );
-    w.document.close();
-  };
   return (
     <div>
       <ShareLinkRow
@@ -2023,9 +2094,19 @@ function SignupLinkRow({ courseId, eventName }: { courseId: string; eventName: s
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={qr} alt="Sign-up QR code" className="w-20 h-20 border border-gray-200 bg-white" style={{ imageRendering: 'pixelated' }} />
           <div className="flex flex-col items-start gap-1.5">
-            <button type="button" onClick={printSign} className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline">
-              <Printer className="w-3.5 h-3.5" /> Print a sign for the table
-            </button>
+            {signStatus === 'updating' ? (
+              <span className="inline-flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-400">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" /> Adding the table sign to Files to print…
+              </span>
+            ) : signStatus === 'error' ? (
+              <button type="button" onClick={syncSign} className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-600 hover:underline">
+                Couldn&apos;t add the table sign to Files to print. Try again
+              </button>
+            ) : signStatus === 'saved' ? (
+              <span className="inline-flex items-center gap-1.5 text-xs text-green-700 dark:text-green-400">
+                <Check className="w-3.5 h-3.5" /> Table sign is in Files to print
+              </span>
+            ) : null}
             <a href={qr} download="walk-in-sign-up-qr.png" className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline">
               <Download className="w-3.5 h-3.5" /> Download QR code
             </a>

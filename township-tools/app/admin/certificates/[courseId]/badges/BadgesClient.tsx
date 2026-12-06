@@ -80,6 +80,9 @@ type Registrant = {
   // Badge marked printed on the print page (v54).
   badge_printed_at?: string | null;
   badge_printed_by?: string | null;
+  // Someone else at this event is paying for them (v58, set on the scanner).
+  paid_by_id?: string | null;
+  paid_by_set_by?: string | null;
 };
 
 type PreviewRow = {
@@ -3050,6 +3053,19 @@ function AttendanceCard({
                         .join(' · ')}
                     </div>
                     {reg?.desk_note && <div className="text-xs font-semibold text-amber-700 dark:text-amber-400">Note: {reg.desk_note}</div>}
+                    {reg?.paid_by_id && r.payment_status === 'due' && regById.get(reg.paid_by_id) && (
+                      <div className="text-xs font-semibold text-amber-700 dark:text-amber-400" title={reg.paid_by_set_by ? `Set by ${reg.paid_by_set_by}` : undefined}>
+                        {regById.get(reg.paid_by_id)!.first_name} {regById.get(reg.paid_by_id)!.last_name} will pay for them
+                      </div>
+                    )}
+                    {(() => {
+                      const covers = registrants.filter((x) => x.paid_by_id === r.id && x.payment_status === 'due' && !x.cancelled_at);
+                      return covers.length ? (
+                        <div className="text-xs font-semibold text-red-700 dark:text-red-400">
+                          Paying for {covers.map((x) => `${x.first_name} ${x.last_name}`).join(', ')}
+                        </div>
+                      ) : null;
+                    })()}
                     {emailById.get(r.id) ? (
                       <div className="text-xs text-gray-500 break-all">{emailById.get(r.id)}</div>
                     ) : (

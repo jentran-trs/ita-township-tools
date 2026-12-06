@@ -21,6 +21,8 @@ export type RosterPerson = {
   payment_status?: 'paid' | 'due' | null;
   // Note for the check-in desk (v53).
   desk_note?: string | null;
+  // Someone else at this event is paying for them (v58): that person's id.
+  paid_by_id?: string | null;
   balance_due?: number | null;
   // "Sheri Bartoli": someone else is attending on her registration.
   in_place_of?: string | null;

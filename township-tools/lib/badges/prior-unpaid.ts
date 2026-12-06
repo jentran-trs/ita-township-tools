@@ -4,7 +4,9 @@
 //
 // "Still owes" = their registration at the earlier event has
 // payment_status 'due'. A match is the same email (preferred) or the same
-// first + last name, case-insensitive.
+// first + last name, case-insensitive. A shared email (a trustee who
+// registered staff under their own email) only matches the same name, so each
+// person is flagged for their own registration, not the whole group's.
 
 export type PriorDebt = {
   registrant_id: string; // their registration at the earlier event
@@ -49,6 +51,15 @@ export async function loadPriorUnpaid(
 
   const byEmail = new Map<string, any[]>();
   const byName = new Map<string, any[]>();
+  // Emails used by more than one person (earlier debts, or this event's list).
+  const namesByEmail = new Map<string, Set<string>>();
+  const noteName = (e: string, n: string) => {
+    if (!e) return;
+    namesByEmail.set(e, (namesByEmail.get(e) || new Set()).add(n));
+  };
+  for (const r of owing) noteName(emailKey(r.email), nameKey(r.first_name, r.last_name));
+  for (const p of people) noteName(emailKey(p.email), nameKey(p.first_name, p.last_name));
+  const shared = (e: string) => (namesByEmail.get(e)?.size || 0) > 1;
   for (const r of owing) {
     const e = emailKey(r.email);
     if (e) byEmail.set(e, [...(byEmail.get(e) || []), r]);
@@ -71,7 +82,11 @@ export async function loadPriorUnpaid(
       });
     };
     const e = emailKey(p.email);
-    if (e) (byEmail.get(e) || []).forEach((r) => add(r, 'email'));
+    const me = nameKey(p.first_name, p.last_name);
+    if (e)
+      (byEmail.get(e) || []).forEach((r) => {
+        if (!shared(e) || nameKey(r.first_name, r.last_name) === me) add(r, 'email');
+      });
     (byName.get(nameKey(p.first_name, p.last_name)) || []).forEach((r) => add(r, 'name'));
     if (found.size) {
       out.set(p.id, Array.from(found.values()).sort((a, b) => a.course_date.localeCompare(b.course_date)));

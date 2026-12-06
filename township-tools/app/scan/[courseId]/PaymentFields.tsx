@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from 'react';
-import { Check, Copy, CreditCard, FileCheck2, Globe, StickyNote, UserCheck, X } from 'lucide-react';
+import { Check, Copy, CreditCard, FileCheck2, Globe, StickyNote, UserCheck, Users, X } from 'lucide-react';
 
 // How someone paid at the door. Only the method is recorded — no check
 // photos or check/card details, since those are sensitive.
@@ -28,23 +28,43 @@ export function PaymentSheet({
   paymentOnly,
   note,
   email,
+  ownDue = true,
+  others = [],
+  payerName,
+  onSomeoneElse,
 }: {
   name: string;
   balance: number | null | undefined;
   email?: string | null;
   // The office's note for the desk (v53), e.g. "Payment arranged, don't collect".
   note?: string | null;
-  onDone: (payment: DoorPayment | null) => void;
+  // `othersPaid`: the ids from `others` they're paying for too.
+  onDone: (payment: DoorPayment | null, othersPaid: string[]) => void;
   onCancel: () => void;
   // Recording a payment ahead of time (e.g. a trustee paying for staff): no check-in.
   paymentOnly?: boolean;
+  // false when only paying for others (they owe nothing themselves).
+  ownDue?: boolean;
+  // People at this event they said they'd pay for (v58), ticked to collect now.
+  others?: { id: string; name: string; balance: number | null | undefined }[];
+  // This person's payment was put on someone else (v58).
+  payerName?: string | null;
+  // "Someone else will pay for them": pick who (v58).
+  onSomeoneElse?: () => void;
 }) {
+  const [picked, setPicked] = useState<string[]>(() => others.map((o) => o.id));
+  const total =
+    (ownDue ? Number(balance) || 0 : 0) + others.filter((o) => picked.includes(o.id)).reduce((n, o) => n + (Number(o.balance) || 0), 0);
+  const unknown = (ownDue && balance == null) || others.some((o) => picked.includes(o.id) && o.balance == null);
+  const done = (p: DoorPayment | null) => onDone(p, p ? picked : []);
   return (
     <div className="fixed inset-0 z-40 bg-black/40 flex items-end sm:items-center justify-center" onClick={onCancel}>
       <div className="bg-white w-full sm:max-w-md max-h-[92dvh] rounded-t-2xl sm:rounded-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between px-4 py-3 border-b">
           <div>
-            <div className="text-xs font-bold uppercase tracking-wide text-red-600">Payment due{balance ? ` · ${money(balance)}` : ''}</div>
+            <div className="text-xs font-bold uppercase tracking-wide text-red-600">
+              Payment due{total && !unknown ? ` · ${money(total)}` : total ? ` · ${money(total)}+` : ''}
+            </div>
             <h2 className="font-bold text-lg leading-tight">{name}</h2>
           </div>
           <button type="button" onClick={onCancel} aria-label="Cancel" className="p-1">
@@ -53,15 +73,58 @@ export function PaymentSheet({
         </div>
         <div className="overflow-y-auto p-4 space-y-3">
           <DeskNote note={note} />
+          {payerName && (
+            <div className="flex items-start gap-2 text-lg font-bold leading-snug rounded-xl bg-yellow-100 px-3 py-2.5">
+              <Users className="w-5 h-5 mt-1 flex-shrink-0 text-orange-600" />
+              <span>{payerName} said they&apos;ll pay for this registration.</span>
+            </div>
+          )}
+          {others.length > 0 && (
+            <div className="rounded-xl bg-yellow-100 px-3 py-2.5">
+              <div className="flex items-center gap-2 text-lg font-bold">
+                <Users className="w-5 h-5 text-orange-600" /> Also paying for
+              </div>
+              <ul className="mt-1 space-y-1">
+                {others.map((o) => (
+                  <li key={o.id}>
+                    <label className="flex items-center gap-3 text-lg">
+                      <input
+                        type="checkbox"
+                        checked={picked.includes(o.id)}
+                        onChange={() => setPicked((cur) => (cur.includes(o.id) ? cur.filter((x) => x !== o.id) : [...cur, o.id]))}
+                        className="h-5 w-5 accent-[#1B2E5B]"
+                      />
+                      <span className="flex-1 font-semibold">{o.name}</span>
+                      <span>{o.balance != null ? money(o.balance) : ''}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              {ownDue && (
+                <div className="mt-1 flex justify-between text-base text-gray-700">
+                  <span>Their own registration</span>
+                  <span>{balance != null ? money(balance) : ''}</span>
+                </div>
+              )}
+            </div>
+          )}
           <EmailCopy email={email} />
-          <BigChoice icon={<FileCheck2 className="w-6 h-6" />} label="Paid by check" onClick={() => onDone({ method: 'check' })} />
-          <BigChoice icon={<CreditCard className="w-6 h-6" />} label="Paid by card via Square" onClick={() => onDone({ method: 'card' })} />
+          <BigChoice icon={<FileCheck2 className="w-6 h-6" />} label="Paid by check" onClick={() => done({ method: 'check' })} />
+          <BigChoice icon={<CreditCard className="w-6 h-6" />} label="Paid by card via Square" onClick={() => done({ method: 'card' })} />
           <BigChoice
             icon={<Globe className="w-6 h-6" />}
             label="Paid in AMO"
             hint="Paid online; not yet in the list we imported"
-            onClick={() => onDone({ method: 'amo' })}
+            onClick={() => done({ method: 'amo' })}
           />
+          {onSomeoneElse && ownDue && (
+            <BigChoice
+              icon={<Users className="w-6 h-6" />}
+              label={payerName ? 'Change who is paying' : 'Someone else will pay for them'}
+              hint="e.g. their trustee. You'll collect it when that person checks in."
+              onClick={onSomeoneElse}
+            />
+          )}
           {paymentOnly ? (
             <p className="text-sm text-gray-600">
               Records the payment only. They are <strong>not</strong> checked in; scan their badge when they arrive.
@@ -71,7 +134,7 @@ export function PaymentSheet({
               icon={<UserCheck className="w-6 h-6" />}
               label="Check in without payment"
               hint="They'll be listed for follow-up"
-              onClick={() => onDone(null)}
+              onClick={() => done(null)}
               quiet
             />
           )}

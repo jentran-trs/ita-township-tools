@@ -372,6 +372,17 @@ function ScanScreen({
   const [priorFor, setPriorFor] = useState<{ person: RosterPerson; source: 'scan' | 'name_search'; opts?: any; payOnly?: boolean } | null>(null);
   // Someone who owes, waiting for the team to choose check / card / no payment.
   const [paymentFor, setPaymentFor] = useState<{ person: RosterPerson; source: 'scan' | 'name_search' } | null>(null);
+  // Choosing who will pay for someone (v58); checkIn = check them in after.
+  const [payerFor, setPayerFor] = useState<{ person: RosterPerson; source: 'scan' | 'name_search'; checkIn: boolean } | null>(null);
+  const nameOf = (id?: string | null) => {
+    const x = id ? state.roster.find((r) => r.id === id) : null;
+    return x ? `${x.first_name} ${x.last_name}` : null;
+  };
+  // People at this event this person said they'd pay for, still owing.
+  const payingFor = useCallback(
+    (id: string) => state.roster.filter((r) => r.paid_by_id === id && r.payment_status === 'due' && !r.cancelled),
+    [state.roster]
+  );
   // This event tracks payment if anyone imported with a Balance Due.
   const tracksPayment = useMemo(() => state.roster.some((p) => p.payment_status), [state.roster]);
   // Walk-ins who registered on the tablet and haven't been checked in yet.
@@ -471,7 +482,11 @@ function ScanScreen({
   );
 
   const record = useCallback(
-    (person: RosterPerson, source: 'scan' | 'name_search', opts?: { skipPayment?: boolean; skipPrior?: boolean; paidBy?: 'check' | 'card' | 'amo' | 'none' }) => {
+    (
+      person: RosterPerson,
+      source: 'scan' | 'name_search',
+      opts?: { skipPayment?: boolean; skipPrior?: boolean; paidBy?: 'check' | 'card' | 'amo' | 'none'; extra?: string }
+    ) => {
       const name = `${person.first_name} ${person.last_name}`;
       const mine = state.scans.filter((x) => x.registrant_id === person.id && x.scan_date === today);
       const same = mine.filter((x) => x.direction === mode).sort((a, b) => a.scanned_at.localeCompare(b.scanned_at));
@@ -503,7 +518,7 @@ function ScanScreen({
         return;
       }
       // Owes and checking in: ask about payment first.
-      if (mode === 'in' && person.payment_status === 'due' && !opts?.skipPayment) {
+      if (mode === 'in' && (person.payment_status === 'due' || payingFor(person.id).length > 0) && !opts?.skipPayment) {
         setPaymentFor({ person, source });
         beep('warn');
         return;
@@ -523,7 +538,12 @@ function ScanScreen({
       if (mode === 'out' && same.length) {
         show({ kind: 'ok', title: `${name} checked out again`, detail: `Check-out time updated to ${easternTime(now)}.`, undoScanId: rec.client_scan_id, out: true });
       } else if (mode === 'in' && opts?.paidBy === 'none') {
-        show({ kind: 'warn', title: `${name} checked in`, detail: [deskNote, 'No payment collected. They will be listed for follow-up.'].filter(Boolean).join(' · '), undoScanId: rec.client_scan_id });
+        show({
+          kind: 'warn',
+          title: `${name} checked in`,
+          detail: [deskNote, opts?.extra || 'No payment collected. They will be listed for follow-up.'].filter(Boolean).join(' · '),
+          undoScanId: rec.client_scan_id,
+        });
       } else {
         const paid = opts?.paidBy && opts.paidBy !== 'none' ? DOOR_METHOD_LABEL[opts.paidBy] : null;
         const owes = mode === 'out' && person.payment_status === 'due' ? 'Payment still due' : null;
@@ -532,12 +552,12 @@ function ScanScreen({
           kind: owes || cancelledNote ? 'warn' : 'ok',
           out: mode === 'out',
           title: `${name} ${mode === 'in' ? 'checked in' : 'checked out'}`,
-          detail: [deskNote, cancelledNote, mode === 'in' ? (badgeNumberLabel(person) ? `Badge ${badgeNumberLabel(person)}` : null) : null, paid, owes, person.title, townshipLabel(person.township)].filter(Boolean).join(' · ') || undefined,
+          detail: [deskNote, cancelledNote, mode === 'in' ? (badgeNumberLabel(person) ? `Badge ${badgeNumberLabel(person)}` : null) : null, paid, opts?.extra, owes, person.title, townshipLabel(person.township)].filter(Boolean).join(' · ') || undefined,
           undoScanId: rec.client_scan_id,
         });
       }
     },
-    [beep, mode, setState, show, state.deviceLabel, state.scans, today]
+    [beep, mode, payingFor, setState, show, state.deviceLabel, state.scans, today]
   );
 
   // Undo a scan made by mistake. Not uploaded yet: just drop it. Uploaded:
@@ -682,6 +702,8 @@ function ScanScreen({
           }}
           onNote={(p) => setNoteFor(p)}
           onPay={(p) => ((p.prior_unpaid || []).length ? setPriorFor({ person: p, source: 'name_search', payOnly: true }) : setPayOnlyFor(p))}
+          payingFor={payingFor}
+          nameOf={nameOf}
         />
       </div>
 
@@ -883,7 +905,7 @@ function ScanScreen({
                 });
               }
               // Then this event's balance, as the sheet said.
-              if (person.payment_status === 'due') setPayOnlyFor(person);
+              if (person.payment_status === 'due' || payingFor(person.id).length) setPayOnlyFor(person);
               return;
             }
             record(next, source, { ...(opts || {}), skipPrior: true });
@@ -900,21 +922,33 @@ function ScanScreen({
 
       {payOnlyFor && (
         <PaymentSheet
+          key={`pay-${payOnlyFor.id}`}
           name={`${payOnlyFor.first_name} ${payOnlyFor.last_name}`}
           balance={payOnlyFor.balance_due}
           note={payOnlyFor.desk_note}
           email={payOnlyFor.email}
+          ownDue={payOnlyFor.payment_status === 'due'}
+          others={payingFor(payOnlyFor.id).map((o) => ({ id: o.id, name: `${o.first_name} ${o.last_name}`, balance: o.balance_due }))}
+          payerName={nameOf(payOnlyFor.paid_by_id)}
+          onSomeoneElse={() => {
+            setPayerFor({ person: payOnlyFor, source: 'name_search', checkIn: false });
+            setPayOnlyFor(null);
+          }}
           paymentOnly
           onCancel={() => setPayOnlyFor(null)}
-          onDone={(pay) => {
+          onDone={(pay, others) => {
             const person = payOnlyFor;
             setPayOnlyFor(null);
             if (!pay) return;
-            queuePayment(person.id, pay);
+            if (person.payment_status === 'due') queuePayment(person.id, pay);
+            others.forEach((id) => queuePayment(id, pay));
+            const also = others.map((id) => nameOf(id)).filter(Boolean);
             show({
               kind: 'ok',
-              title: `${person.first_name} ${person.last_name} marked paid`,
-              detail: `${DOOR_METHOD_LABEL[pay.method]} · not checked in yet. Scan their badge when they arrive.`,
+              title: `${person.first_name} ${person.last_name} paid${also.length ? ` for ${also.length + (person.payment_status === 'due' ? 1 : 0)} people` : ''}`,
+              detail: [DOOR_METHOD_LABEL[pay.method], also.length ? `Also covers ${also.join(', ')}` : null, 'Not checked in yet. Scan their badge when they arrive.']
+                .filter(Boolean)
+                .join(' · '),
             });
           }}
         />
@@ -922,16 +956,72 @@ function ScanScreen({
 
       {paymentFor && (
         <PaymentSheet
+          key={`due-${paymentFor.person.id}`}
           name={`${paymentFor.person.first_name} ${paymentFor.person.last_name}`}
           balance={paymentFor.person.balance_due}
           note={paymentFor.person.desk_note}
           email={paymentFor.person.email}
+          ownDue={paymentFor.person.payment_status === 'due'}
+          others={payingFor(paymentFor.person.id).map((o) => ({ id: o.id, name: `${o.first_name} ${o.last_name}`, balance: o.balance_due }))}
+          payerName={nameOf(paymentFor.person.paid_by_id)}
+          onSomeoneElse={() => {
+            setPayerFor({ ...paymentFor, checkIn: true });
+            setPaymentFor(null);
+          }}
           onCancel={() => setPaymentFor(null)}
-          onDone={(pay) => {
+          onDone={(pay, others) => {
             const { person, source } = paymentFor;
             setPaymentFor(null);
-            if (pay) queuePayment(person.id, pay);
-            record({ ...person, payment_status: pay ? 'paid' : 'due' }, source, { skipPayment: true, skipPrior: true, paidBy: pay ? pay.method : 'none' });
+            const ownDue = person.payment_status === 'due';
+            if (pay && ownDue) queuePayment(person.id, pay);
+            if (pay) others.forEach((id) => queuePayment(id, pay));
+            const also = others.map((id) => nameOf(id)).filter(Boolean);
+            const left = payingFor(person.id).filter((o) => !others.includes(o.id));
+            record({ ...person, payment_status: ownDue ? (pay ? 'paid' : 'due') : person.payment_status }, source, {
+              skipPayment: true,
+              skipPrior: true,
+              paidBy: pay ? pay.method : ownDue || left.length ? 'none' : undefined,
+              extra:
+                [
+                  also.length ? `Also paid for ${also.join(', ')}` : null,
+                  left.length ? `Still to pay for ${left.map((o) => `${o.first_name} ${o.last_name}`).join(', ')}` : null,
+                  !pay && ownDue ? 'No payment collected. Listed for follow-up.' : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || undefined,
+            });
+          }}
+        />
+      )}
+
+      {payerFor && (
+        <PayerSheet
+          courseId={state.event?.id || ''}
+          person={payerFor.person}
+          roster={state.roster}
+          by={state.deviceLabel}
+          online={online}
+          onCancel={() => setPayerFor(null)}
+          onSaved={(payerId) => {
+            const { person, source, checkIn } = payerFor;
+            setPayerFor(null);
+            setState((st) => ({ ...st, roster: st.roster.map((x) => (x.id === person.id ? { ...x, paid_by_id: payerId } : x)) }));
+            const who = payerId ? nameOf(payerId) : null;
+            const name = `${person.first_name} ${person.last_name}`;
+            if (checkIn) {
+              record({ ...person, paid_by_id: payerId }, source, {
+                skipPayment: true,
+                skipPrior: true,
+                paidBy: 'none',
+                extra: who ? `${who} will pay for them. You'll be asked to collect it when ${who} checks in.` : undefined,
+              });
+            } else {
+              show({
+                kind: 'ok',
+                title: who ? `${who} will pay for ${name}` : `${name} pays for themselves again`,
+                detail: who ? `You'll be asked to collect it when ${who} checks in, or use Record payment on ${who}.` : undefined,
+              });
+            }
           }}
         />
       )}
@@ -1531,6 +1621,116 @@ function NoteSheet({
   );
 }
 
+/** "Someone else will pay for them" (v58): pick the person at this event who
+ *  pays (e.g. their trustee). The desk is asked to collect it when that person
+ *  checks in, or from their Record payment. Needs internet. */
+function PayerSheet({
+  courseId,
+  person,
+  roster,
+  by,
+  online,
+  onCancel,
+  onSaved,
+}: {
+  courseId: string;
+  person: RosterPerson;
+  roster: RosterPerson[];
+  by: string;
+  online: boolean;
+  onCancel: () => void;
+  onSaved: (payerId: string | null) => void;
+}) {
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  // Same email first: often the trustee who registered them.
+  const email = (person.email || '').trim().toLowerCase();
+  const list = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    const others = roster.filter((r) => r.id !== person.id && !r.cancelled);
+    const hits = t
+      ? others.filter(
+          (r) =>
+            `${r.first_name} ${r.last_name}`.toLowerCase().includes(t) ||
+            `${r.last_name} ${r.first_name}`.toLowerCase().includes(t) ||
+            (t.length >= 3 && `${r.township || ''} ${r.organization || ''}`.toLowerCase().includes(t))
+        )
+      : email
+        ? others.filter((r) => (r.email || '').trim().toLowerCase() === email)
+        : [];
+    return hits.slice(0, 20);
+  }, [q, roster, person.id, email]);
+  const save = async (payerId: string | null) => {
+    setBusy(payerId || 'none');
+    setErr(null);
+    try {
+      const res = await fetch(`/api/scan/${courseId}/paid-by`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ registrant_id: person.id, payer_id: payerId, by }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Could not save');
+      onSaved(payerId);
+    } catch (e: any) {
+      setErr(e?.message === 'Failed to fetch' ? 'No connection. Try again when the phone is back online, or add a note instead.' : e.message);
+      setBusy(null);
+    }
+  };
+  return (
+    <Sheet title={`Who will pay for ${person.first_name} ${person.last_name}?`} onClose={onCancel}>
+      <div className="space-y-3">
+        {!online && <p className="text-base text-amber-700">This needs internet. The phone looks offline right now.</p>}
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          autoFocus
+          placeholder="Search name or township…"
+          className="w-full px-3 py-3 text-lg border border-gray-300 rounded-xl"
+        />
+        {!q.trim() && list.length > 0 && <p className="text-sm text-gray-500">Registered with the same email:</p>}
+        {q.trim() && !list.length && <p className="text-base text-gray-500">No one on this event&apos;s list matches.</p>}
+        <ul className="space-y-2">
+          {list.map((r) => (
+            <li key={r.id}>
+              <button
+                type="button"
+                disabled={!!busy}
+                onClick={() => save(r.id)}
+                className="w-full text-left px-4 py-3 rounded-xl border-2 border-[#1B2E5B] text-[#1B2E5B] disabled:opacity-50"
+              >
+                <span className="block text-xl font-bold">
+                  {busy === r.id ? 'Saving…' : `${r.first_name} ${r.last_name}`}
+                </span>
+                {(r.title || townshipLabel(r.township) || r.organization) && (
+                  <span className="block text-base text-gray-600">{[r.title, townshipLabel(r.township) || r.organization].filter(Boolean).join(' · ')}</span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {person.paid_by_id && (
+          <button
+            type="button"
+            disabled={!!busy}
+            onClick={() => save(null)}
+            className="w-full py-3 text-lg font-semibold border-2 border-gray-300 text-gray-700 rounded-xl disabled:opacity-50"
+          >
+            No one. They&apos;ll pay for themselves
+          </button>
+        )}
+        {err && <p className="text-base text-red-600">{err}</p>}
+        <p className="text-sm text-gray-500">
+          The person paying must be on this event&apos;s list. When they check in (or you use Record payment on them), you&apos;re
+          asked to collect for both.
+        </p>
+      </div>
+    </Sheet>
+  );
+}
+
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <div className="fixed inset-0 z-40 bg-black/40 flex items-end sm:items-center justify-center" onClick={onClose}>
@@ -1562,7 +1762,11 @@ function NameLookup({
   onSubstitute,
   onNote,
   onPay,
+  payingFor,
+  nameOf,
 }: {
+  payingFor: (id: string) => RosterPerson[];
+  nameOf: (id?: string | null) => string | null;
   roster: RosterPerson[];
   todays: ScanRecord[];
   mode: Mode;
@@ -1648,7 +1852,9 @@ function NameLookup({
             <ul className="divide-y-2 divide-gray-200">
               {matches.map((p) => {
                 const st = stateFor(p.id);
-                const owes = p.payment_status === 'due' || (p.prior_unpaid || []).length > 0;
+                const covers = payingFor(p.id);
+                const payer = p.payment_status === 'due' ? nameOf(p.paid_by_id) : null;
+                const owes = p.payment_status === 'due' || (p.prior_unpaid || []).length > 0 || covers.length > 0;
                 const action = 'w-full py-3.5 px-4 rounded-xl text-xl font-bold text-left border-2 bg-white border-[#1B2E5B] text-[#1B2E5B]';
                 return (
                   <li key={p.id} className="py-4">
@@ -1690,6 +1896,12 @@ function NameLookup({
                       </div>
                     )}
                     {p.in_place_of && <div className="mt-1 text-lg font-semibold text-amber-700">In place of {p.in_place_of}</div>}
+                    {payer && <div className="mt-1 text-lg font-semibold text-amber-700">{payer} will pay for them</div>}
+                    {covers.length > 0 && (
+                      <div className="mt-1 text-lg font-semibold text-red-700">
+                        Paying for {covers.map((c) => `${c.first_name} ${c.last_name}`).join(', ')}
+                      </div>
+                    )}
                     {p.email && (
                       <div className="mt-2 flex items-center gap-2">
                         <span className="flex-1 min-w-0 text-lg text-gray-700 break-all">{p.email}</span>

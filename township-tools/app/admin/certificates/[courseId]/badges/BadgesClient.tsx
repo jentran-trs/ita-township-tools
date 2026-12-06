@@ -1024,7 +1024,7 @@ function PrintFileRow({
           title={f.printed_at ? `Printed ${printedWhen(f.printed_at)}${f.printed_by ? ` by ${f.printed_by}` : ''}` : 'Not printed yet'}
           aria-label={`Printed: ${f.file_name}`}
         />
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1">
           {f.download_url ? (
             <a href={f.download_url} className="font-medium hover:underline [overflow-wrap:anywhere]">
               {f.file_name}
@@ -1032,21 +1032,21 @@ function PrintFileRow({
           ) : (
             <span className="font-medium [overflow-wrap:anywhere]">{f.file_name}</span>
           )}
-          <span className="text-xs text-gray-500 ml-2 whitespace-nowrap">
+          {f.preview_url && printKind(f.file_name) && (
+            <button
+              type="button"
+              onClick={onPreview}
+              className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold border border-gray-300 dark:border-gray-700 rounded-md hover:bg-gray-50 dark:hover:bg-gray-800"
+              title="Preview this file"
+            >
+              <Eye className="w-3.5 h-3.5" /> Preview
+            </button>
+          )}
+          <span className="text-xs text-gray-500 whitespace-nowrap">
             {fileSize(f.size_bytes)}
             {f.printed_at && <span className="text-green-700 dark:text-green-400 font-semibold"> · Printed {printedWhen(f.printed_at)}</span>}
           </span>
         </div>
-        {f.preview_url && printKind(f.file_name) && (
-          <button
-            type="button"
-            onClick={onPreview}
-            className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold border border-gray-300 dark:border-gray-700 rounded-md hover:bg-gray-50 dark:hover:bg-gray-800 flex-shrink-0"
-            title="Preview this file"
-          >
-            <Eye className="w-3.5 h-3.5" /> Preview
-          </button>
-        )}
         <button type="button" onClick={onRemove} className="text-red-600 hover:text-red-700 flex-shrink-0" aria-label={`Remove ${f.file_name}`} title="Remove">
           <Trash2 className="w-4 h-4" />
         </button>
@@ -1058,7 +1058,7 @@ function PrintFileRow({
           onChange={(e) => setNotes(e.target.value)}
           onKeyDown={onEnter}
           placeholder="Notes for the printer (e.g. color, staple)"
-          className={inputCls + ' flex-1 min-w-[12rem] py-1.5'}
+          className={inputCls + ' w-64 max-w-full py-1.5'}
           aria-label={`Notes for ${f.file_name}`}
         />
         <label className="flex items-center gap-1.5">

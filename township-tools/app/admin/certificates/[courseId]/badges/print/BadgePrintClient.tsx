@@ -73,6 +73,11 @@ export function BadgePrintClient({
     Object.fromEntries(allBadges.filter((b) => b.printedAt).map((b) => [b.id, { at: b.printedAt!, by: b.printedBy ?? null }]))
   );
   const unprintedCount = allBadges.filter((b) => !printed[b.id]).length;
+  // " · all printed" / " · 2 of 6 printed" after a choice in Which badges.
+  const printedNote = (list: BadgeData[]) => {
+    const n = list.filter((b) => printed[b.id]).length;
+    return !n ? '' : n === list.length ? ' · all printed' : ` · ${n} of ${list.length} printed`;
+  };
   useEffect(() => {
     // Blank badges are never reopened from the address bar (an old link or a
     // bookmark), only picked on purpose in Which badges.
@@ -244,23 +249,46 @@ export function BadgePrintClient({
               <label className="block my-2">
                 <span className="block font-medium mb-1">Which badges</span>
                 <select value={batch} onChange={(e) => chooseBatch(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white">
-                  <option value="all">All badges ({allBadges.length})</option>
+                  <option value="all">All badges ({allBadges.length}){printedNote(allBadges)}</option>
                   {Object.keys(printed).length > 0 && <option value="unprinted">Not printed yet ({unprintedCount})</option>}
                   {batches.days.map(([d, n]) => (
                     <option key={d} value={d}>
-                      Added {dayName(d)} ({n})
+                      Added {dayName(d)} ({n}){printedNote(allBadges.filter((b) => !b.isWalkIn && b.addedOn === d))}
                     </option>
                   ))}
-                  {batches.walkIns > 0 && <option value="walkin">Walk-ins ({batches.walkIns})</option>}
-                  <option value="blank-attendee">Blank badges · Attendee</option>
-                  <option value="blank-sponsor">Blank badges · Sponsor</option>
+                  {batches.walkIns > 0 && (
+                    <option value="walkin">
+                      Walk-ins ({batches.walkIns}){printedNote(allBadges.filter((b) => b.isWalkIn))}
+                    </option>
+                  )}
+                  {/* Only while blank badges are being printed (picked below). */}
+                  {isBlank && <option value={batch}>{batch === 'blank-sponsor' ? 'Blank badges · Sponsor' : 'Blank badges · Attendee'}</option>}
                 </select>
                 <span className="block text-xs text-gray-500 mt-1">
-                  To print only new people, pick Not printed yet (or the day they were added). Blank badges have only the
-                  Attendee/Sponsor bar, for walk-ins: stick their NIIMBOT label in the middle.
+                  To print only new people, pick Not printed yet (or the day they were added).
                 </span>
               </label>
             )}
+            <details className="mb-2 text-sm" open={isBlank}>
+              <summary className="cursor-pointer text-gray-600">Blank badges for walk-ins</summary>
+              <p className="text-xs text-gray-500 mt-1">Only the Attendee/Sponsor bar is printed; stick the walk-in&apos;s NIIMBOT label in the middle.</p>
+              <div className="flex flex-wrap gap-2 mt-2">
+                {isBlank ? (
+                  <button type="button" onClick={() => chooseBatch('all')} className="px-3 py-1.5 font-semibold bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
+                    Back to name badges
+                  </button>
+                ) : (
+                  <>
+                    <button type="button" onClick={() => chooseBatch('blank-attendee')} className="px-3 py-1.5 font-semibold bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
+                      Blank Attendee badges
+                    </button>
+                    <button type="button" onClick={() => chooseBatch('blank-sponsor')} className="px-3 py-1.5 font-semibold bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
+                      Blank Sponsor badges
+                    </button>
+                  </>
+                )}
+              </div>
+            </details>
             {isBlank && (
               <label className="block mb-2">
                 <span className="block font-medium mb-1">Sheets of blank badges (8 per sheet)</span>

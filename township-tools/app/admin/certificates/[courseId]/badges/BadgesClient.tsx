@@ -2997,7 +2997,7 @@ function MarkPaidForm({ registrantId, onDone }: { registrantId: string; onDone: 
       <select value={method} onChange={(e) => setMethod(e.target.value as any)} className={inputCls + ' block w-full min-w-0 text-xs'}>
         <option value="admin">Paid (matched in AMO)</option>
         <option value="check">Paid by check</option>
-        <option value="card">Paid by credit card</option>
+        <option value="card">Paid by card via Square</option>
         <option value="waived">Waive fee</option>
       </select>
       {err && <div className="text-xs text-red-600">{err}</div>}

@@ -1217,7 +1217,7 @@ function FinishWalkInSheet({
             <legend className="text-xl font-bold mb-1">Payment</legend>
             {([
               ['check', 'Paid by check'],
-              ['card', 'Paid by credit card'],
+              ['card', 'Paid by card via Square'],
               ['amo', 'Paid in AMO'],
               ['none', 'Not paid yet (listed for follow-up)'],
             ] as const).map(([v, label]) => (
@@ -1862,7 +1862,7 @@ function WalkInSheet({
             <legend className="text-xl font-bold mb-1">Payment</legend>
             {([
               ['check', 'Paid by check'],
-              ['card', 'Paid by credit card'],
+              ['card', 'Paid by card via Square'],
               ['amo', 'Paid in AMO'],
               ['none', 'Not paid yet (listed for follow-up)'],
             ] as const).map(([v, label]) => (

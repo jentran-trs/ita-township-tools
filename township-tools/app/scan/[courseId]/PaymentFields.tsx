@@ -7,17 +7,17 @@ import { Check, Copy, CreditCard, FileCheck2, Globe, StickyNote, UserCheck, X } 
 // photos or check/card details, since those are sensitive.
 export type DoorPayment = { method: 'check' | 'card' | 'amo' };
 
-/** "Paid by check" / "Paid by credit card" / "Paid in AMO". */
+/** "Paid by check" / "Paid by card via Square" / "Paid in AMO". */
 export const DOOR_METHOD_LABEL: Record<DoorPayment['method'], string> = {
   check: 'Paid by check',
-  card: 'Paid by credit card',
+  card: 'Paid by card via Square',
   amo: 'Paid in AMO',
 };
 
 const money = (n: number | null | undefined) => (n == null ? '' : `$${Number(n).toFixed(2)}`);
 
 /**
- * Shown when someone who owes checks in: paid by check, paid by credit card,
+ * Shown when someone who owes checks in: paid by check, paid by card via Square,
  * or check in without payment (they're then listed for Jen's follow-up).
  */
 export function PaymentSheet({
@@ -55,7 +55,7 @@ export function PaymentSheet({
           <DeskNote note={note} />
           <EmailCopy email={email} />
           <BigChoice icon={<FileCheck2 className="w-6 h-6" />} label="Paid by check" onClick={() => onDone({ method: 'check' })} />
-          <BigChoice icon={<CreditCard className="w-6 h-6" />} label="Paid by credit card" onClick={() => onDone({ method: 'card' })} />
+          <BigChoice icon={<CreditCard className="w-6 h-6" />} label="Paid by card via Square" onClick={() => onDone({ method: 'card' })} />
           <BigChoice
             icon={<Globe className="w-6 h-6" />}
             label="Paid in AMO"
@@ -159,7 +159,7 @@ export function PriorDebtSheet({
             </p>
           )}
           <BigChoice icon={<FileCheck2 className="w-6 h-6" />} label="Collected by check" onClick={() => onDone({ method: 'check' })} />
-          <BigChoice icon={<CreditCard className="w-6 h-6" />} label="Collected by credit card" onClick={() => onDone({ method: 'card' })} />
+          <BigChoice icon={<CreditCard className="w-6 h-6" />} label="Collected by card via Square" onClick={() => onDone({ method: 'card' })} />
           <BigChoice icon={<Globe className="w-6 h-6" />} label="Already paid in AMO" onClick={() => onDone({ method: 'amo' })} />
           {!paymentOnly && (
             <BigChoice

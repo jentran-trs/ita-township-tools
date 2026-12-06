@@ -150,11 +150,11 @@ export function PrintFilesList({ api }: { api: string }) {
       </div>
       <ul className="divide-y divide-gray-100 border border-gray-100 rounded-lg">
         {files.map((f) => (
-          <li key={f.id} className={`px-3 py-2.5 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 ${f.printed_at ? 'bg-green-50' : ''}`}>
+          <li key={f.id} className={`px-3 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 ${f.printed_at ? 'bg-green-50' : ''}`}>
             <FileText className="w-5 h-5 text-gray-400 flex-shrink-0 self-start sm:self-center" />
-            {/* Phones: the name gets the full width; the buttons wrap onto their own row below. */}
-            <div className="flex-1 min-w-0 basis-[calc(100%-2rem)] sm:basis-auto">
-              <div className="font-medium break-all sm:break-words">{f.file_name}</div>
+            {/* The name keeps at least 13rem; when the column is narrower the buttons wrap onto their own row below. */}
+            <div className="flex-1 min-w-[13rem]">
+              <div className="font-medium [overflow-wrap:anywhere]">{f.file_name}</div>
               <div className="text-xs text-gray-500">
                 <strong className="text-red-600 text-sm">
                   {f.copies} cop{f.copies === 1 ? 'y' : 'ies'}
@@ -165,7 +165,7 @@ export function PrintFilesList({ api }: { api: string }) {
               </div>
               {f.notes && <div className="mt-1 text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-2 py-1 whitespace-pre-wrap">Note: {f.notes}</div>}
             </div>
-            <div className="flex items-center gap-2 sm:gap-3 pl-8 sm:pl-0 flex-shrink-0">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             {f.download_url && printKind(f.file_name) && (
               <button
                 type="button"

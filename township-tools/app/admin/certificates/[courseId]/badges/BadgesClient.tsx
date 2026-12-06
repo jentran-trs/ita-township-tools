@@ -230,8 +230,9 @@ export function BadgesClient({
     }
     // Registrants and Attendance are now one tab (Attendees).
     if (t === 'registrants') t = 'attendance';
-    const needsSetup = !course.badge_checkin_enabled || !hasPeople;
-    if (needsSetup && t !== 'settings') t = 'setup';
+    // Badges off: Setup. No one imported yet: Attendees, where the import is.
+    if (!course.badge_checkin_enabled && t !== 'settings') t = 'setup';
+    else if (course.badge_checkin_enabled && !hasPeople && t !== 'settings' && t !== 'setup') t = 'attendance';
     // Hash links (#attendance) are one-off; clear so a refresh uses the remembered tab.
     if (hash) history.replaceState(null, '', window.location.pathname + window.location.search);
     setTabState(t || 'attendance');
@@ -271,8 +272,8 @@ export function BadgesClient({
     setTab('attendance');
   };
   const TABS: { id: Tab; label: string; badge?: number; disabled?: boolean }[] = [
-    { id: 'setup', label: 'Setup & import' },
-    { id: 'attendance', label: `Attendees (${registrants.length})`, badge: stats.review || undefined, disabled: !enabled || !hasPeople },
+    { id: 'setup', label: 'Setup' },
+    { id: 'attendance', label: `Attendees (${registrants.length})`, badge: stats.review || undefined, disabled: !enabled },
     { id: 'certificates', label: 'Certificates', disabled: !enabled || !hasPeople },
     ...(settingsTab ? [{ id: 'settings' as Tab, label: 'Course settings' }] : []),
   ];
@@ -372,7 +373,7 @@ export function BadgesClient({
           {!enabled && (
             <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 text-blue-900 dark:text-blue-200 text-sm rounded-lg px-4 py-3">
               Tick <strong>Use badges and QR check-in for this course</strong> and click <strong>Save settings</strong>. Then
-              you can import registrants here, print badges, and scan people in and out, and issue certificates from
+              you can import registrants on the Attendees tab, print badges, scan people in and out, and issue certificates from
               attendance.{manualHref && (
                 <>
                   {' '}
@@ -385,21 +386,22 @@ export function BadgesClient({
               )}
             </div>
           )}
-          {enabled && (
-            <ImportCard
-              courseId={courseId}
-              onImported={() => {
-                load();
-                goAttendance('all');
-              }}
-            />
-          )}
           {enabled && hasPeople && (
             <BadgesPrintedLine courseId={courseId} registrants={registrants} onShowUnprinted={() => goAttendance('unprinted')} />
           )}
           {enabled && <SponsorTentsCard course={course} onSaved={load} />}
           {enabled && <PrintFilesCard courseId={courseId} />}
         </div>
+      )}
+      {tab === 'attendance' && enabled && (
+        <ImportSection
+          courseId={courseId}
+          startOpen={!hasPeople}
+          onImported={() => {
+            load();
+            setAttFilter('all');
+          }}
+        />
       )}
       {tab === 'attendance' && enabled && hasPeople && (
         <AttendanceCard
@@ -1396,6 +1398,39 @@ function FilePreview({ file, onClose }: { file: AdminPrintFile; onClose: () => v
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Attendees tab: Import registrants, open when nobody is on the list yet,
+ *  otherwise behind a button so the list keeps its room. */
+function ImportSection({ courseId, startOpen, onImported }: { courseId: string; startOpen: boolean; onImported: () => void }) {
+  const [open, setOpen] = useState(startOpen);
+  useEffect(() => {
+    if (startOpen) setOpen(true);
+  }, [startOpen]);
+  if (!open)
+    return (
+      <div className="mb-3 flex justify-end">
+        <button type="button" onClick={() => setOpen(true)} className={btn + ' bg-emerald-600 text-white hover:bg-emerald-700'}>
+          <FileUp className="w-4 h-4" /> Import registrants
+        </button>
+      </div>
+    );
+  return (
+    <div className="mb-4 relative">
+      {!startOpen && (
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="absolute top-3 right-3 text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"
+          aria-label="Close import"
+          title="Close"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      )}
+      <ImportCard courseId={courseId} onImported={onImported} />
     </div>
   );
 }

@@ -32,7 +32,11 @@ export type BadgeData = {
   printedBy?: string | null;
 };
 
+export type BlankPrinted = { at: string; by: string | null; sheets: number };
+
 export type BadgeEvent = {
+  // Blank badges marked printed on the print page (v55).
+  blankPrinted?: { attendee?: BlankPrinted; sponsor?: BlankPrinted } | null;
   name: string;
   tagline: string | null;
   dates: string; // "December 9–10, 2026"

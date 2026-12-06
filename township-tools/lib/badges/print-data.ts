@@ -23,7 +23,7 @@ export async function loadBadgePrintData(
   const supabase = createServerSupabaseClient();
   const { data: course } = await supabase
     .from('cert_courses')
-    .select('id, name, course_date, course_end_date, event_start_time, event_end_time, badge_tagline, logo_url, badge_sponsor_logo_url, badge_sponsor_name')
+    .select('id, name, course_date, course_end_date, event_start_time, event_end_time, badge_tagline, logo_url, badge_sponsor_logo_url, badge_sponsor_name, blank_badges_printed')
     .eq('id', courseId)
     .maybeSingle();
   if (!course) return null;
@@ -83,6 +83,7 @@ export async function loadBadgePrintData(
     // Name Badge sponsor (v51), optional.
     sponsorLogoUrl: (course as any).badge_sponsor_logo_url || null,
     sponsorName: (course as any).badge_sponsor_name || null,
+    blankPrinted: (course as any).blank_badges_printed || null,
   };
   return { event, badges };
 }
@@ -98,4 +99,23 @@ export async function setBadgesPrinted(supabase: any, courseId: string, ids: str
     .in('id', clean)
     .select('id');
   return { error, count: (data || []).length };
+}
+
+/** Mark blank Attendee/Sponsor badges printed (or not) for the event (v55). */
+export async function setBlankBadgesPrinted(
+  supabase: any,
+  courseId: string,
+  kind: 'attendee' | 'sponsor',
+  printed: boolean,
+  sheets: number,
+  by: string
+) {
+  const { data: course, error: rErr } = await supabase.from('cert_courses').select('blank_badges_printed').eq('id', courseId).maybeSingle();
+  if (rErr) return { error: rErr, value: null };
+  if (!course) return { error: { message: 'Event not found' }, value: null };
+  const value = { ...(course.blank_badges_printed || {}) };
+  if (printed) value[kind] = { at: new Date().toISOString(), by: by.slice(0, 80), sheets: Math.max(1, Math.min(50, Math.round(sheets) || 1)) };
+  else delete value[kind];
+  const { error } = await supabase.from('cert_courses').update({ blank_badges_printed: Object.keys(value).length ? value : null }).eq('id', courseId);
+  return { error, value };
 }

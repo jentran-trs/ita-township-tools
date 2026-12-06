@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Copy, Loader2, Printer } from 'lucide-react';
-import { BadgeBack, BadgeData, BadgeEvent, BadgeFront } from '@/components/badges/Badge';
+import { BadgeBack, BadgeData, BadgeEvent, BadgeFront, BlankPrinted } from '@/components/badges/Badge';
 import { PrintFilesList } from '@/components/badges/PrintFilesList';
 
 // Avery 5390: letter sheet, 2 x 4 inserts of 3.5" x 2.25", no gaps,
@@ -73,6 +73,12 @@ export function BadgePrintClient({
     Object.fromEntries(allBadges.filter((b) => b.printedAt).map((b) => [b.id, { at: b.printedAt!, by: b.printedBy ?? null }]))
   );
   const unprintedCount = allBadges.filter((b) => !printed[b.id]).length;
+  // Blank badges marked printed (v55), kept on the event.
+  const [blankPrinted, setBlankPrinted] = useState<{ attendee?: BlankPrinted; sponsor?: BlankPrinted }>(event.blankPrinted || {});
+  const blankNote = (kind: 'attendee' | 'sponsor') => {
+    const b = blankPrinted[kind];
+    return b ? ` · ${b.sheets} sheet${b.sheets === 1 ? '' : 's'} printed` : '';
+  };
   // " · all printed" / " · 2 of 6 printed" after a choice in Which badges.
   const printedNote = (list: BadgeData[]) => {
     const n = list.filter((b) => printed[b.id]).length;
@@ -261,34 +267,15 @@ export function BadgePrintClient({
                       Walk-ins ({batches.walkIns}){printedNote(allBadges.filter((b) => b.isWalkIn))}
                     </option>
                   )}
-                  {/* Only while blank badges are being printed (picked below). */}
-                  {isBlank && <option value={batch}>{batch === 'blank-sponsor' ? 'Blank badges · Sponsor' : 'Blank badges · Attendee'}</option>}
+                  <option value="blank-attendee">Blank badges · Attendee{blankNote('attendee')}</option>
+                  <option value="blank-sponsor">Blank badges · Sponsor{blankNote('sponsor')}</option>
                 </select>
                 <span className="block text-xs text-gray-500 mt-1">
-                  To print only new people, pick Not printed yet (or the day they were added).
+                  To print only new people, pick Not printed yet (or the day they were added). Blank badges have only the
+                  Attendee/Sponsor bar, for walk-ins: stick their NIIMBOT label in the middle.
                 </span>
               </label>
             )}
-            <details className="mb-2 text-sm" open={isBlank}>
-              <summary className="cursor-pointer text-gray-600">Blank badges for walk-ins</summary>
-              <p className="text-xs text-gray-500 mt-1">Only the Attendee/Sponsor bar is printed; stick the walk-in&apos;s NIIMBOT label in the middle.</p>
-              <div className="flex flex-wrap gap-2 mt-2">
-                {isBlank ? (
-                  <button type="button" onClick={() => chooseBatch('all')} className="px-3 py-1.5 font-semibold bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
-                    Back to name badges
-                  </button>
-                ) : (
-                  <>
-                    <button type="button" onClick={() => chooseBatch('blank-attendee')} className="px-3 py-1.5 font-semibold bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
-                      Blank Attendee badges
-                    </button>
-                    <button type="button" onClick={() => chooseBatch('blank-sponsor')} className="px-3 py-1.5 font-semibold bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
-                      Blank Sponsor badges
-                    </button>
-                  </>
-                )}
-              </div>
-            </details>
             {isBlank && (
               <label className="block mb-2">
                 <span className="block font-medium mb-1">Sheets of blank badges (8 per sheet)</span>
@@ -321,6 +308,15 @@ export function BadgePrintClient({
               <Printer className="w-4 h-4" /> Print 2-sided
             </button>
           </div>
+          {printedApi && isBlank && (
+            <MarkBlankPrinted
+              api={printedApi}
+              kind={batch === 'blank-sponsor' ? 'sponsor' : 'attendee'}
+              sheets={blankSheets}
+              current={blankPrinted[batch === 'blank-sponsor' ? 'sponsor' : 'attendee']}
+              onSaved={(v) => setBlankPrinted(v || {})}
+            />
+          )}
           {printedApi && !isBlank && (
             <MarkPrinted api={printedApi} badges={badges} printed={printed} setPrinted={setPrinted} unprintedView={batch === 'unprinted'} />
           )}
@@ -516,6 +512,74 @@ function MarkPrinted({
       <p className="text-xs text-gray-500">
         After printing, mark them so the next new list shows up under <strong>Not printed yet</strong> in Which badges.
       </p>
+    </div>
+  );
+}
+
+/** "Mark these blank badges as printed" (v55): saved on the event with the number of sheets. */
+function MarkBlankPrinted({
+  api,
+  kind,
+  sheets,
+  current,
+  onSaved,
+}: {
+  api: string;
+  kind: 'attendee' | 'sponsor';
+  sheets: number;
+  current?: BlankPrinted;
+  onSaved: (v: { attendee?: BlankPrinted; sponsor?: BlankPrinted } | null) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const label = kind === 'sponsor' ? 'Sponsor' : 'Attendee';
+  const save = async (printed: boolean) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch(api, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ blank: kind, printed, sheets }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Could not save');
+      onSaved(json.blankPrinted);
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const when = (iso: string) =>
+    new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
+  return (
+    <div className="space-y-1.5">
+      {current ? (
+        <p className="flex flex-wrap items-center gap-x-2 font-semibold text-green-700">
+          <CheckCircle2 className="w-5 h-5" />
+          Blank {label} badges marked printed: {current.sheets} sheet{current.sheets === 1 ? '' : 's'}
+          <span className="font-normal text-gray-600">
+            ({when(current.at)}
+            {current.by ? ` by ${current.by}` : ''})
+          </span>
+          <button type="button" disabled={busy} onClick={() => save(false)} className="font-semibold text-gray-700 underline hover:text-gray-900 disabled:opacity-50">
+            Undo
+          </button>
+        </p>
+      ) : (
+        <button
+          type="button"
+          onClick={() => save(true)}
+          disabled={busy}
+          className="inline-flex items-center gap-2 px-4 py-2 font-semibold bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50"
+        >
+          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+          Mark {sheets} sheet{sheets === 1 ? '' : 's'} of blank {label} badges as printed
+        </button>
+      )}
+      {err && <p className="text-red-600">{err}</p>}
     </div>
   );
 }

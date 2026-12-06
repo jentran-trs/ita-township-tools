@@ -74,7 +74,10 @@ export function BadgePrintClient({
   );
   const unprintedCount = allBadges.filter((b) => !printed[b.id]).length;
   useEffect(() => {
-    const v = new URLSearchParams(window.location.search).get('added');
+    // Blank badges are never reopened from the address bar (an old link or a
+    // bookmark), only picked on purpose in Which badges.
+    const raw = new URLSearchParams(window.location.search).get('added');
+    const v = raw && !raw.startsWith('blank') ? raw : null;
     if (v) setBatch(v);
     // Some already printed: start with just the ones still to print.
     else if (Object.keys(printed).length && unprintedCount) setBatch('unprinted');
@@ -120,7 +123,7 @@ export function BadgePrintClient({
     setBatch(v);
     try {
       const u = new URL(window.location.href);
-      if (v === 'all') u.searchParams.delete('added');
+      if (v === 'all' || v.startsWith('blank')) u.searchParams.delete('added');
       else u.searchParams.set('added', v);
       window.history.replaceState(null, '', u.toString());
     } catch {}

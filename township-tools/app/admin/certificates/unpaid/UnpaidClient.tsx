@@ -23,7 +23,10 @@ type Row = {
   attended: boolean;
 };
 
-type Person = { key: string; name: string; email: string; place: string; debts: Row[]; total: number };
+// One email (or name) to collect from. A trustee may have registered staff
+// under their own email, so one entry can hold several people at one event:
+// `events` counts events, `names` the people.
+type Person = { key: string; name: string; email: string; place: string; debts: Row[]; total: number; events: number; names: string[] };
 
 const money = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const METHODS: [string, string][] = [
@@ -70,23 +73,32 @@ export function UnpaidClient() {
         place: [townshipLabel(r.township), r.county ? `${r.county} County` : null].filter(Boolean).join(', ') || r.organization || '',
         debts: [],
         total: 0,
+        events: 0,
+        names: [],
       };
       p.debts.push(r);
       p.total += r.balance_due || 0;
       m.set(key, p);
     });
-    return Array.from(m.values()).sort((a, b) => b.debts.length - a.debts.length || b.total - a.total || a.name.localeCompare(b.name));
+    const list = Array.from(m.values());
+    list.forEach((p) => {
+      p.events = new Set(p.debts.map((d) => d.course_id)).size;
+      p.names = Array.from(new Set(p.debts.map((d) => `${d.first_name} ${d.last_name}`.trim())));
+      // Each event's people together, by name.
+      p.debts.sort((a, b) => b.course_date.localeCompare(a.course_date) || a.course_id.localeCompare(b.course_id) || a.last_name.localeCompare(b.last_name));
+    });
+    return list.sort((a, b) => b.events - a.events || b.total - a.total || a.name.localeCompare(b.name));
   }, [rows]);
 
   const q = query.trim().toLowerCase();
   const shown = people.filter(
     (p) =>
-      (!onlyRepeat || p.debts.length > 1) &&
+      (!onlyRepeat || p.events > 1) &&
       (!onlyCame || p.debts.some((d) => d.attended)) &&
-      (!q || `${p.name} ${p.email} ${p.place} ${p.debts.map((d) => d.course_name).join(' ')}`.toLowerCase().includes(q))
+      (!q || `${p.names.join(' ')} ${p.email} ${p.place} ${p.debts.map((d) => d.course_name).join(' ')}`.toLowerCase().includes(q))
   );
   const totalOwed = shown.reduce((n, p) => n + p.total, 0);
-  const repeatCount = people.filter((p) => p.debts.length > 1).length;
+  const repeatCount = people.filter((p) => p.events > 1).length;
 
   const markPaid = async (d: Row, method: string) => {
     if (!method) return;
@@ -160,7 +172,9 @@ export function UnpaidClient() {
     <div className="space-y-4">
       <p className="text-sm text-gray-600 dark:text-gray-400">
         Everyone whose registration is still unpaid, at any event (the latest one included). People are matched across
-        events by email, or by first and last name when there&apos;s no email. Cancelled registrations aren&apos;t counted.
+        events by email, or by first and last name when there&apos;s no email. When someone registered other people under
+        their email (e.g. a trustee and staff), they&apos;re listed together, each by name. Cancelled registrations
+        aren&apos;t counted.
         Amounts come from AMO&apos;s balance due, or the event&apos;s registration fee; click an amount to change it for that
         person (e.g. a sponsor).
       </p>
@@ -224,7 +238,7 @@ export function UnpaidClient() {
               <thead>
                 <tr className="text-left text-gray-500 border-b border-gray-200 dark:border-gray-800">
                   <th className="py-2 pr-3">Person</th>
-                  <th className="py-2 pr-3">Unpaid events</th>
+                  <th className="py-2 pr-3">Unpaid</th>
                   <th className="py-2 pr-3 text-right">Total owed</th>
                 </tr>
               </thead>
@@ -233,11 +247,14 @@ export function UnpaidClient() {
                   <tr key={p.key} className="border-b border-gray-100 dark:border-gray-800 align-top">
                     <td className="py-3 pr-3 min-w-[14rem]">
                       <div className="font-semibold">{p.name}</div>
+                      {p.names.length > 1 && (
+                        <div className="text-xs text-gray-600 dark:text-gray-400">Registered {p.names.length} people with this email</div>
+                      )}
                       {p.place && <div className="text-xs text-gray-500">{p.place}</div>}
                       {p.email ? <div className="text-xs text-gray-500 break-all">{p.email}</div> : <div className="text-xs text-amber-700">No email</div>}
-                      {p.debts.length > 1 && (
+                      {p.events > 1 && (
                         <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-xs font-bold bg-red-600 text-white">
-                          {p.debts.length} events unpaid
+                          {p.events} events unpaid
                         </span>
                       )}
                     </td>
@@ -245,6 +262,11 @@ export function UnpaidClient() {
                       <ul className="space-y-2">
                         {p.debts.map((d) => (
                           <li key={d.registrant_id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            {p.names.length > 1 && (
+                              <span className="font-semibold min-w-[9rem]">
+                                {d.first_name} {d.last_name}
+                              </span>
+                            )}
                             <Link href={`/admin/certificates/${d.course_id}#attendance`} className="font-medium hover:underline">
                               {d.course_name}
                             </Link>
@@ -272,7 +294,7 @@ export function UnpaidClient() {
                                 value=""
                                 onChange={(e) => markPaid(d, e.target.value)}
                                 className="text-xs px-2 py-1 border border-gray-300 dark:border-gray-700 rounded-md bg-white dark:bg-gray-950"
-                                aria-label={`Mark ${p.name} paid for ${d.course_name}`}
+                                aria-label={`Mark ${d.first_name} ${d.last_name} paid for ${d.course_name}`}
                               >
                                 <option value="">Mark paid…</option>
                                 {METHODS.map(([v, label]) => (

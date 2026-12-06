@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import QRCode from 'qrcode';
-import { Camera, Check, CheckCircle2, CloudOff, Copy, LogIn, LogOut, QrCode, RefreshCw, RotateCw, Search, StickyNote, Tablet, UserPlus, X, XCircle, AlertTriangle } from 'lucide-react';
+import { Camera, Flashlight, SwitchCamera, Check, CheckCircle2, CloudOff, Copy, LogIn, LogOut, QrCode, RefreshCw, RotateCw, Search, StickyNote, Tablet, UserPlus, X, XCircle, AlertTriangle } from 'lucide-react';
 import { easternDate, easternTime } from '@/lib/badges/attendance';
 import { isBadgeToken } from '@/lib/badges/token';
 import { extraOrganization, townshipLabel } from '@/lib/certificates/township';
@@ -1141,11 +1141,56 @@ function ResultCard({ result, onUndo }: { result: Result; onUndo?: () => void })
 
 /* ───────────────────────────── Camera ───────────────────────────── */
 
+// Phones with several back cameras (most Samsung Galaxy models) often hand the browser
+// the ultra-wide or a lens that can't focus up close for "environment", so badges look
+// small and blurry. Prefer the main back camera, let the desk switch lenses, and
+// remember the choice on this phone.
+const CAMERA_KEY = 'tt_scanner_camera';
+const savedCamera = () => {
+  try {
+    return localStorage.getItem(CAMERA_KEY) || '';
+  } catch {
+    return '';
+  }
+};
+const saveCamera = (id: string) => {
+  try {
+    localStorage.setItem(CAMERA_KEY, id);
+  } catch {}
+};
+
+async function backCameras(): Promise<MediaDeviceInfo[]> {
+  const all = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+  const back = all.filter((d) => /back|rear|environment|world/i.test(d.label));
+  const list = back.length ? back : all;
+  // Android labels look like "camera2 0, facing back": the lowest number is the main lens.
+  const num = (d: MediaDeviceInfo) => {
+    const m = d.label.match(/camera2?\s*(\d+)/i);
+    return m ? Number(m[1]) : 99;
+  };
+  return [...list].sort((x, y) => num(x) - num(y));
+}
+
+type Detector = { detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]> };
+let nativeDetector: Detector | null | undefined;
+async function getNativeDetector(): Promise<Detector | null> {
+  if (nativeDetector !== undefined) return nativeDetector;
+  nativeDetector = null;
+  try {
+    const BD = (window as any).BarcodeDetector;
+    if (BD && (await BD.getSupportedFormats?.())?.includes('qr_code')) nativeDetector = new BD({ formats: ['qr_code'] });
+  } catch {}
+  return nativeDetector ?? null;
+}
+
 function CameraView({ paused, onCode, onStart, mode }: { paused: boolean; onCode: (code: string) => void; onStart: () => void; mode: Mode }) {
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const [status, setStatus] = useState<'idle' | 'starting' | 'running' | 'denied' | 'error'>('idle');
+  const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
+  const [cameraId, setCameraId] = useState('');
+  const [torch, setTorch] = useState<boolean | null>(null); // null = phone has no light
   const onCodeRef = useRef(onCode);
   onCodeRef.current = onCode;
 
@@ -1154,51 +1199,112 @@ function CameraView({ paused, onCode, onStart, mode }: { paused: boolean; onCode
     stream.current = null;
   }, []);
 
+  const open = useCallback(async (deviceId?: string) => {
+    const size = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+    // Many Android phones can't open a second camera while one is running.
+    stop();
+    const s = await navigator.mediaDevices.getUserMedia({
+      video: deviceId ? { deviceId: { exact: deviceId }, ...size } : { facingMode: { ideal: 'environment' }, ...size },
+      audio: false,
+    });
+    stream.current = s;
+    const track = s.getVideoTracks()[0];
+    // Keep refocusing as badges move closer and further away.
+    try {
+      const caps: any = track.getCapabilities?.() || {};
+      if (caps.focusMode?.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as any] });
+      setTorch(caps.torch ? false : null);
+    } catch {
+      setTorch(null);
+    }
+    if (video.current) {
+      video.current.srcObject = s;
+      await video.current.play();
+    }
+    return track.getSettings().deviceId || '';
+  }, [stop]);
+
   const start = useCallback(async () => {
     onStart();
     setStatus('starting');
     try {
-      const s = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false,
-      });
-      stream.current = s;
-      if (video.current) {
-        video.current.srcObject = s;
-        await video.current.play();
+      let id = await open(savedCamera() || undefined).catch(() => open());
+      // Labels are only readable once the camera is allowed, so pick the main lens now.
+      const list = await backCameras().catch(() => []);
+      setCameras(list);
+      if (!savedCamera() && list.length > 1 && list[0].deviceId && list[0].deviceId !== id) {
+        id = await open(list[0].deviceId).catch(() => open(id));
       }
+      setCameraId(id);
       setStatus('running');
     } catch (e: any) {
       setStatus(e?.name === 'NotAllowedError' ? 'denied' : 'error');
     }
-  }, [onStart]);
+  }, [onStart, open]);
+
+  const switchCamera = async () => {
+    if (cameras.length < 2) return;
+    const i = cameras.findIndex((c) => c.deviceId === cameraId);
+    const next = cameras[(i + 1) % cameras.length];
+    try {
+      const id = await open(next.deviceId);
+      setCameraId(id);
+      saveCamera(id);
+    } catch {
+      setStatus('error');
+    }
+  };
+
+  const toggleTorch = async () => {
+    const track = stream.current?.getVideoTracks()[0];
+    if (!track || torch === null) return;
+    try {
+      await track.applyConstraints({ advanced: [{ torch: !torch } as any] });
+      setTorch(!torch);
+    } catch {
+      setTorch(null);
+    }
+  };
 
   useEffect(() => stop, [stop]);
 
-  // Decode a frame every ~150 ms while running and not paused.
+  // Decode a frame every ~150 ms while running and not paused. Only the middle square
+  // (the white guide) is read, at full detail, so small or distant badges still scan.
   useEffect(() => {
     if (status !== 'running' || paused) return;
     let alive = true;
-    const tick = () => {
+    const tick = async () => {
       if (!alive) return;
       const v = video.current;
       if (v && v.readyState >= 2 && v.videoWidth) {
-        const scale = Math.min(1, 640 / v.videoWidth);
-        const w = Math.round(v.videoWidth * scale);
-        const h = Math.round(v.videoHeight * scale);
+        const vw = v.videoWidth;
+        const vh = v.videoHeight;
+        const side = Math.min(vw, vh) * 0.9;
+        const sx = (vw - side) / 2;
+        const sy = (vh - side) / 2;
+        const out = Math.round(Math.min(side, 800));
         if (!canvas.current) canvas.current = document.createElement('canvas');
         const c = canvas.current;
-        c.width = w;
-        c.height = h;
+        c.width = out;
+        c.height = out;
         const ctx = c.getContext('2d', { willReadFrequently: true });
         if (ctx) {
-          ctx.drawImage(v, 0, 0, w, h);
-          const img = ctx.getImageData(0, 0, w, h);
-          const found = jsQR(img.data, w, h, { inversionAttempts: 'dontInvert' });
-          if (found?.data) onCodeRef.current(found.data);
+          ctx.drawImage(v, sx, sy, side, side, 0, 0, out, out);
+          let code = '';
+          const native = await getNativeDetector();
+          if (native) {
+            try {
+              code = (await native.detect(c))[0]?.rawValue || '';
+            } catch {}
+          }
+          if (!code) {
+            const img = ctx.getImageData(0, 0, out, out);
+            code = jsQR(img.data, out, out, { inversionAttempts: 'dontInvert' })?.data || '';
+          }
+          if (code && alive) onCodeRef.current(code);
         }
       }
-      setTimeout(() => requestAnimationFrame(tick), 150);
+      if (alive) setTimeout(() => requestAnimationFrame(tick), 150);
     };
     tick();
     return () => {
@@ -1218,6 +1324,24 @@ function CameraView({ paused, onCode, onStart, mode }: { paused: boolean; onCode
       {status === 'running' && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
           <div className="h-[84%] aspect-square border-4 border-white/80 rounded-2xl" />
+        </div>
+      )}
+      {status === 'running' && (cameras.length > 1 || torch !== null) && (
+        <div className="absolute bottom-2 right-2 flex gap-2">
+          {torch !== null && (
+            <button
+              type="button"
+              onClick={toggleTorch}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-sm font-semibold ${torch ? 'bg-yellow-300 text-gray-900' : 'bg-black/60 text-white'}`}
+            >
+              <Flashlight className="w-4 h-4" /> Light
+            </button>
+          )}
+          {cameras.length > 1 && (
+            <button type="button" onClick={switchCamera} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-black/60 text-white text-sm font-semibold">
+              <SwitchCamera className="w-4 h-4" /> Switch camera
+            </button>
+          )}
         </div>
       )}
       {status !== 'running' && (

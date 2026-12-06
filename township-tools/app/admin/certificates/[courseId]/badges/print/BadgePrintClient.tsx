@@ -407,6 +407,8 @@ function MarkPrinted({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  // The badges just marked, so a mistaken click can be undone straight away.
+  const [lastMarked, setLastMarked] = useState<string[]>([]);
   const todo = badges.filter((b) => !printed[b.id]);
   const already = badges.length - todo.length;
   const when = (iso: string) =>
@@ -430,17 +432,27 @@ function MarkPrinted({
         return next;
       });
       setDone(value ? `Marked ${ids.length} badge${ids.length === 1 ? '' : 's'} as printed.` : `${ids.length} badge${ids.length === 1 ? '' : 's'} back to not printed.`);
+      setLastMarked(value ? ids : []);
     } catch (e: any) {
       setErr(e.message);
     } finally {
       setBusy(false);
     }
   };
+  const undoLast = lastMarked.length > 0 && (
+    <button type="button" disabled={busy} onClick={() => save(lastMarked, false)} className="font-semibold text-gray-700 underline hover:text-gray-900 disabled:opacity-50">
+      Undo
+    </button>
+  );
   if (!badges.length) {
     return unprintedView ? (
-      <p className="flex items-center gap-2 font-semibold text-green-700">
-        <CheckCircle2 className="w-5 h-5" /> {done || 'Every badge is marked printed.'} To reprint, pick All badges above.
-      </p>
+      <div className="space-y-1">
+        <p className="flex flex-wrap items-center gap-x-2 font-semibold text-green-700">
+          <CheckCircle2 className="w-5 h-5" /> {done || 'Every badge is marked printed.'} {undoLast}
+        </p>
+        <p className="text-gray-600">To reprint, pick All badges above.</p>
+        {err && <p className="text-red-600">{err}</p>}
+      </div>
     ) : null;
   }
   const last = badges.map((b) => printed[b.id]).filter(Boolean).sort((a, b) => b!.at.localeCompare(a!.at))[0];
@@ -467,7 +479,11 @@ function MarkPrinted({
         </p>
       )}
       {todo.length > 0 && already > 0 && <p className="text-gray-600">{already} of these {badges.length} are already marked printed.</p>}
-      {done && todo.length > 0 && <p className="text-green-700">{done}</p>}
+      {done && todo.length > 0 && (
+        <p className="flex flex-wrap items-center gap-x-2 text-green-700">
+          {done} {undoLast}
+        </p>
+      )}
       {err && <p className="text-red-600">{err}</p>}
       <p className="text-xs text-gray-500">
         After printing, mark them so the next new list shows up under <strong>Not printed yet</strong> in Which badges.

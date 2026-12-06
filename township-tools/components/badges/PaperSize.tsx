@@ -16,29 +16,37 @@ export const PAPER_SIZES = [
 
 const CUSTOM = '__custom__';
 
-/** Paper size picker: the standard sizes, or "Custom…" with a box to type the size. */
+/** Paper size picker: the standard sizes, or "Custom…" with a box to type the size.
+ *  `compact`: narrow, on one line (file rows). `live`: report every keystroke in the
+ *  custom box (for forms with their own Save button) instead of only on blur. */
 export function PaperSizeSelect({
   value,
   onChange,
   className = '',
+  compact = false,
+  live = false,
 }: {
   value: string | null;
   onChange: (v: string | null) => void;
   className?: string;
+  compact?: boolean;
+  live?: boolean;
 }) {
   const isStandard = !value || PAPER_SIZES.includes(value);
   const [custom, setCustom] = useState(!isStandard);
   const [text, setText] = useState(isStandard ? '' : value || '');
   useEffect(() => {
     const std = !value || PAPER_SIZES.includes(value);
-    setCustom(!std);
-    if (!std) setText(value || '');
+    if (!std) {
+      setCustom(true);
+      setText(value || '');
+    } else if (value) setCustom(false); // cleared custom box (live) stays open
   }, [value]);
 
   const box =
     'px-2.5 py-1.5 text-sm border border-gray-300 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-950 focus:outline-none focus:border-amber-500';
   return (
-    <span className={`inline-flex flex-wrap items-center gap-2 ${className}`}>
+    <span className={`inline-flex items-center ${compact ? 'gap-1.5' : 'flex-wrap gap-2'} ${className}`}>
       <select
         value={custom ? CUSTOM : value || ''}
         onChange={(e) => {
@@ -51,7 +59,7 @@ export function PaperSizeSelect({
             onChange(v || null);
           }
         }}
-        className={box}
+        className={box + (compact ? (custom ? ' w-28' : ' w-44') : '')}
         aria-label="Paper size"
       >
         <option value="">Paper size…</option>
@@ -65,14 +73,17 @@ export function PaperSizeSelect({
       {custom && (
         <input
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (live) onChange(e.target.value.trim() || null);
+          }}
           onBlur={() => onChange(text.trim() || null)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
           }}
-          placeholder="e.g. 9 × 12 in cardstock"
+          placeholder={compact ? 'e.g. 24 × 36 in' : 'e.g. 9 × 12 in cardstock'}
           maxLength={80}
-          className={box + ' w-48'}
+          className={box + (compact ? ' w-32' : ' w-48')}
           aria-label="Custom paper size"
         />
       )}

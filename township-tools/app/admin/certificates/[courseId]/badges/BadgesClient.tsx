@@ -971,6 +971,126 @@ type AdminPrintFile = {
 };
 
 /** Files for whoever prints (Lydia) to download, print N copies of, and tick "Printed". */
+/** One file on the Setup tab: printed tick, name, then notes, copies and paper
+ *  size, saved together with the Save button (lit up once something changed). */
+function PrintFileRow({
+  f,
+  patch,
+  onPreview,
+  onRemove,
+}: {
+  f: AdminPrintFile;
+  patch: (id: string, body: Record<string, any>) => Promise<boolean>;
+  onPreview: () => void;
+  onRemove: () => void;
+}) {
+  const [notes, setNotes] = useState(f.notes || '');
+  const [copies, setCopies] = useState(String(f.copies));
+  const [paper, setPaper] = useState<string | null>(f.paper_size);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  // Pick up the saved values after a reload (e.g. another tab saved them).
+  useEffect(() => {
+    setNotes(f.notes || '');
+    setCopies(String(f.copies));
+    setPaper(f.paper_size);
+  }, [f.notes, f.copies, f.paper_size]);
+
+  const n = parseInt(copies, 10);
+  const copiesOk = Number.isFinite(n) && n >= 0 && n <= 10000;
+  const dirty = notes.trim() !== (f.notes || '') || (copiesOk && n !== f.copies) || (paper || null) !== (f.paper_size || null);
+  const save = async () => {
+    if (!dirty || !copiesOk || saving) return;
+    setSaving(true);
+    const ok = await patch(f.id, { notes: notes.trim() || null, copies: n, paper_size: paper || null });
+    setSaving(false);
+    if (ok) {
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    }
+  };
+  const onEnter = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') save();
+  };
+
+  return (
+    <li className="px-3 py-2.5 space-y-2">
+      <div className="flex items-center gap-3">
+        <input
+          type="checkbox"
+          checked={!!f.printed_at}
+          onChange={() => patch(f.id, { printed: !f.printed_at })}
+          className="h-4 w-4 accent-green-600 cursor-pointer flex-shrink-0"
+          title={f.printed_at ? `Printed ${printedWhen(f.printed_at)}${f.printed_by ? ` by ${f.printed_by}` : ''}` : 'Not printed yet'}
+          aria-label={`Printed: ${f.file_name}`}
+        />
+        <div className="flex-1 min-w-0">
+          {f.download_url ? (
+            <a href={f.download_url} className="font-medium hover:underline [overflow-wrap:anywhere]">
+              {f.file_name}
+            </a>
+          ) : (
+            <span className="font-medium [overflow-wrap:anywhere]">{f.file_name}</span>
+          )}
+          <span className="text-xs text-gray-500 ml-2 whitespace-nowrap">
+            {fileSize(f.size_bytes)}
+            {f.printed_at && <span className="text-green-700 dark:text-green-400 font-semibold"> · Printed {printedWhen(f.printed_at)}</span>}
+          </span>
+        </div>
+        {f.preview_url && printKind(f.file_name) && (
+          <button
+            type="button"
+            onClick={onPreview}
+            className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold border border-gray-300 dark:border-gray-700 rounded-md hover:bg-gray-50 dark:hover:bg-gray-800 flex-shrink-0"
+            title="Preview this file"
+          >
+            <Eye className="w-3.5 h-3.5" /> Preview
+          </button>
+        )}
+        <button type="button" onClick={onRemove} className="text-red-600 hover:text-red-700 flex-shrink-0" aria-label={`Remove ${f.file_name}`} title="Remove">
+          <Trash2 className="w-4 h-4" />
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 pl-7">
+        <input
+          type="text"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          onKeyDown={onEnter}
+          placeholder="Notes for the printer (e.g. color, staple)"
+          className={inputCls + ' flex-1 min-w-[12rem] py-1.5'}
+          aria-label={`Notes for ${f.file_name}`}
+        />
+        <label className="flex items-center gap-1.5">
+          <span className="text-xs text-gray-500">Copies</span>
+          <input
+            type="number"
+            min={0}
+            max={10000}
+            value={copies}
+            onChange={(e) => setCopies(e.target.value)}
+            onKeyDown={onEnter}
+            className={inputCls + ' w-20 py-1.5'}
+          />
+        </label>
+        <PaperSizeSelect value={paper} onChange={setPaper} compact live />
+        <button
+          type="button"
+          onClick={save}
+          disabled={!dirty || !copiesOk || saving}
+          className={
+            'inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold rounded-lg ' +
+            (dirty && copiesOk ? 'bg-amber-500 text-white hover:bg-amber-600' : 'border border-gray-200 dark:border-gray-700 text-gray-400')
+          }
+        >
+          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : saved && !dirty ? <Check className="w-4 h-4" /> : null}
+          {saving ? 'Saving…' : saved && !dirty ? 'Saved' : 'Save'}
+        </button>
+      </div>
+    </li>
+  );
+}
+
 function PrintFilesCard({ courseId }: { courseId: string }) {
   const api = `/api/admin/certificates/courses/${courseId}/files`;
   const [files, setFiles] = useState<AdminPrintFile[] | null>(null);
@@ -1031,7 +1151,9 @@ function PrintFilesCard({ courseId }: { courseId: string }) {
   const patch = async (id: string, body: Record<string, any>) => {
     const res = await fetch(api, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...body }) });
     if (!res.ok) setErr((await res.json().catch(() => ({}))).error || 'Could not save');
-    load();
+    else setErr(null);
+    await load();
+    return res.ok;
   };
   const remove = async (f: AdminPrintFile) => {
     if (!window.confirm(`Remove "${f.file_name}"? It disappears from the print page too.`)) return;
@@ -1076,69 +1198,7 @@ function PrintFilesCard({ courseId }: { courseId: string }) {
       ) : (
         <ul className="divide-y divide-gray-100 dark:divide-gray-800 border border-gray-200 dark:border-gray-800 rounded-lg text-sm bg-white dark:bg-gray-900">
           {files.map((f) => (
-            <li key={f.id} className="px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              {/* One row per file: printed tick, name, notes, copies, paper, remove */}
-              <input
-                type="checkbox"
-                checked={!!f.printed_at}
-                onChange={() => patch(f.id, { printed: !f.printed_at })}
-                className="h-4 w-4 accent-green-600 cursor-pointer flex-shrink-0"
-                title={f.printed_at ? `Printed ${printedWhen(f.printed_at)}${f.printed_by ? ` by ${f.printed_by}` : ''}` : 'Not printed yet'}
-                aria-label={`Printed: ${f.file_name}`}
-              />
-              <div className="min-w-[10rem] flex-1 lg:flex-none lg:w-72">
-                {f.download_url ? (
-                  <a href={f.download_url} className="font-medium hover:underline break-words">
-                    {f.file_name}
-                  </a>
-                ) : (
-                  <span className="font-medium break-words">{f.file_name}</span>
-                )}
-                <div className="text-xs text-gray-500">
-                  {fileSize(f.size_bytes)}
-                  {f.printed_at && <span className="text-green-700 dark:text-green-400 font-semibold"> · Printed {printedWhen(f.printed_at)}</span>}
-                </div>
-              </div>
-              <input
-                type="text"
-                defaultValue={f.notes || ''}
-                onBlur={(e) => {
-                  const v = e.target.value.trim();
-                  if (v !== (f.notes || '')) patch(f.id, { notes: v || null });
-                }}
-                placeholder="Notes for the printer (e.g. color, staple)"
-                className={inputCls + ' flex-1 min-w-[12rem] py-1 text-sm'}
-                aria-label={`Notes for ${f.file_name}`}
-              />
-              <label className="flex items-center gap-1.5">
-                <span className="text-xs text-gray-500">Copies</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={10000}
-                  defaultValue={f.copies}
-                  onBlur={(e) => {
-                    const n = parseInt(e.target.value, 10);
-                    if (Number.isFinite(n) && n !== f.copies) patch(f.id, { copies: n });
-                  }}
-                  className={inputCls + ' w-20 py-1'}
-                />
-              </label>
-              <PaperSizeSelect value={f.paper_size} onChange={(v) => v !== f.paper_size && patch(f.id, { paper_size: v })} />
-              {f.preview_url && printKind(f.file_name) && (
-                <button
-                  type="button"
-                  onClick={() => setPreviewing(f)}
-                  className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold border border-gray-300 dark:border-gray-700 rounded-md hover:bg-gray-50 dark:hover:bg-gray-800"
-                  title="Preview this file"
-                >
-                  <Eye className="w-3.5 h-3.5" /> Preview
-                </button>
-              )}
-              <button type="button" onClick={() => remove(f)} className="text-red-600 hover:text-red-700" aria-label={`Remove ${f.file_name}`} title="Remove">
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </li>
+            <PrintFileRow key={f.id} f={f} patch={patch} onPreview={() => setPreviewing(f)} onRemove={() => remove(f)} />
           ))}
         </ul>
       )}

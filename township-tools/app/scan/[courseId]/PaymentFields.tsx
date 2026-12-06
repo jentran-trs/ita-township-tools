@@ -30,6 +30,7 @@ export function PaymentSheet({
   email,
   ownDue = true,
   others = [],
+  group = [],
   payerName,
   onSomeoneElse,
 }: {
@@ -47,15 +48,22 @@ export function PaymentSheet({
   ownDue?: boolean;
   // People at this event they said they'd pay for (v58), ticked to collect now.
   others?: { id: string; name: string; balance: number | null | undefined }[];
+  // Others registered with the same email who still owe (not ticked: they may
+  // be paying for themselves). Ticking them collects for the group.
+  group?: { id: string; name: string; balance: number | null | undefined }[];
   // This person's payment was put on someone else (v58).
   payerName?: string | null;
   // "Someone else will pay for them": pick who (v58).
   onSomeoneElse?: () => void;
 }) {
   const [picked, setPicked] = useState<string[]>(() => others.map((o) => o.id));
+  const everyone = [...others, ...group];
   const total =
-    (ownDue ? Number(balance) || 0 : 0) + others.filter((o) => picked.includes(o.id)).reduce((n, o) => n + (Number(o.balance) || 0), 0);
-  const unknown = (ownDue && balance == null) || others.some((o) => picked.includes(o.id) && o.balance == null);
+    (ownDue ? Number(balance) || 0 : 0) + everyone.filter((o) => picked.includes(o.id)).reduce((n, o) => n + (Number(o.balance) || 0), 0);
+  const unknown = (ownDue && balance == null) || everyone.some((o) => picked.includes(o.id) && o.balance == null);
+  const toggle = (id: string) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+  const groupAll = group.length > 0 && group.every((o) => picked.includes(o.id));
+  const groupTotal = group.reduce((n, o) => n + (Number(o.balance) || 0), 0);
   const done = (p: DoorPayment | null) => onDone(p, p ? picked : []);
   return (
     <div className="fixed inset-0 z-40 bg-black/40 flex items-end sm:items-center justify-center" onClick={onCancel}>
@@ -88,24 +96,49 @@ export function PaymentSheet({
                 {others.map((o) => (
                   <li key={o.id}>
                     <label className="flex items-center gap-3 text-lg">
-                      <input
-                        type="checkbox"
-                        checked={picked.includes(o.id)}
-                        onChange={() => setPicked((cur) => (cur.includes(o.id) ? cur.filter((x) => x !== o.id) : [...cur, o.id]))}
-                        className="h-5 w-5 accent-[#1B2E5B]"
-                      />
+                      <input type="checkbox" checked={picked.includes(o.id)} onChange={() => toggle(o.id)} className="h-5 w-5 accent-[#1B2E5B]" />
                       <span className="flex-1 font-semibold">{o.name}</span>
                       <span>{o.balance != null ? money(o.balance) : ''}</span>
                     </label>
                   </li>
                 ))}
               </ul>
-              {ownDue && (
-                <div className="mt-1 flex justify-between text-base text-gray-700">
-                  <span>Their own registration</span>
-                  <span>{balance != null ? money(balance) : ''}</span>
-                </div>
-              )}
+            </div>
+          )}
+          {group.length > 0 && (
+            <div className="rounded-xl border-2 border-amber-300 bg-amber-50 px-3 py-2.5">
+              <div className="flex items-center gap-2 text-lg font-bold">
+                <Users className="w-5 h-5 text-orange-600" /> Same email, also unpaid
+              </div>
+              <p className="text-base text-gray-700">
+                {group.length} more registered with this email{groupTotal ? ` · ${money(groupTotal)}` : ''}. Paying for the group? Tick them.
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  setPicked((cur) => (groupAll ? cur.filter((x) => !group.some((o) => o.id === x)) : Array.from(new Set([...cur, ...group.map((o) => o.id)]))))
+                }
+                className="mt-2 px-3 py-1.5 rounded-lg border-2 border-[#1B2E5B] text-[#1B2E5B] text-base font-bold bg-white"
+              >
+                {groupAll ? 'Untick all' : `Tick all ${group.length}`}
+              </button>
+              <ul className="mt-2 space-y-1">
+                {group.map((o) => (
+                  <li key={o.id}>
+                    <label className="flex items-center gap-3 text-lg">
+                      <input type="checkbox" checked={picked.includes(o.id)} onChange={() => toggle(o.id)} className="h-5 w-5 accent-[#1B2E5B]" />
+                      <span className="flex-1 font-semibold">{o.name}</span>
+                      <span>{o.balance != null ? money(o.balance) : ''}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {(others.length > 0 || group.length > 0) && ownDue && (
+            <div className="flex justify-between text-base text-gray-700 px-1">
+              <span>{name}&apos;s own registration</span>
+              <span>{balance != null ? money(balance) : ''}</span>
             </div>
           )}
           <EmailCopy email={email} />

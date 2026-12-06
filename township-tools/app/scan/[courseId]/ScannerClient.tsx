@@ -383,6 +383,24 @@ function ScanScreen({
     (id: string) => state.roster.filter((r) => r.paid_by_id === id && r.payment_status === 'due' && !r.cancelled),
     [state.roster]
   );
+  // Others registered with the same email (e.g. a trustee and their staff) who
+  // still owe and aren't already down as paid by someone else.
+  const groupOf = useCallback(
+    (person: RosterPerson) => {
+      const e = (person.email || '').trim().toLowerCase();
+      if (!e) return [];
+      return state.roster.filter(
+        (r) =>
+          r.id !== person.id &&
+          (r.email || '').trim().toLowerCase() === e &&
+          r.payment_status === 'due' &&
+          !r.cancelled &&
+          !r.paid_by_id
+      );
+    },
+    [state.roster]
+  );
+  const asLine = (o: RosterPerson) => ({ id: o.id, name: `${o.first_name} ${o.last_name}`, balance: o.balance_due });
   // This event tracks payment if anyone imported with a Balance Due.
   const tracksPayment = useMemo(() => state.roster.some((p) => p.payment_status), [state.roster]);
   // Walk-ins who registered on the tablet and haven't been checked in yet.
@@ -518,7 +536,7 @@ function ScanScreen({
         return;
       }
       // Owes and checking in: ask about payment first.
-      if (mode === 'in' && (person.payment_status === 'due' || payingFor(person.id).length > 0) && !opts?.skipPayment) {
+      if (mode === 'in' && (person.payment_status === 'due' || payingFor(person.id).length > 0 || groupOf(person).length > 0) && !opts?.skipPayment) {
         setPaymentFor({ person, source });
         beep('warn');
         return;
@@ -557,7 +575,7 @@ function ScanScreen({
         });
       }
     },
-    [beep, mode, payingFor, setState, show, state.deviceLabel, state.scans, today]
+    [beep, groupOf, mode, payingFor, setState, show, state.deviceLabel, state.scans, today]
   );
 
   // Undo a scan made by mistake. Not uploaded yet: just drop it. Uploaded:
@@ -703,6 +721,7 @@ function ScanScreen({
           onNote={(p) => setNoteFor(p)}
           onPay={(p) => ((p.prior_unpaid || []).length ? setPriorFor({ person: p, source: 'name_search', payOnly: true }) : setPayOnlyFor(p))}
           payingFor={payingFor}
+          groupOf={groupOf}
           nameOf={nameOf}
         />
       </div>
@@ -905,7 +924,7 @@ function ScanScreen({
                 });
               }
               // Then this event's balance, as the sheet said.
-              if (person.payment_status === 'due' || payingFor(person.id).length) setPayOnlyFor(person);
+              if (person.payment_status === 'due' || payingFor(person.id).length || groupOf(person).length) setPayOnlyFor(person);
               return;
             }
             record(next, source, { ...(opts || {}), skipPrior: true });
@@ -928,7 +947,8 @@ function ScanScreen({
           note={payOnlyFor.desk_note}
           email={payOnlyFor.email}
           ownDue={payOnlyFor.payment_status === 'due'}
-          others={payingFor(payOnlyFor.id).map((o) => ({ id: o.id, name: `${o.first_name} ${o.last_name}`, balance: o.balance_due }))}
+          others={payingFor(payOnlyFor.id).map(asLine)}
+          group={groupOf(payOnlyFor).map(asLine)}
           payerName={nameOf(payOnlyFor.paid_by_id)}
           onSomeoneElse={() => {
             setPayerFor({ person: payOnlyFor, source: 'name_search', checkIn: false });
@@ -962,7 +982,8 @@ function ScanScreen({
           note={paymentFor.person.desk_note}
           email={paymentFor.person.email}
           ownDue={paymentFor.person.payment_status === 'due'}
-          others={payingFor(paymentFor.person.id).map((o) => ({ id: o.id, name: `${o.first_name} ${o.last_name}`, balance: o.balance_due }))}
+          others={payingFor(paymentFor.person.id).map(asLine)}
+          group={groupOf(paymentFor.person).map(asLine)}
           payerName={nameOf(paymentFor.person.paid_by_id)}
           onSomeoneElse={() => {
             setPayerFor({ ...paymentFor, checkIn: true });
@@ -1763,9 +1784,11 @@ function NameLookup({
   onNote,
   onPay,
   payingFor,
+  groupOf,
   nameOf,
 }: {
   payingFor: (id: string) => RosterPerson[];
+  groupOf: (p: RosterPerson) => RosterPerson[];
   nameOf: (id?: string | null) => string | null;
   roster: RosterPerson[];
   todays: ScanRecord[];
@@ -1854,7 +1877,9 @@ function NameLookup({
                 const st = stateFor(p.id);
                 const covers = payingFor(p.id);
                 const payer = p.payment_status === 'due' ? nameOf(p.paid_by_id) : null;
-                const owes = p.payment_status === 'due' || (p.prior_unpaid || []).length > 0 || covers.length > 0;
+                const group = groupOf(p);
+                const groupDue = group.reduce((n, g) => n + (Number(g.balance_due) || 0), 0);
+                const owes = p.payment_status === 'due' || (p.prior_unpaid || []).length > 0 || covers.length > 0 || group.length > 0;
                 const action = 'w-full py-3.5 px-4 rounded-xl text-xl font-bold text-left border-2 bg-white border-[#1B2E5B] text-[#1B2E5B]';
                 return (
                   <li key={p.id} className="py-4">
@@ -1900,6 +1925,12 @@ function NameLookup({
                     {covers.length > 0 && (
                       <div className="mt-1 text-lg font-semibold text-red-700">
                         Paying for {covers.map((c) => `${c.first_name} ${c.last_name}`).join(', ')}
+                      </div>
+                    )}
+                    {group.length > 0 && (
+                      <div className="mt-1 text-lg font-semibold text-amber-700">
+                        Same email, also unpaid: {group.map((g) => `${g.first_name} ${g.last_name}`).join(', ')}
+                        {groupDue ? ` · $${groupDue.toFixed(2)}` : ''}
                       </div>
                     )}
                     {p.email && (

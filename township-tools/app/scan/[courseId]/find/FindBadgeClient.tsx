@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronUp, Delete, Maximize, Minimize, Search, UserPlus, X } from 'lucide-react';
 import { RegisterForm } from './RegisterForm';
-import { useSignupQr } from '../signup-qr';
 
 type Person = { first: string; last: string; place: string; number: number };
 type Data = { event: { name: string }; people: Person[]; savedAt: number };
@@ -319,7 +318,7 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
 
       <main className="flex-1 min-h-0 overflow-y-auto px-6 py-4">
         {term.replace(/[^a-z]/g, '').length < MIN_LETTERS ? null : matches.length === 0 ? (
-          <SignupQr courseId={courseId} title="Can&apos;t find your name?" />
+          <NotFound />
         ) : matches.length === 1 ? (
           <BigResult p={matches[0]} />
         ) : (
@@ -429,23 +428,14 @@ function BigResult({ p }: { p: Person }) {
   );
 }
 
-/** Walk-ins can scan this and sign up on their own phone instead of waiting for the tablet. */
-function SignupQr({ courseId, title }: { courseId: string; title: string }) {
-  const { src } = useSignupQr(courseId);
-  if (!src) return null;
+/** No match: send them to the desk to sign up. */
+function NotFound() {
   return (
-    <div className="flex justify-center">
-      <div className="flex items-center gap-6 bg-white rounded-2xl border-2 border-gray-200 p-4 text-left">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt="QR code to sign up on your phone" className="w-28 h-28 flex-shrink-0" style={{ imageRendering: 'pixelated' }} />
-        <div className="pr-4">
-          <p className="text-3xl font-bold" style={{ color: NAVY }}>
-            {title}
-          </p>
-          <p className="text-2xl text-gray-700 mt-2">Scan with your phone camera to sign up,</p>
-          <p className="text-2xl text-gray-700">then go to the Registration Table.</p>
-        </div>
-      </div>
+    <div className="text-center pt-6">
+      <p className="text-4xl font-bold" style={{ color: NAVY }}>
+        Can&apos;t find your name?
+      </p>
+      <p className="text-3xl text-gray-700 mt-3">Please go to the Registration Table to sign up.</p>
     </div>
   );
 }

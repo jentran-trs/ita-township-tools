@@ -272,6 +272,13 @@ export function RaffleClient({ courseId, eventName, dates, backHref }: { courseI
     setPhase('idle');
     setShown(null);
   };
+  // E.g. after a test run before the event: nobody is in the raffle until entered again.
+  const clearEntries = () => {
+    if (!confirm(`Clear all ${entries.length} raffle entries? People will need to be entered again from the scanner.`)) return;
+    entryIds.current = new Set();
+    setEntries([]);
+    post({ action: 'clear_entries' }).catch((e) => setErr(e.message));
+  };
   const personOf = (id: string) => (people || []).find((p) => p.id === id);
 
   const poolLabel: Record<Pool, string> = {
@@ -409,6 +416,11 @@ export function RaffleClient({ courseId, eventName, dates, backHref }: { courseI
         {winners.length > 0 && (
           <button type="button" onClick={clearWinners} className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20">
             Clear winners
+          </button>
+        )}
+        {entries.length > 0 && (
+          <button type="button" onClick={clearEntries} className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20">
+            Clear entries
           </button>
         )}
         <button type="button" onClick={() => setSound(!sound)} className="p-2 rounded-lg bg-white/10 hover:bg-white/20" title={sound ? 'Sound on' : 'Sound off'}>

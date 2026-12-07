@@ -40,7 +40,7 @@ export async function GET(req: Request, { params }: RouteParams) {
 //   enter        put them in the raffle (scanner Raffle mode)
 //   unenter      take them out of the raffle
 //   win / unwin  mark or unmark a winner (the raffle screen)
-//   clear_winners
+//   clear_winners / clear_entries
 export async function POST(req: Request, { params }: RouteParams) {
   const g = await guard(params.courseId);
   if ('error' in g) return g.error;
@@ -50,8 +50,9 @@ export async function POST(req: Request, { params }: RouteParams) {
   const supabase = createServerSupabaseClient();
   const courseId = g.course.id;
 
-  if (action === 'clear_winners') {
-    const { error } = await supabase.from('cert_raffle_entries').update({ won_at: null, won_by: null }).eq('course_id', courseId);
+  if (action === 'clear_winners' || action === 'clear_entries') {
+    const fields = action === 'clear_winners' ? { won_at: null, won_by: null } : { entered_at: null, entered_by: null };
+    const { error } = await supabase.from('cert_raffle_entries').update(fields).eq('course_id', courseId);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true, ...(await loadRaffleState(courseId)) });
   }

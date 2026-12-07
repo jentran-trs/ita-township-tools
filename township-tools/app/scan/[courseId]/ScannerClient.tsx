@@ -617,8 +617,9 @@ function ScanScreen({
       .then((j) => j && setRaffleIn(new Set(j.entries.map((e: { registrant_id: string }) => e.registrant_id))))
       .catch(() => {});
   }, [raffle, raffleApi]);
+  // remove = take them back out (entered by mistake, or a test).
   const enterRaffle = useCallback(
-    async (person: RosterPerson) => {
+    async (person: RosterPerson, remove = false) => {
       const name = `${person.first_name} ${person.last_name}`;
       const badge = badgeNumberLabel(person) ? `Badge ${badgeNumberLabel(person)}` : null;
       try {
@@ -626,10 +627,18 @@ function ScanScreen({
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'enter', registrant_id: person.id, by: state.deviceLabel || 'Scanner' }),
+          body: JSON.stringify({ action: remove ? 'unenter' : 'enter', registrant_id: person.id, by: state.deviceLabel || 'Scanner' }),
         });
         const json = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(json.error || 'Could not enter them in the raffle');
+        if (!res.ok) throw new Error(json.error || 'Could not save the raffle entry');
+        if (remove) {
+          setRaffleIn((prev) => {
+            const next = new Set(prev);
+            next.delete(person.id);
+            return next;
+          });
+          return show({ kind: 'ok', title: `${name} taken out of the raffle`, detail: `${json.entries} in the raffle now` });
+        }
         setRaffleIn((prev) => new Set(prev).add(person.id));
         show(
           json.already
@@ -639,7 +648,7 @@ function ScanScreen({
       } catch (e: any) {
         show({
           kind: 'error',
-          title: 'Not entered in the raffle',
+          title: remove ? 'Not taken out of the raffle' : 'Not entered in the raffle',
           detail: e.message === 'Failed to fetch' || !navigator.onLine ? 'No signal. Raffle entries need signal; try again in a moment.' : e.message,
         });
       }
@@ -773,7 +782,7 @@ function ScanScreen({
           payingFor={payingFor}
           groupOf={groupOf}
           nameOf={nameOf}
-          raffle={raffle ? { entered: raffleIn, onEnter: enterRaffle } : undefined}
+          raffle={raffle ? { entered: raffleIn, onEnter: enterRaffle, onRemove: (p) => void enterRaffle(p, true) } : undefined}
         />
       </div>
 
@@ -1968,7 +1977,7 @@ function NameLookup({
   nameOf,
   raffle,
 }: {
-  raffle?: { entered: Set<string>; onEnter: (p: RosterPerson) => void };
+  raffle?: { entered: Set<string>; onEnter: (p: RosterPerson) => void; onRemove: (p: RosterPerson) => void };
   payingFor: (id: string) => RosterPerson[];
   groupOf: (p: RosterPerson) => RosterPerson[];
   nameOf: (id?: string | null) => string | null;
@@ -2069,8 +2078,21 @@ function NameLookup({
                         {[badgeNumberLabel(p) ? `Badge ${badgeNumberLabel(p)}` : null, townshipLabel(p.township) || p.organization].filter(Boolean).join(' · ')}
                       </div>
                       {inIt ? (
-                        <div className="mt-3 flex items-center gap-2 text-xl font-bold text-violet-700">
-                          <Check className="w-6 h-6" /> In the raffle
+                        <div className="mt-3 flex items-center gap-2">
+                          <span className="flex-1 flex items-center gap-2 text-xl font-bold text-violet-700">
+                            <Check className="w-6 h-6" /> In the raffle
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!window.confirm(`Take ${p.first_name} ${p.last_name} out of the raffle?`)) return;
+                              raffle.onRemove(p);
+                              setQ('');
+                            }}
+                            className="flex items-center gap-1 px-3 py-2 rounded-lg border-2 border-gray-300 text-base font-bold text-gray-700"
+                          >
+                            <X className="w-5 h-5" /> Take out
+                          </button>
                         </div>
                       ) : (
                         <button

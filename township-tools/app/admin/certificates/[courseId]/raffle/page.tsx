@@ -22,6 +22,7 @@ export default async function RafflePage({ params }: { params: { courseId: strin
       courseId={course.id}
       eventName={course.name}
       dates={formatCourseDates(course.course_date, course.course_end_date ?? null)}
+      backHref={`/admin/certificates/${course.id}`}
     />
   );
 }

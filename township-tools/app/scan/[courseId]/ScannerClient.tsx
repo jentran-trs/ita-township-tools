@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import QRCode from 'qrcode';
-import { Camera, Flashlight, SwitchCamera, Check, CheckCircle2, CloudOff, Copy, LogIn, LogOut, QrCode, RefreshCw, RotateCw, Search, StickyNote, Tablet, UserPlus, X, XCircle, AlertTriangle } from 'lucide-react';
+import { Camera, Flashlight, SwitchCamera, Ticket, Check, CheckCircle2, CloudOff, Copy, LogIn, LogOut, QrCode, RefreshCw, RotateCw, Search, StickyNote, Tablet, UserPlus, X, XCircle, AlertTriangle } from 'lucide-react';
 import { easternDate, easternTime } from '@/lib/badges/attendance';
 import { isBadgeToken } from '@/lib/badges/token';
 import { extraOrganization, townshipLabel } from '@/lib/certificates/township';
@@ -359,6 +359,10 @@ function ScanScreen({
   });
   const [result, setResult] = useState<Result | null>(null);
   const [sheet, setSheet] = useState<null | 'walkin'>(null);
+  // Raffle mode: scanning a badge (or searching a name or badge #) enters them
+  // in the prize drawing instead of checking them in or out. Needs signal.
+  const [raffle, setRaffle] = useState(false);
+  const [raffleIn, setRaffleIn] = useState<Set<string>>(() => new Set());
   // Last walk-in added, or someone whose details were just fixed: offer their NIIMBOT label.
   const [lastWalkIn, setLastWalkIn] = useState<RosterPerson | null>(null);
   const [fixFor, setFixFor] = useState<RosterPerson | null>(null);
@@ -604,6 +608,45 @@ function ScanScreen({
     [setState, state]
   );
 
+  const raffleApi = `/api/scan/${event.id}/raffle`;
+  // Who's already entered, so search can say so.
+  useEffect(() => {
+    if (!raffle) return;
+    fetch(raffleApi, { cache: 'no-store', credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => j && setRaffleIn(new Set(j.entries.map((e: { registrant_id: string }) => e.registrant_id))))
+      .catch(() => {});
+  }, [raffle, raffleApi]);
+  const enterRaffle = useCallback(
+    async (person: RosterPerson) => {
+      const name = `${person.first_name} ${person.last_name}`;
+      const badge = badgeNumberLabel(person) ? `Badge ${badgeNumberLabel(person)}` : null;
+      try {
+        const res = await fetch(raffleApi, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'enter', registrant_id: person.id, by: state.deviceLabel || 'Scanner' }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json.error || 'Could not enter them in the raffle');
+        setRaffleIn((prev) => new Set(prev).add(person.id));
+        show(
+          json.already
+            ? { kind: 'warn', title: `${name} is already in the raffle`, detail: [badge, 'Nothing changed.'].filter(Boolean).join(' · ') }
+            : { kind: 'ok', title: `${name} entered in the raffle`, detail: [badge, `${json.entries} in the raffle so far`].filter(Boolean).join(' · ') }
+        );
+      } catch (e: any) {
+        show({
+          kind: 'error',
+          title: 'Not entered in the raffle',
+          detail: e.message === 'Failed to fetch' || !navigator.onLine ? 'No signal. Raffle entries need signal; try again in a moment.' : e.message,
+        });
+      }
+    },
+    [raffleApi, show, state.deviceLabel]
+  );
+
   const lastCode = useRef<{ code: string; at: number } | null>(null);
   const onCode = useCallback(
     (code: string) => {
@@ -616,9 +659,10 @@ function ScanScreen({
       const person = byToken.get(token);
       if (!person)
         return show({ kind: 'error', title: 'Badge not recognized', detail: 'It may be cancelled or from another event. Look them up by name below.' });
+      if (raffle) return void enterRaffle(person);
       record(person, 'scan');
     },
-    [byToken, record, show]
+    [byToken, record, show, raffle, enterRaffle]
   );
 
   const pending = state.pendingScans.length + state.pendingWalkIns.length;
@@ -685,10 +729,16 @@ function ScanScreen({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-2 p-3">
-        <ModeButton active={mode === 'in'} onClick={() => setMode('in')} icon={<LogIn className="w-5 h-5" />} label="Check IN" color="green" />
-        <ModeButton active={mode === 'out'} onClick={() => setMode('out')} icon={<LogOut className="w-5 h-5" />} label="Check OUT" color="blue" />
+      <div className="grid grid-cols-3 gap-1.5 p-3">
+        <ModeButton active={!raffle && mode === 'in'} onClick={() => { setRaffle(false); setMode('in'); }} icon={<LogIn className="w-5 h-5" />} label="Check IN" color="green" />
+        <ModeButton active={!raffle && mode === 'out'} onClick={() => { setRaffle(false); setMode('out'); }} icon={<LogOut className="w-5 h-5" />} label="Check OUT" color="blue" />
+        <ModeButton active={raffle} onClick={() => setRaffle(true)} icon={<Ticket className="w-5 h-5" />} label="Raffle" color="violet" />
       </div>
+      {raffle && (
+        <div className="mx-3 -mt-1 mb-2 px-3 py-2 rounded-xl bg-violet-100 text-violet-900 text-base font-semibold">
+          Raffle mode: scan a badge, or search a name or badge #, to enter them in the prize drawing. Tap Check IN to go back.
+        </div>
+      )}
 
       <div className="px-3">
         <CameraView paused={sheet !== null} onCode={onCode} onStart={() => {
@@ -699,7 +749,7 @@ function ScanScreen({
             } catch {}
           }
           audio.current?.resume?.();
-        }} mode={mode} />
+        }} mode={mode} ring={raffle ? 'ring-violet-500' : undefined} />
       </div>
 
       {/* Search sits right under the camera: look up the badge #, then scan it. */}
@@ -723,6 +773,7 @@ function ScanScreen({
           payingFor={payingFor}
           groupOf={groupOf}
           nameOf={nameOf}
+          raffle={raffle ? { entered: raffleIn, onEnter: enterRaffle } : undefined}
         />
       </div>
 
@@ -1098,14 +1149,19 @@ function ScanScreen({
   );
 }
 
-function ModeButton({ active, onClick, icon, label, color }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string; color: 'green' | 'blue' }) {
-  const on = color === 'green' ? 'bg-green-600 text-white border-green-600' : 'bg-blue-600 text-white border-blue-600';
+function ModeButton({ active, onClick, icon, label, color }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string; color: 'green' | 'blue' | 'violet' }) {
+  const on =
+    color === 'green'
+      ? 'bg-green-600 text-white border-green-600'
+      : color === 'violet'
+        ? 'bg-violet-600 text-white border-violet-600'
+        : 'bg-blue-600 text-white border-blue-600';
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`flex items-center justify-center gap-2 py-3.5 rounded-xl text-lg font-bold border-2 ${active ? on : 'bg-white text-gray-500 border-gray-200'}`}
+      className={`flex items-center justify-center gap-1.5 py-3.5 px-1 rounded-xl text-base font-bold whitespace-nowrap border-2 ${active ? on : 'bg-white text-gray-500 border-gray-200'}`}
     >
       {icon} {label}
     </button>
@@ -1183,7 +1239,7 @@ async function getNativeDetector(): Promise<Detector | null> {
   return nativeDetector ?? null;
 }
 
-function CameraView({ paused, onCode, onStart, mode }: { paused: boolean; onCode: (code: string) => void; onStart: () => void; mode: Mode }) {
+function CameraView({ paused, onCode, onStart, mode, ring: ringOverride }: { paused: boolean; onCode: (code: string) => void; onStart: () => void; mode: Mode; ring?: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -1312,7 +1368,7 @@ function CameraView({ paused, onCode, onStart, mode }: { paused: boolean; onCode
     };
   }, [status, paused]);
 
-  const ring = mode === 'in' ? 'ring-green-500' : 'ring-blue-500';
+  const ring = ringOverride || (mode === 'in' ? 'ring-green-500' : 'ring-blue-500');
 
   return (
     <div
@@ -1910,7 +1966,9 @@ function NameLookup({
   payingFor,
   groupOf,
   nameOf,
+  raffle,
 }: {
+  raffle?: { entered: Set<string>; onEnter: (p: RosterPerson) => void };
   payingFor: (id: string) => RosterPerson[];
   groupOf: (p: RosterPerson) => RosterPerson[];
   nameOf: (id?: string | null) => string | null;
@@ -1983,7 +2041,9 @@ function NameLookup({
         <div className="mt-2 bg-white rounded-xl shadow-sm px-4">
           {!matches.length ? (
             <div className="py-4 flex flex-col gap-3">
-              <p className="text-lg text-gray-700">No one by that name, so they&apos;re a walk-in.</p>
+              <p className="text-lg text-gray-700">
+                {raffle ? 'No one by that name or badge number.' : <>No one by that name, so they&apos;re a walk-in.</>}
+              </p>
               <button
                 type="button"
                 onClick={() => {
@@ -1998,6 +2058,35 @@ function NameLookup({
           ) : (
             <ul className="divide-y-2 divide-gray-200">
               {matches.map((p) => {
+                if (raffle) {
+                  const inIt = raffle.entered.has(p.id);
+                  return (
+                    <li key={p.id} className="py-4">
+                      <div className="font-bold text-3xl leading-tight">
+                        {p.first_name} {p.last_name}
+                      </div>
+                      <div className="text-lg text-gray-600">
+                        {[badgeNumberLabel(p) ? `Badge ${badgeNumberLabel(p)}` : null, townshipLabel(p.township) || p.organization].filter(Boolean).join(' · ')}
+                      </div>
+                      {inIt ? (
+                        <div className="mt-3 flex items-center gap-2 text-xl font-bold text-violet-700">
+                          <Check className="w-6 h-6" /> In the raffle
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            raffle.onEnter(p);
+                            setQ('');
+                          }}
+                          className="mt-3 w-full flex items-center justify-center gap-2 py-3.5 rounded-xl text-xl font-bold bg-violet-600 text-white"
+                        >
+                          <Ticket className="w-6 h-6" /> Enter in raffle
+                        </button>
+                      )}
+                    </li>
+                  );
+                }
                 const st = stateFor(p.id);
                 const covers = payingFor(p.id);
                 const payer = p.payment_status === 'due' ? nameOf(p.paid_by_id) : null;

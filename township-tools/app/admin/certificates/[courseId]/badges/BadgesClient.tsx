@@ -2159,6 +2159,11 @@ function ScannerLink({ courseId, eventName }: { courseId: string; eventName: str
         url={`${origin}/scan/${courseId}/find`}
         note="Touchscreen at check-in, same PIN once. Attendees type their last name to see their number; clears after 7 seconds and records nothing."
       />
+      <ShareLinkRow
+        title="Raffle screen (projector)"
+        url={`${origin}/scan/${courseId}/raffle`}
+        note="Open on the computer that's projecting, same PIN. People are entered from the scanner's Raffle mode (scan the badge or type the badge number)."
+      />
       <SignupLinkRow courseId={courseId} eventName={eventName} />
     </section>
   );

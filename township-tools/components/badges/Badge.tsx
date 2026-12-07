@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { GOLD, NAVY } from '@/lib/certificates/theme';
 import { extraOrganization, townshipLabel } from '@/lib/certificates/township';
 import { badgeTypeStyle } from '@/lib/badges/badge-type';
@@ -72,6 +75,43 @@ function eventNameSize(name: string): string {
 // One line, "…" if too long. The badge font's y/g/p tails hang below the line
 // box, so the clip area is extended downwards (padding) without moving anything (margin).
 const oneLine = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingBottom: '0.15em', marginBottom: '-0.15em' } as const;
+
+const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+/**
+ * One line of text that shrinks until it fits its box: starts at `max` pt and
+ * steps down to `min` (only then "…"). Letter widths vary too much in the badge
+ * font ("Buddenbaum" vs "Lilly") for a character count to be enough on its own.
+ */
+function FitLine({ text, max, min = 9, style }: { text: string; max: number; min?: number; style?: React.CSSProperties }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState(max);
+  useIsoLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      let s = max;
+      el.style.fontSize = `${s}pt`;
+      while (el.scrollWidth > el.clientWidth + 0.5 && s > min) {
+        s = Math.max(min, s - 0.5);
+        el.style.fontSize = `${s}pt`;
+      }
+      setSize(s);
+    };
+    fit();
+    // Measure again once the badge font has loaded (it is wider than the fallback).
+    let alive = true;
+    document.fonts?.ready.then(() => alive && fit());
+    return () => {
+      alive = false;
+    };
+  }, [text, max, min]);
+  return (
+    <div ref={ref} style={{ ...style, maxWidth: '100%', ...oneLine, fontSize: `${size}pt` }}>
+      {text}
+    </div>
+  );
+}
 
 /** Blank badge: the type bar only (no logo, event name or tagline). The NIIMBOT label goes on it. */
 function BlankBadgeFront({ badge }: { badge: BadgeData }) {
@@ -169,7 +209,7 @@ export function BadgeFront({ badge, event }: { badge: BadgeData; event: BadgeEve
 
       {/* Name, organization, title — big and centred */}
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center' }}>
-        <div style={{ fontSize: nameSize(name), fontWeight: 800, lineHeight: 1.25, maxWidth: '100%', ...oneLine }}>{name}</div>
+        <FitLine text={name} max={parseFloat(nameSize(name))} style={{ fontWeight: 800, lineHeight: 1.25 }} />
         {where && (
           <div style={{ fontSize: lineSize(where, 11), fontWeight: 700, marginTop: '0.01in', lineHeight: 1.3, maxWidth: '100%', ...oneLine }}>{where}</div>
         )}
@@ -270,7 +310,7 @@ export function BadgeBack({ badge, event }: { badge: BadgeData; event?: BadgeEve
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={badge.qrSrc} alt="" style={{ width: '0.85in', height: '0.85in', flexShrink: 0, imageRendering: 'pixelated' }} />
           <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: nameSize, fontWeight: 800, lineHeight: 1.1, ...oneLine }}>{full}</div>
+            <FitLine text={full} max={parseFloat(nameSize)} min={8} style={{ fontWeight: 800, lineHeight: 1.1 }} />
             <div style={{ fontSize: '11pt', fontWeight: 800, color: GOLD, lineHeight: 1.2, marginTop: '0.04in', whiteSpace: 'nowrap' }}>Scan to check in &amp; out</div>
           </div>
         </div>

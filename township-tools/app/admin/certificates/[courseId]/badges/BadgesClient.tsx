@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Check, Eye, Pencil, ChevronLeft, ChevronRight, Download, FileUp, Loader2, MoreHorizontal, Printer, RotateCcw, Search, Tag, Trash2, Upload, X, Copy } from 'lucide-react';
+import { AlertTriangle, Check, Eye, Pencil, ChevronLeft, ChevronRight, Download, FileUp, Loader2, MoreHorizontal, Printer, RotateCcw, Search, Tag, Trash2, Trophy, Upload, X, Copy } from 'lucide-react';
 import { deliverLabel, renderNiimbotLabel } from '@/lib/badges/niimbot-label';
 import { badgeNumberLabel } from '@/lib/badges/badge-numbers';
 import { inPlaceOf } from '@/lib/badges/registrant-edit';
@@ -2775,6 +2775,9 @@ function AttendanceCard({
           </a>
           <Link href={`/admin/certificates/${course.id}/badges/amo-checklist`} className={btn + ' bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}>
             <Printer className="w-4 h-4" /> AMO checklist
+          </Link>
+          <Link href={`/admin/certificates/${course.id}/raffle`} className={btn + ' bg-violet-600 text-white hover:bg-violet-700'}>
+            <Trophy className="w-4 h-4" /> Raffle
           </Link>
         </div>
       </div>

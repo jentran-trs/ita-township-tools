@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Check, Eye, Pencil, ChevronLeft, ChevronRight, Download, FileUp, Loader2, MoreHorizontal, Printer, RotateCcw, Search, Tag, Trash2, Trophy, Upload, X, Copy } from 'lucide-react';
+import { AlertTriangle, Check, Eye, Pencil, Plus, UserPlus, ChevronLeft, ChevronRight, Download, FileUp, Loader2, MoreHorizontal, Printer, RotateCcw, Search, Tag, Trash2, Trophy, Upload, X, Copy } from 'lucide-react';
 import { deliverLabel, renderNiimbotLabel } from '@/lib/badges/niimbot-label';
 import { badgeNumberLabel } from '@/lib/badges/badge-numbers';
 import { inPlaceOf } from '@/lib/badges/registrant-edit';
@@ -400,6 +400,7 @@ export function BadgesClient({
         <ImportSection
           courseId={courseId}
           startOpen={!hasPeople}
+          fee={course.registration_fee != null ? String(Number(course.registration_fee)) : ''}
           onImported={() => {
             load();
             setAttFilter('all');
@@ -1407,17 +1408,59 @@ function FilePreview({ file, onClose }: { file: AdminPrintFile; onClose: () => v
 
 /** Attendees tab: Import registrants, open when nobody is on the list yet,
  *  otherwise behind a button so the list keeps its room. */
-function ImportSection({ courseId, startOpen, onImported }: { courseId: string; startOpen: boolean; onImported: () => void }) {
+function ImportSection({
+  courseId,
+  startOpen,
+  fee,
+  onImported,
+}: {
+  courseId: string;
+  startOpen: boolean;
+  fee: string;
+  onImported: () => void;
+}) {
   const [open, setOpen] = useState(startOpen);
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState<string | null>(null);
+  const addButton = (
+    <button type="button" onClick={() => setAdding(true)} className={btn + ' bg-white dark:bg-gray-900 border border-emerald-600 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20'}>
+      <UserPlus className="w-4 h-4" /> Add registrant
+    </button>
+  );
+  const addDialog = (
+    <>
+      {added && (
+        <p className="mb-2 text-sm text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+          <Check className="w-4 h-4" /> {added}
+        </p>
+      )}
+      {adding && (
+        <EditRegistrant
+          addTo={courseId}
+          fee={fee}
+          onClose={() => setAdding(false)}
+          onSaved={(t) => {
+            setAdding(false);
+            setAdded(t);
+            onImported();
+          }}
+        />
+      )}
+    </>
+  );
   useEffect(() => {
     if (startOpen) setOpen(true);
   }, [startOpen]);
   if (!open)
     return (
-      <div className="mb-3 flex justify-end">
-        <button type="button" onClick={() => setOpen(true)} className={btn + ' bg-emerald-600 text-white hover:bg-emerald-700'}>
-          <FileUp className="w-4 h-4" /> Import registrants
-        </button>
+      <div className="mb-3">
+        {addDialog}
+        <div className="flex justify-end gap-2">
+          {addButton}
+          <button type="button" onClick={() => setOpen(true)} className={btn + ' bg-emerald-600 text-white hover:bg-emerald-700'}>
+            <FileUp className="w-4 h-4" /> Import registrants
+          </button>
+        </div>
       </div>
     );
   return (
@@ -1434,6 +1477,10 @@ function ImportSection({ courseId, startOpen, onImported }: { courseId: string; 
         </button>
       )}
       <ImportCard courseId={courseId} onImported={onImported} />
+      {addDialog}
+      <div className="mt-2 flex items-center justify-end gap-2 text-sm text-gray-500">
+        Just one or two people? {addButton}
+      </div>
     </div>
   );
 }
@@ -1634,14 +1681,22 @@ const TYPES = ['Attendee', 'Sponsor', 'Speaker', 'Resource Vendor', 'Staff'];
 
 /** Edit one person's details. Kept by later AMO imports; copied to their certificate. */
 function EditRegistrant({
-  registrant: r,
+  registrant,
+  addTo,
+  fee,
   onClose,
   onSaved,
 }: {
-  registrant: Registrant;
+  registrant?: Registrant;
+  // Add a new registrant to this event instead of editing one.
+  addTo?: string;
+  // The event's registration fee: the starting amount owed for someone added by hand.
+  fee?: string;
   onClose: () => void;
   onSaved: (notice: string) => void;
 }) {
+  const adding = !registrant;
+  const r = registrant || ({ first_name: '', last_name: '', email: '', registrant_type: 'Attendee', payment_status: 'due' } as unknown as Registrant);
   const [f, setF] = useState({
     first_name: r.first_name || '',
     last_name: r.last_name || '',
@@ -1654,7 +1709,7 @@ function EditRegistrant({
   });
   // Amount owed (only while they still owe): e.g. a sponsor's fee.
   const owes = r.payment_status === 'due';
-  const [owed, setOwed] = useState(r.balance_due != null ? String(Number(r.balance_due)) : '');
+  const [owed, setOwed] = useState(adding ? fee || '' : r.balance_due != null ? String(Number(r.balance_due)) : '');
   const [deskNote, setDeskNote] = useState(r.desk_note || '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -1701,6 +1756,22 @@ function EditRegistrant({
     e.preventDefault();
     setBusy(true);
     setErr(null);
+    if (adding) {
+      try {
+        const res = await fetch(`/api/admin/certificates/courses/${addTo}/registrants`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...f, balance_due: owed.trim() === '' ? null : owed.trim(), desk_note: deskNote }),
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || 'Could not add');
+        onSaved(`Added ${f.first_name} ${f.last_name}. Print their badge from the print page when you are ready.`);
+      } catch (e: any) {
+        setErr(e.message);
+        setBusy(false);
+      }
+      return;
+    }
     try {
       const res = await fetch(`/api/admin/certificates/registrants/${r.id}`, {
         method: 'PATCH',
@@ -1737,7 +1808,7 @@ function EditRegistrant({
         className="w-full max-w-lg bg-white dark:bg-gray-900 rounded-xl shadow-xl p-5 space-y-3 max-h-[90vh] overflow-y-auto"
       >
         <div className="flex items-center justify-between">
-          <h3 className="text-lg font-bold">{substitute ? 'Someone else is attending' : 'Edit registrant'}</h3>
+          <h3 className="text-lg font-bold">{adding ? 'Add registrant' : substitute ? 'Someone else is attending' : 'Edit registrant'}</h3>
           <button type="button" onClick={onClose} className="p-1 text-gray-500 hover:text-gray-900" aria-label="Close">
             <X className="w-5 h-5" />
           </button>
@@ -1751,7 +1822,7 @@ function EditRegistrant({
             </button>
           </div>
         ) : (
-          !r.is_walk_in && (
+          !adding && !r.is_walk_in && (
             <label className="flex items-start gap-2 text-sm rounded-lg border border-gray-200 dark:border-gray-700 px-3 py-2 cursor-pointer">
               <input type="checkbox" checked={substitute} onChange={(e) => toggleSubstitute(e.target.checked)} className="mt-0.5 h-4 w-4" />
               <span>
@@ -1765,7 +1836,7 @@ function EditRegistrant({
           {field('first_name', 'First name *', { required: true, autoFocus: true })}
           {field('last_name', 'Last name *', { required: true })}
         </div>
-        {field('email', substitute ? 'Email * (for their certificate)' : 'Email', { type: 'email', required: substitute })}
+        {field('email', adding ? 'Email *' : substitute ? 'Email * (for their certificate)' : 'Email', { type: 'email', required: substitute || adding })}
         <div className="grid grid-cols-2 gap-3">
           {field('title', 'Title')}
           <label className="block text-sm">
@@ -1797,7 +1868,7 @@ function EditRegistrant({
               />
             </span>
             <span className="block text-xs text-gray-500 mt-1">
-              For someone who owes a different amount than the registration fee (e.g. a sponsor). A later AMO import replaces it
+              {adding ? 'Leave empty if they have nothing to pay. ' : ''}For someone who owes a different amount than the registration fee (e.g. a sponsor). A later AMO import replaces it
               with AMO&apos;s balance due for people in the AMO file.
             </span>
           </label>
@@ -1814,8 +1885,10 @@ function EditRegistrant({
           <span className="block text-xs text-gray-500 mt-1">The check-in team sees this on the scanner when they find or scan this person.</span>
         </label>
         <p className="text-xs text-gray-500">
-          The badge shows Township &amp; County when filled in; otherwise the Organization. Your changes are kept when you
-          re-import the AMO file.
+          The badge shows Township &amp; County when filled in; otherwise the Organization.
+          {adding
+            ? ' If they are in a later AMO import with the same email and name, the import updates them instead of adding them twice.'
+            : ' Your changes are kept when you re-import the AMO file.'}
           {r.certificate_id ? ' Their issued certificate is updated too.' : ''}
         </p>
         {err && <p className="text-sm text-red-600">{err}</p>}
@@ -1824,7 +1897,7 @@ function EditRegistrant({
             Cancel
           </button>
           <button type="submit" disabled={busy} className={btn + ' bg-amber-500 text-white hover:bg-amber-600'}>
-            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Save
+            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : adding ? <Plus className="w-4 h-4" /> : <Check className="w-4 h-4" />} {adding ? 'Add' : 'Save'}
           </button>
         </div>
       </form>

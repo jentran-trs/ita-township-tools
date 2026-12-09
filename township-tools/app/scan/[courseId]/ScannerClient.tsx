@@ -472,6 +472,14 @@ function ScanScreen({
       total: state.roster.length,
       sponsors: sponsors.length,
       sponsorsIn: sponsors.filter((p) => ins.has(p.id)).length,
+      // Sponsor organizations: checked in when anyone from it checked in today.
+      // Same organization name (any capitals/spacing) = one; no organization = the person on their own.
+      ...(() => {
+        const orgKey = (p: RosterPerson) => (p.organization || '').trim().toLowerCase().replace(/\s+/g, ' ') || `person:${p.id}`;
+        const all = new Set(sponsors.map(orgKey));
+        const inOrgs = new Set(sponsors.filter((p) => ins.has(p.id)).map(orgKey));
+        return { sponsorOrgs: all.size, sponsorOrgsIn: inOrgs.size };
+      })(),
     };
   }, [todays, state.roster]);
 
@@ -868,6 +876,11 @@ function ScanScreen({
         {counts.sponsors > 0 && (
           <div>
             Sponsors: <strong>{counts.sponsorsIn}</strong> of <strong>{counts.sponsors}</strong> checked in
+          </div>
+        )}
+        {counts.sponsors > 0 && (
+          <div>
+            Sponsor organizations: <strong>{counts.sponsorOrgsIn}</strong> of <strong>{counts.sponsorOrgs}</strong> checked in
           </div>
         )}
         {tracksPayment && (() => {

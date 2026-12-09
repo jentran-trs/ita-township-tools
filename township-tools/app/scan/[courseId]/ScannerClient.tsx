@@ -857,6 +857,17 @@ function ScanScreen({
         <div>
           <strong>{counts.total}</strong> registered
         </div>
+        {tracksPayment && (() => {
+          // Everyone who had to pay (owes now, or paid; fee waived and cancelled left out).
+          const owing = state.roster.filter((p) => !p.cancelled && (p.payment_status === 'due' || (p.payment_status === 'paid' && p.payment_method !== 'waived')));
+          const paidN = owing.filter((p) => p.payment_status === 'paid').length;
+          return (
+            <div>
+              Paid: <strong>{paidN}</strong> of <strong>{owing.length}</strong>
+              {owing.length - paidN > 0 && <span className="text-red-700"> · {owing.length - paidN} still owe</span>}
+            </div>
+          );
+        })()}
       </div>
 
       {lastWalkIn && (

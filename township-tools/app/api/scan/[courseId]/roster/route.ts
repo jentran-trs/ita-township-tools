@@ -82,6 +82,8 @@ export async function GET(_req: Request, { params }: { params: { courseId: strin
       // Email for everyone: the desk copies it into the card reader for a card payment.
       email: r.email || undefined,
       registrant_type: r.self_registered_at ? r.registrant_type : undefined,
+      // For the scanner's "Sponsors: X of Y checked in" count.
+      is_sponsor: /sponsor/i.test(r.registrant_type || ''),
     })),
     scans: scans || [],
   });

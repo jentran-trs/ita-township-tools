@@ -35,6 +35,8 @@ export type RosterPerson = {
   // Their email, copied into the card reader for a card payment.
   email?: string;
   registrant_type?: string | null;
+  // Registered as a Sponsor (for the sponsors checked-in count).
+  is_sponsor?: boolean;
 };
 
 /** How someone paid at the door (method only), waiting to upload. */

@@ -464,8 +464,16 @@ function ScanScreen({
   const counts = useMemo(() => {
     const ins = new Set(todays.filter((x) => x.direction === 'in').map((x) => x.registrant_id));
     const outs = new Set(todays.filter((x) => x.direction === 'out').map((x) => x.registrant_id));
-    return { ins: ins.size, outs: outs.size, total: state.roster.length };
-  }, [todays, state.roster.length]);
+    // Sponsors (not cancelled): how many checked in today out of those registered.
+    const sponsors = state.roster.filter((p) => !p.cancelled && (p.is_sponsor || /sponsor/i.test(p.registrant_type || '')));
+    return {
+      ins: ins.size,
+      outs: outs.size,
+      total: state.roster.length,
+      sponsors: sponsors.length,
+      sponsorsIn: sponsors.filter((p) => ins.has(p.id)).length,
+    };
+  }, [todays, state.roster]);
 
   const beep = useCallback((kind: Result['kind']) => {
     try {
@@ -857,6 +865,11 @@ function ScanScreen({
         <div>
           <strong>{counts.total}</strong> registered
         </div>
+        {counts.sponsors > 0 && (
+          <div>
+            Sponsors: <strong>{counts.sponsorsIn}</strong> of <strong>{counts.sponsors}</strong> checked in
+          </div>
+        )}
         {tracksPayment && (() => {
           // Everyone who had to pay (owes now, or paid; fee waived and cancelled left out).
           const owing = state.roster.filter((p) => !p.cancelled && (p.payment_status === 'due' || (p.payment_status === 'paid' && p.payment_method !== 'waived')));

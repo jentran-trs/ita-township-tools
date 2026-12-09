@@ -65,6 +65,8 @@ export async function GET(_req: Request, { params }: { params: { courseId: strin
         matched_by: d.matched_by,
       })),
       payment_status: r.payment_status ?? null,
+      // How they paid (check, card, amo, admin, waived), shown at the desk.
+      payment_method: r.payment_status === 'paid' ? r.payment_method ?? null : null,
       balance_due: r.balance_due != null ? Number(r.balance_due) : null,
       // Someone else is attending on this registration (v44).
       in_place_of: inPlaceOf(r),

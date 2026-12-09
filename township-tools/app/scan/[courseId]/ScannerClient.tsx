@@ -32,6 +32,18 @@ type Mode = 'in' | 'out';
 // out: a check-out confirmation (blue instead of green, like the Check OUT button).
 type Result = { kind: 'ok' | 'warn' | 'error'; title: string; detail?: string; at: number; undoScanId?: string; out?: boolean };
 
+
+// Payment at a glance for the desk: "Payment due · $85.00", "Paid · Check", "Fee waived".
+const PAID_HOW: Record<string, string> = { check: 'Check', card: 'Card', amo: 'AMO', admin: 'Marked by ITA', waived: 'Fee waived' };
+function paymentText(p: { payment_status?: string | null; payment_method?: string | null; balance_due?: number | null }): string {
+  if (p.payment_status === 'due') return `Payment due${p.balance_due ? ` · $${Number(p.balance_due).toFixed(2)}` : ''}`;
+  if (p.payment_status === 'paid') {
+    if (p.payment_method === 'waived') return 'Fee waived';
+    return `Paid${p.payment_method && PAID_HOW[p.payment_method] ? ` · ${PAID_HOW[p.payment_method]}` : ''}`;
+  }
+  return 'Nothing to pay';
+}
+
 const SYNC_EVERY_MS = 15_000;
 
 export function ScannerClient({ courseId }: { courseId: string }) {
@@ -497,7 +509,7 @@ function ScanScreen({
       setState((s) => ({
         ...s,
         pendingPayments: [...(s.pendingPayments || []), rec],
-        roster: s.roster.map((p) => (p.id === personId ? { ...p, payment_status: 'paid' } : p)),
+        roster: s.roster.map((p) => (p.id === personId ? { ...p, payment_status: 'paid', payment_method: pay.method } : p)),
       }));
     },
     [setState, state.deviceLabel]
@@ -515,13 +527,21 @@ function ScanScreen({
       if (same.length) {
         const first = same[0];
         if (mode === 'in') {
-          return show({ kind: 'warn', title: `${name} is already checked in`, detail: `Checked in at ${easternTime(first.scanned_at)}. Nothing recorded.` });
+          return show({
+            kind: 'warn',
+            title: `${name} is already checked in`,
+            detail: [`Checked in at ${easternTime(first.scanned_at)}. Nothing recorded.`, tracksPayment ? paymentText(person) : null].filter(Boolean).join(' · '),
+          });
         }
         // A later check-out replaces the time (the latest one counts), but a
         // badge held in front of the camera shouldn't record again and again.
         const latest = same[same.length - 1];
         if (Date.now() - new Date(latest.scanned_at).getTime() < 2 * 60_000) {
-          return show({ kind: 'warn', title: `${name} is already checked out`, detail: `Checked out at ${easternTime(latest.scanned_at)}. Nothing recorded.` });
+          return show({
+            kind: 'warn',
+            title: `${name} is already checked out`,
+            detail: [`Checked out at ${easternTime(latest.scanned_at)}. Nothing recorded.`, tracksPayment ? paymentText(person) : null].filter(Boolean).join(' · '),
+          });
         }
       }
       // Can't check out someone who never checked in today.
@@ -569,17 +589,19 @@ function ScanScreen({
       } else {
         const paid = opts?.paidBy && opts.paidBy !== 'none' ? DOOR_METHOD_LABEL[opts.paidBy] : null;
         const owes = mode === 'out' && person.payment_status === 'due' ? 'Payment still due' : null;
+        // Paid already (e.g. in AMO): say how, so the desk sees it at a glance.
+        const paidBefore = !paid && !owes && tracksPayment && person.payment_status === 'paid' ? paymentText(person) : null;
         const cancelledNote = mode === 'in' && person.cancelled ? 'Their registration was marked CANCELLED. Checked in anyway' : null;
         show({
           kind: owes || cancelledNote ? 'warn' : 'ok',
           out: mode === 'out',
           title: `${name} ${mode === 'in' ? 'checked in' : 'checked out'}`,
-          detail: [deskNote, cancelledNote, mode === 'in' ? (badgeNumberLabel(person) ? `Badge ${badgeNumberLabel(person)}` : null) : null, paid, opts?.extra, owes, person.title, townshipLabel(person.township)].filter(Boolean).join(' · ') || undefined,
+          detail: [deskNote, cancelledNote, mode === 'in' ? (badgeNumberLabel(person) ? `Badge ${badgeNumberLabel(person)}` : null) : null, paid, paidBefore, opts?.extra, owes, person.title, townshipLabel(person.township)].filter(Boolean).join(' · ') || undefined,
           undoScanId: rec.client_scan_id,
         });
       }
     },
-    [beep, groupOf, mode, payingFor, setState, show, state.deviceLabel, state.scans, today]
+    [beep, groupOf, mode, payingFor, setState, show, state.deviceLabel, state.scans, today, tracksPayment]
   );
 
   // Undo a scan made by mistake. Not uploaded yet: just drop it. Uploaded:
@@ -1992,6 +2014,8 @@ function NameLookup({
   onPay: (p: RosterPerson) => void;
 }) {
   const [q, setQ] = useState('');
+  // The event tracks payment (anyone has a payment status): show it on every result.
+  const tracksPayment = useMemo(() => roster.some((p) => p.payment_status), [roster]);
   const matches = useMemo(() => {
     const t = q.trim().toLowerCase();
     if (!t) return [];
@@ -2147,11 +2171,21 @@ function NameLookup({
                       <div className="text-lg text-gray-600 leading-snug">{townshipLabel(p.township) || p.organization}</div>
                     )}
                     {extraOrganization(p) && <div className="text-lg text-gray-600 leading-snug">{extraOrganization(p)}</div>}
-                    {(p.cancelled || p.payment_status === 'due') && (
+                    {(p.cancelled || tracksPayment) && (
                       <div className="mt-2 flex flex-wrap gap-2">
                         {p.cancelled && <span className="px-3 py-1 rounded-full text-base font-bold bg-red-600 text-white">CANCELLED</span>}
-                        {p.payment_status === 'due' && (
-                          <span className="px-3 py-1 rounded-full text-base font-bold bg-red-100 text-red-700 border border-red-300">Payment due</span>
+                        {tracksPayment && (
+                          <span
+                            className={`px-3 py-1 rounded-full text-base font-bold border ${
+                              p.payment_status === 'due'
+                                ? 'bg-red-100 text-red-700 border-red-300'
+                                : p.payment_status === 'paid'
+                                  ? 'bg-green-100 text-green-800 border-green-300'
+                                  : 'bg-gray-100 text-gray-700 border-gray-300'
+                            }`}
+                          >
+                            {paymentText(p)}
+                          </span>
                         )}
                       </div>
                     )}

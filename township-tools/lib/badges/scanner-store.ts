@@ -19,6 +19,8 @@ export type RosterPerson = {
   prior_unpaid?: { registrant_id: string; course_name: string; balance_due: number | null; matched_by: 'email' | 'name' }[];
   // 'due' = owes (AMO Balance Due > $0, or a walk-in at a paid event).
   payment_status?: 'paid' | 'due' | null;
+  // How they paid, once paid: check | card | amo | admin | waived.
+  payment_method?: string | null;
   // Note for the check-in desk (v53).
   desk_note?: string | null;
   // Someone else at this event is paying for them (v58): that person's id.
@@ -115,8 +117,10 @@ export function mergeServer(
   // Undone here but not voided on the server yet: keep it gone.
   const undone = new Set((s.pendingVoids || []).map((x) => x.client_scan_id));
   // A payment taken on this phone but not uploaded yet still counts as paid here.
-  const paidHere = new Set((s.pendingPayments || []).map((x) => x.registrant_id));
-  const roster = server.registrants.map((r) => (paidHere.has(r.id) ? { ...r, payment_status: 'paid' as const } : r));
+  const paidHere = new Map((s.pendingPayments || []).map((x) => [x.registrant_id, x.method] as const));
+  const roster = server.registrants.map((r) =>
+    paidHere.has(r.id) ? { ...r, payment_status: 'paid' as const, payment_method: paidHere.get(r.id) } : r
+  );
   const rosterIds = new Set(roster.map((r) => r.id));
   for (const w of s.pendingWalkIns) {
     if (!rosterIds.has(w.id)) {
@@ -130,6 +134,7 @@ export function mergeServer(
         badge_token: w.badge_token,
         is_walk_in: true,
         payment_status: paidHere.has(w.id) ? 'paid' : w.payment_status ?? null,
+        payment_method: paidHere.get(w.id) ?? null,
       });
     }
   }

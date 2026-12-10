@@ -31,7 +31,7 @@ type Info = { id: string; name: string; dates: string; times: string | null; sca
 type Phase = 'loading' | 'notfound' | 'closed' | 'pin' | 'scan';
 type Mode = 'in' | 'out';
 // out: a check-out confirmation (blue instead of green, like the Check OUT button).
-type Result = { kind: 'ok' | 'warn' | 'error'; title: string; detail?: string; at: number; undoScanId?: string; out?: boolean; ask?: RosterPerson };
+type Result = { kind: 'ok' | 'warn' | 'error'; title: string; detail?: string; at: number; undoScanId?: string; out?: boolean; ask?: RosterPerson; person?: RosterPerson };
 
 
 // Payment at a glance for the desk: "Payment due · $85.00", "Paid · Check", "Fee waived".
@@ -514,6 +514,10 @@ function ScanScreen({
     },
     [beep]
   );
+  const showResult = show;
+  // "Details / Edit" on a scan result: open that person in the lookup list
+  // (same buttons as searching for them).
+  const [focus, setFocus] = useState<{ id: string; at: number } | null>(null);
 
   const queuePayment = useCallback(
     (personId: string, pay: DoorPayment) => {
@@ -543,6 +547,7 @@ function ScanScreen({
       const name = `${person.first_name} ${person.last_name}`;
       // Question to ask them (v60): shown big on whatever this scan shows.
       const ask = person.ask_note ? person : undefined;
+      const show = (r: Omit<Result, 'at'>) => showResult({ ...r, person });
       const mine = state.scans.filter((x) => x.registrant_id === person.id && x.scan_date === today);
       const same = mine.filter((x) => x.direction === mode).sort((a, b) => a.scanned_at.localeCompare(b.scanned_at));
       if (same.length) {
@@ -627,7 +632,7 @@ function ScanScreen({
         });
       }
     },
-    [beep, groupOf, mode, payingFor, setState, show, state.deviceLabel, state.scans, today, tracksPayment]
+    [beep, groupOf, mode, payingFor, setState, showResult, state.deviceLabel, state.scans, today, tracksPayment]
   );
 
   // Undo a scan made by mistake. Not uploaded yet: just drop it. Uploaded:
@@ -842,12 +847,13 @@ function ScanScreen({
           groupOf={groupOf}
           nameOf={nameOf}
           raffle={raffle ? { entered: raffleIn, onEnter: enterRaffle, onRemove: (p) => void enterRaffle(p, true) } : undefined}
+          focus={focus}
         />
       </div>
 
       {result && (
         <div className="px-3 pt-2">
-          <ResultCard result={result} onUndo={result.undoScanId ? () => undoScan(result.undoScanId!) : undefined} onAsk={(p) => setAskFor(p)} />
+          <ResultCard result={result} onUndo={result.undoScanId ? () => undoScan(result.undoScanId!) : undefined} onAsk={(p) => setAskFor(p)} onDetails={(p) => setFocus({ id: p.id, at: Date.now() })} />
         </div>
       )}
 
@@ -1279,7 +1285,7 @@ function ModeButton({ active, onClick, icon, label, color }: { active: boolean; 
   );
 }
 
-function ResultCard({ result, onUndo, onAsk }: { result: Result; onUndo?: () => void; onAsk?: (p: RosterPerson) => void }) {
+function ResultCard({ result, onUndo, onAsk, onDetails }: { result: Result; onUndo?: () => void; onAsk?: (p: RosterPerson) => void; onDetails?: (p: RosterPerson) => void }) {
   const styles = {
     ok: result.out ? 'bg-blue-600 text-white' : 'bg-green-600 text-white',
     warn: 'bg-amber-400 text-amber-950',
@@ -1293,14 +1299,27 @@ function ResultCard({ result, onUndo, onAsk }: { result: Result; onUndo?: () => 
         <div className="text-lg font-bold leading-tight">{result.title}</div>
         {result.detail && <div className="text-sm opacity-90 mt-0.5">{result.detail}</div>}
       </div>
-      {onUndo && (
-        <button
-          type="button"
-          onClick={onUndo}
-          className="shrink-0 self-center px-3 py-2 rounded-lg bg-white/90 text-gray-900 text-sm font-bold active:bg-white"
-        >
-          Undo
-        </button>
+      {(onUndo || (result.person && onDetails)) && (
+        <div className="shrink-0 self-center flex flex-col gap-2">
+          {result.person && onDetails && (
+            <button
+              type="button"
+              onClick={() => onDetails(result.person!)}
+              className="px-3 py-2 rounded-lg bg-white/90 text-gray-900 text-sm font-bold active:bg-white whitespace-nowrap"
+            >
+              Details / Edit
+            </button>
+          )}
+          {onUndo && (
+            <button
+              type="button"
+              onClick={onUndo}
+              className="px-3 py-2 rounded-lg bg-white/90 text-gray-900 text-sm font-bold active:bg-white"
+            >
+              Undo
+            </button>
+          )}
+        </div>
       )}
       {result.ask?.ask_note && (
         <div className="basis-full w-full mt-1 space-y-2">
@@ -2201,7 +2220,9 @@ function NameLookup({
   groupOf,
   nameOf,
   raffle,
+  focus,
 }: {
+  focus?: { id: string; at: number } | null;
   raffle?: { entered: Set<string>; onEnter: (p: RosterPerson) => void; onRemove: (p: RosterPerson) => void };
   payingFor: (id: string) => RosterPerson[];
   groupOf: (p: RosterPerson) => RosterPerson[];
@@ -2217,12 +2238,29 @@ function NameLookup({
   onAsk: (p: RosterPerson) => void;
   onPay: (p: RosterPerson) => void;
 }) {
-  const [q, setQ] = useState('');
+  const [q, setQ0] = useState('');
+  // Opened from "Details / Edit" on a scan result: only that person is listed.
+  const [only, setOnly] = useState<string | null>(null);
+  const setQ = (v: string) => {
+    setOnly(null);
+    setQ0(v);
+  };
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    const p = roster.find((x) => x.id === focus.id);
+    if (!p) return;
+    setQ0(`${p.first_name} ${p.last_name}`);
+    setOnly(p.id);
+    setTimeout(() => boxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
   // The event tracks payment (anyone has a payment status): show it on every result.
   const tracksPayment = useMemo(() => roster.some((p) => p.payment_status), [roster]);
   const matches = useMemo(() => {
     const t = q.trim().toLowerCase();
     if (!t) return [];
+    if (only) return roster.filter((p) => p.id === only);
     return roster
       .filter(
         (p) =>
@@ -2236,7 +2274,7 @@ function NameLookup({
           (t.length >= 3 && `${p.township || ''} ${p.organization || ''}`.toLowerCase().includes(t))
       )
       .slice(0, 25);
-  }, [q, roster]);
+  }, [q, roster, only]);
   // Today: checked in (green) / checked out (grey) / nothing yet.
   const stateFor = (id: string): 'in' | 'out' | null => {
     const mine = todays.filter((x) => x.registrant_id === id).sort((a, b) => a.scanned_at.localeCompare(b.scanned_at));
@@ -2252,7 +2290,7 @@ function NameLookup({
       .join(' · ');
   };
   return (
-    <div className="px-3">
+    <div className="px-3 scroll-mt-2" ref={boxRef}>
       <div className="relative">
         <Search className="w-6 h-6 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
         <input

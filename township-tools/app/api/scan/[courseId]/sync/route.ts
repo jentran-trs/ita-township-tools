@@ -121,6 +121,7 @@ export async function POST(req: Request, { params }: { params: { courseId: strin
       scan_date: easternDate(when),
       source: x.source === 'name_search' ? 'name_search' : 'scan',
       device_label: String(x.device_label || '').slice(0, 80) || null,
+      device: String((x as any).device || '').slice(0, 80) || null,
     });
   }
   if (scanRows.length) {

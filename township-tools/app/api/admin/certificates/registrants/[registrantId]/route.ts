@@ -113,6 +113,9 @@ export async function PATCH(req: Request, { params }: RouteParams) {
       patch.ask_note = ask;
       patch.ask_note_by = ask ? text(body.by, 80) || 'ITA admin' : null;
       patch.ask_note_at = ask ? new Date().toISOString() : null;
+      patch.ask_answer = null;
+      patch.ask_answered_by = null;
+      patch.ask_answered_at = null;
     }
   }
   if ('title' in body) patch.title = text(body.title, 150) || null;

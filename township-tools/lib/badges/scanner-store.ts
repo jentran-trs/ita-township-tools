@@ -25,6 +25,8 @@ export type RosterPerson = {
   desk_note?: string | null;
   /** Question to ask at check-in (v60); shown in red, check-in warns until cleared. */
   ask_note?: string | null;
+  /** Already asked (v60): the question and their answer. */
+  ask_done?: { question: string; answer: string | null; by: string | null } | null;
   // Someone else at this event is paying for them (v58): that person's id.
   paid_by_id?: string | null;
   balance_due?: number | null;
@@ -48,6 +50,8 @@ export type PaymentRecord = {
   method: 'check' | 'card' | 'amo';
   recorded_at: string;
   device_label?: string;
+  /** Which phone (v61), from thisDevice(). */
+  device?: string;
 };
 
 export type ScanRecord = {
@@ -58,6 +62,7 @@ export type ScanRecord = {
   scan_date: string;
   source?: 'scan' | 'name_search';
   device_label?: string;
+  device?: string;
 };
 
 export type WalkInRecord = {
@@ -171,4 +176,47 @@ export function randomBadgeToken(): string {
   let out = 'ITA1-';
   for (let i = 0; i < bytes.length; i++) out += alphabet[bytes[i] & 31];
   return out;
+}
+
+/** A short name for this phone, e.g. "iPhone · Safari · #A3F2" (v61). The
+ *  #code is random, made once and kept in this browser, so the office can tell
+ *  phones apart even when the same name was typed on two of them. */
+export function thisDevice(): string {
+  if (typeof window === 'undefined') return '';
+  let id = '';
+  try {
+    id = localStorage.getItem('tt_scanner_device_id') || '';
+    if (!id) {
+      const b = new Uint8Array(2);
+      crypto.getRandomValues(b);
+      id = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+      localStorage.setItem('tt_scanner_device_id', id);
+    }
+  } catch {
+    id = '????';
+  }
+  const ua = navigator.userAgent || '';
+  const kind = /iPad/.test(ua) || (/Macintosh/.test(ua) && (navigator as any).maxTouchPoints > 1)
+    ? 'iPad'
+    : /iPhone/.test(ua)
+      ? 'iPhone'
+      : /Android/.test(ua)
+        ? (ua.match(/Android[^;]*;\s*([^;)]+?)\s*(?:Build|\))/)?.[1]?.replace(/^K$/, '') || 'Android').trim() || 'Android'
+        : /Windows/.test(ua)
+          ? 'Windows'
+          : /Macintosh/.test(ua)
+            ? 'Mac'
+            : 'Device';
+  const browser = /SamsungBrowser/.test(ua)
+    ? 'Samsung Internet'
+    : /Edg\//.test(ua)
+      ? 'Edge'
+      : /CriOS|Chrome\//.test(ua)
+        ? 'Chrome'
+        : /FxiOS|Firefox\//.test(ua)
+          ? 'Firefox'
+          : /Safari\//.test(ua)
+            ? 'Safari'
+            : '';
+  return [kind === 'Android' || kind ? kind : null, browser || null, `#${id}`].filter(Boolean).join(' · ').slice(0, 80);
 }

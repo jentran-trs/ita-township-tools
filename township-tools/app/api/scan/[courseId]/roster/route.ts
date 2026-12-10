@@ -74,7 +74,8 @@ export async function GET(_req: Request, { params }: { params: { courseId: strin
       cancelled: !!r.cancelled_at,
       // Note for the check-in desk (v53), e.g. "Payment arranged, don't collect".
       desk_note: r.desk_note || null,
-      ask_note: r.ask_note || null,
+      ask_note: (!r.ask_answered_at && r.ask_note) || null,
+      ask_done: r.ask_answered_at && r.ask_note ? { question: r.ask_note, answer: r.ask_answer || null, by: r.ask_answered_by || null } : null,
       // Someone else at this event is paying for them (v58).
       paid_by_id: r.paid_by_id || null,
       // Registered themselves on the check-in tablet (v46): the desk finishes

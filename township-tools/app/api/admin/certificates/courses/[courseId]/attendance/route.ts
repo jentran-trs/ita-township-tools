@@ -20,15 +20,18 @@ export async function GET(_req: Request, { params }: RouteParams) {
   const supabase = createServerSupabaseClient();
   const { data: pays } = await supabase
     .from('cert_payments')
-    .select('id, registrant_id, method, recorded_by, recorded_at')
+    .select('*')
     .eq('course_id', params.courseId)
-    .is('voided_at', null)
     .order('recorded_at', { ascending: false });
   // Check-ins/outs from before the first event day (e.g. testing the scanner).
   const early = await earlyScans(supabase, params.courseId, data.days[0]);
   const latest = new Map<string, any>();
+  // Every payment row (voided ones too) for each person's History (v61 device).
+  const allPays = new Map<string, any[]>();
   (pays || []).forEach((p: any) => {
-    if (!latest.has(p.registrant_id)) latest.set(p.registrant_id, p);
+    const row = { id: p.id, method: p.method, recorded_by: p.recorded_by, recorded_at: p.recorded_at, device: p.device || null, voided_at: p.voided_at || null };
+    allPays.set(p.registrant_id, [row, ...(allPays.get(p.registrant_id) || [])]);
+    if (!p.voided_at && !latest.has(p.registrant_id)) latest.set(p.registrant_id, row);
   });
 
   return NextResponse.json({
@@ -37,7 +40,7 @@ export async function GET(_req: Request, { params }: RouteParams) {
     early_scans: early.length,
     early_people: new Set(early.map((e) => e.registrant_id)).size,
     course: { hours: Number(data.course.hours), event_start_time: data.course.event_start_time, event_end_time: data.course.event_end_time },
-    rows: data.rows.map((r) => ({ ...r, payment: latest.get(r.id) || null })),
+    rows: data.rows.map((r) => ({ ...r, payment: latest.get(r.id) || null, payments: allPays.get(r.id) || [] })),
   });
 }
 

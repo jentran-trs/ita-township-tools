@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Check, Eye, Pencil, Plus, UserPlus, ChevronLeft, ChevronRight, Download, FileUp, Loader2, MoreHorizontal, Printer, RotateCcw, Search, Tag, Trash2, Trophy, Upload, X, Copy } from 'lucide-react';
+import { AlertTriangle, Check, Eye, Pencil, Plus, UserPlus, ChevronLeft, ChevronRight, Download, FileUp, Loader2, MoreHorizontal, Printer, RotateCcw, Search, Tag, Trash2, Trophy, Upload, X, Copy, CreditCard } from 'lucide-react';
 import { deliverLabel, renderNiimbotLabel } from '@/lib/badges/niimbot-label';
 import { badgeNumberLabel } from '@/lib/badges/badge-numbers';
 import { inPlaceOf } from '@/lib/badges/registrant-edit';
@@ -80,6 +80,9 @@ type Registrant = {
   ask_note?: string | null;
   ask_note_by?: string | null;
   ask_note_at?: string | null;
+  ask_answer?: string | null;
+  ask_answered_by?: string | null;
+  ask_answered_at?: string | null;
   // Badge marked printed on the print page (v54).
   badge_printed_at?: string | null;
   badge_printed_by?: string | null;
@@ -1898,8 +1901,13 @@ function EditRegistrant({
             className={inputCls + ' w-full'}
           />
           <span className="block text-xs text-gray-500 mt-1">
-            Shown in red on the scanner, and their check-in shows it as a warning until the desk taps &ldquo;Asked, remove it&rdquo; (or you clear it here).
+            Shown in red on the scanner until the desk marks it asked (they can add the answer). Changing the question asks it again.
           </span>
+          {r.ask_answered_at && r.ask_note && askNote.trim() === r.ask_note && (
+            <span className="block text-xs text-green-800 dark:text-green-400 mt-1">
+              Asked{r.ask_answered_by ? ` by ${r.ask_answered_by}` : ''}: {r.ask_answer || 'no answer noted'}
+            </span>
+          )}
         </label>
         <p className="text-xs text-gray-500">
           The badge shows Township &amp; County when filled in; otherwise the Organization.
@@ -2393,11 +2401,13 @@ type LogEntry = {
   at: string;
   source: 'scan' | 'name_search' | 'manual';
   by: string | null;
+  device?: string | null;
   note: string | null;
   voided_at: string | null;
   voided_by: string | null;
   void_note: string | null;
 };
+type PayLogEntry = { id: string; method: string; recorded_by: string | null; recorded_at: string; device: string | null; voided_at: string | null };
 const SOURCE_LABEL: Record<LogEntry['source'], string> = { scan: 'Badge scan', name_search: 'Name search', manual: 'Entered by hand' };
 type Payment = {
   id: string;
@@ -2421,12 +2431,15 @@ type AttRow = {
   reasons: string[];
   credit_hours: number;
   cert_hours_override?: number | null;
+  hours_attended?: number;
+  day_hours_attended?: Record<string, number>;
   days_attended?: number;
   prior_unpaid?: { registrant_id: string; course_id: string; course_name: string; balance_due: number | null; matched_by: 'email' | 'name' }[];
   balance_due: number | null;
   payment_status: 'paid' | 'due' | null;
   payment_method: string | null;
   payment: Payment | null;
+  payments?: PayLogEntry[];
   attendance: { days: DayAtt[] };
   log?: LogEntry[];
 };
@@ -2595,6 +2608,7 @@ function AttendanceCard({
   const [editing, setEditing] = useState<{ id: string; date: string; direction: 'in' | 'out' } | null>(null);
   const [payingId, setPayingId] = useState<string | null>(null);
   const [historyId, setHistoryId] = useState<string | null>(null);
+  const [takersOpen, setTakersOpen] = useState(false);
   const [page, setPage] = useState(0);
   const load = reload;
 
@@ -2629,6 +2643,7 @@ function AttendanceCard({
       const reg = regById.get(r.id);
       const out: { label: string; text: string }[] = [];
       if (reg?.ask_note) out.push({ label: 'Ask at check-in', text: reg.ask_note });
+      if (reg?.ask_answer) out.push({ label: 'Answer', text: reg.ask_answer });
       if (reg?.desk_note) out.push({ label: 'Note for check-in', text: reg.desk_note });
       if (reg?.cancel_note) out.push({ label: 'Cancelled', text: reg.cancel_note });
       if (r.review_note) out.push({ label: 'Reviewed', text: r.review_note });
@@ -2902,8 +2917,14 @@ function AttendanceCard({
           <Link href={`/admin/certificates/${course.id}/raffle`} className={btn + ' bg-violet-600 text-white hover:bg-violet-700'}>
             <Trophy className="w-4 h-4" /> Raffle
           </Link>
+          {tracksPayment && (
+            <button type="button" onClick={() => setTakersOpen((v) => !v)} className={btn + ' bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}>
+              <CreditCard className="w-4 h-4" /> {takersOpen ? 'Hide who took payments' : 'Who took payments'}
+            </button>
+          )}
         </div>
       </div>
+      {takersOpen && <PaymentTakers rows={rows || []} />}
 
       <ListToolbar
         query={query}
@@ -3211,10 +3232,16 @@ function AttendanceCard({
                         .filter(Boolean)
                         .join(' · ')}
                     </div>
-                    {reg?.ask_note && <div className="text-xs font-semibold text-red-700 dark:text-red-400">Ask at check-in: {reg.ask_note}</div>}
+                    {reg?.ask_note && !reg.ask_answered_at && <div className="text-xs font-semibold text-red-700 dark:text-red-400">Ask at check-in: {reg.ask_note}</div>}
+                    {reg?.ask_note && reg.ask_answered_at && (
+                      <div className="text-xs text-green-800 dark:text-green-400">
+                        Asked: {reg.ask_note} → <span className="font-semibold">{reg.ask_answer || 'no answer noted'}</span>
+                        {reg.ask_answered_by ? ` (${reg.ask_answered_by})` : ''}
+                      </div>
+                    )}
                     {reg?.desk_note && <div className="text-xs font-semibold text-amber-700 dark:text-amber-400">Note: {reg.desk_note}</div>}
                     {noteHits(r)
-                      .filter((n) => n.label !== 'Note for check-in' && n.label !== 'Ask at check-in')
+                      .filter((n) => n.label !== 'Note for check-in' && n.label !== 'Ask at check-in' && n.label !== 'Answer')
                       .map((n, i) => (
                         <div key={i} className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 rounded px-1.5 py-0.5 mt-0.5">
                           <span className="font-semibold">{n.label}:</span> {n.text}
@@ -3258,7 +3285,7 @@ function AttendanceCard({
                         {d.matched_by === 'name' ? ' (name match)' : ''}
                       </a>
                     ))}
-                    {(r.log?.length || 0) > 0 && (() => {
+                    {((r.log?.length || 0) > 0 || (r.payments?.length || 0) > 0) && (() => {
                       const noted = (r.log || []).filter((e) => e.source === 'manual' || e.voided_at).length;
                       return (
                         <button
@@ -3408,6 +3435,18 @@ function AttendanceCard({
                         onSave={(dayHours) => call(r.id, { method: 'PATCH', body: JSON.stringify({ day_hours: dayHours }) })}
                       />
                     )}
+                    {(r.hours_attended || 0) > 0 && (
+                      <div
+                        className="text-xs text-gray-500"
+                        title={`Time there, counted from the event start (or their check-in, if later) to their check-out (or the event end, if earlier).${
+                          Object.keys(r.day_hours_attended || {}).length > 1
+                            ? ' ' + Object.entries(r.day_hours_attended || {}).map(([d, h]) => `${dayLabel(d)}: ${hoursText(h)}`).join(', ')
+                            : ''
+                        }`}
+                      >
+                        Was there {hoursText(r.hours_attended || 0)}
+                      </div>
+                    )}
                   </td>
                   <td className="py-1 pl-1 pr-2 whitespace-nowrap">
                     <div className="flex items-center justify-end gap-0.5">
@@ -3505,7 +3544,7 @@ function AttendanceCard({
                 {historyId === r.id && (
                   <tr className="border-b border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/40">
                     <td colSpan={days.length + 6 + (tracksPayment ? 1 : 0)} className="px-3 py-3">
-                      <ScanHistory log={r.log || []} />
+                      <ScanHistory log={r.log || []} payments={r.payments || []} />
                     </td>
                   </tr>
                 )}
@@ -3533,8 +3572,32 @@ function AttendanceCard({
 }
 
 /** Every check-in/out entry for one person, with who recorded it and any notes. */
-function ScanHistory({ log }: { log: LogEntry[] }) {
-  if (!log.length) return <p className="text-xs text-gray-500">No check-ins or check-outs yet.</p>;
+function ScanHistory({ log, payments = [] }: { log: LogEntry[]; payments?: PayLogEntry[] }) {
+  return (
+    <div className="space-y-3">
+      {log.length ? <CheckLog log={log} /> : <p className="text-xs text-gray-500">No check-ins or check-outs yet.</p>}
+      {payments.length > 0 && (
+        <div>
+          <div className="text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Payments recorded (Eastern time)</div>
+          <ul className="text-xs space-y-1">
+            {payments.map((p) => (
+              <li key={p.id} className={p.voided_at ? 'text-gray-400' : ''}>
+                <span className={p.voided_at ? 'line-through' : 'font-medium'}>
+                  {METHOD_LABEL[p.method] || p.method} · {dayLabel(easternDate(p.recorded_at))} {easternTime(p.recorded_at)}
+                </span>
+                {p.recorded_by ? ` · by ${p.recorded_by}` : ''}
+                {p.device ? <span className="text-gray-500"> · on {p.device}</span> : null}
+                {p.voided_at && <span className="text-red-700 dark:text-red-400"> · replaced/undone</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CheckLog({ log }: { log: LogEntry[] }) {
   return (
     <div>
       <div className="text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Every entry (Eastern time)</div>
@@ -3546,6 +3609,7 @@ function ScanHistory({ log }: { log: LogEntry[] }) {
             </span>{' '}
             · {SOURCE_LABEL[e.source] || e.source}
             {e.by ? ` by ${e.by}` : ''}
+            {e.device ? <span className="text-gray-500"> · on {e.device}</span> : null}
             {e.note && <span className="text-blue-800 dark:text-blue-300"> · Note: {e.note}</span>}
             {e.voided_at && (
               <span className="text-red-700 dark:text-red-400">
@@ -3560,6 +3624,68 @@ function ScanHistory({ log }: { log: LogEntry[] }) {
       </ul>
     </div>
   );
+}
+
+/** Door payments (check/card) grouped by the name typed on the scanner and the
+ *  phone (v61), with each person, so the office can match checks to who took them. */
+function PaymentTakers({ rows }: { rows: AttRow[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const groups = new Map<string, { by: string; device: string | null; items: { name: string; place: string | null; method: string; at: string }[] }>();
+  rows.forEach((r) =>
+    (r.payments || [])
+      .filter((p) => !p.voided_at && (p.method === 'check' || p.method === 'card'))
+      .forEach((p) => {
+        const key = `${p.recorded_by || 'Unknown'}|${p.device || ''}`;
+        const g = groups.get(key) || { by: p.recorded_by || 'Unknown', device: p.device, items: [] };
+        g.items.push({ name: `${r.first_name} ${r.last_name}`, place: r.township, method: p.method, at: p.recorded_at });
+        groups.set(key, g);
+      })
+  );
+  const list = Array.from(groups.entries()).sort((a, b) => a[1].by.localeCompare(b[1].by));
+  return (
+    <div className="mb-4 rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+      <div className="text-sm font-semibold mb-1">Who took payments at the door</div>
+      <p className="text-xs text-gray-500 mb-2">
+        By the name typed on the scanner{list.some(([, g]) => g.device) ? ' and the phone' : ''}. Payments from before phones were recorded show the name only.
+      </p>
+      {!list.length && <p className="text-sm text-gray-500">No check or card payments recorded on the scanner.</p>}
+      <ul className="space-y-1">
+        {list.map(([key, g]) => {
+          const checks = g.items.filter((i) => i.method === 'check').length;
+          const cards = g.items.length - checks;
+          return (
+            <li key={key}>
+              <button type="button" onClick={() => setOpen(open === key ? null : key)} className="text-sm text-left hover:underline">
+                <span className="font-semibold">{g.by}</span>
+                {g.device && <span className="text-gray-500"> · {g.device}</span>}
+                {' · '}
+                {checks} check{checks === 1 ? '' : 's'}, {cards} card
+              </button>
+              {open === key && (
+                <ul className="ml-4 mt-1 mb-2 text-xs space-y-0.5">
+                  {g.items
+                    .slice()
+                    .sort((a, b) => a.method.localeCompare(b.method) || a.at.localeCompare(b.at))
+                    .map((i, n) => (
+                      <li key={n}>
+                        {METHOD_LABEL[i.method]} · {dayLabel(easternDate(i.at))} {easternTime(i.at)} · <span className="font-medium">{i.name}</span>
+                        {i.place ? ` · ${i.place}` : ''}
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/** 6.2 hours → "6 h 12 min (6.20)". */
+function hoursText(h: number) {
+  const mins = Math.round(h * 60);
+  return `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, '0')} min (${h.toFixed(2)})`;
 }
 
 function PaymentCell({ r, onMarkPaid, onChange, onUndo }: { r: AttRow; onMarkPaid: () => void; onChange: () => void; onUndo: () => void }) {

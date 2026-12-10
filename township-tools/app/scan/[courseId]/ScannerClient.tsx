@@ -24,13 +24,14 @@ import {
   randomBadgeToken,
   randomId,
   saveState,
+  thisDevice,
 } from '@/lib/badges/scanner-store';
 
 type Info = { id: string; name: string; dates: string; times: string | null; scanning_open: boolean };
 type Phase = 'loading' | 'notfound' | 'closed' | 'pin' | 'scan';
 type Mode = 'in' | 'out';
 // out: a check-out confirmation (blue instead of green, like the Check OUT button).
-type Result = { kind: 'ok' | 'warn' | 'error'; title: string; detail?: string; at: number; undoScanId?: string; out?: boolean };
+type Result = { kind: 'ok' | 'warn' | 'error'; title: string; detail?: string; at: number; undoScanId?: string; out?: boolean; ask?: RosterPerson };
 
 
 // Payment at a glance for the desk: "Payment due · $85.00", "Paid · Check", "Fee waived".
@@ -522,6 +523,7 @@ function ScanScreen({
         method: pay.method,
         recorded_at: new Date().toISOString(),
         device_label: state.deviceLabel || undefined,
+        device: thisDevice() || undefined,
       };
       setState((s) => ({
         ...s,
@@ -539,6 +541,8 @@ function ScanScreen({
       opts?: { skipPayment?: boolean; skipPrior?: boolean; paidBy?: 'check' | 'card' | 'amo' | 'none'; extra?: string }
     ) => {
       const name = `${person.first_name} ${person.last_name}`;
+      // Question to ask them (v60): shown big on whatever this scan shows.
+      const ask = person.ask_note ? person : undefined;
       const mine = state.scans.filter((x) => x.registrant_id === person.id && x.scan_date === today);
       const same = mine.filter((x) => x.direction === mode).sort((a, b) => a.scanned_at.localeCompare(b.scanned_at));
       if (same.length) {
@@ -548,6 +552,7 @@ function ScanScreen({
             kind: 'warn',
             title: `${name} is already checked in`,
             detail: [`Checked in at ${easternTime(first.scanned_at)}. Nothing recorded.`, tracksPayment ? paymentText(person) : null].filter(Boolean).join(' · '),
+            ask,
           });
         }
         // A later check-out replaces the time (the latest one counts), but a
@@ -558,6 +563,7 @@ function ScanScreen({
             kind: 'warn',
             title: `${name} is already checked out`,
             detail: [`Checked out at ${easternTime(latest.scanned_at)}. Nothing recorded.`, tracksPayment ? paymentText(person) : null].filter(Boolean).join(' · '),
+            ask,
           });
         }
       }
@@ -591,18 +597,19 @@ function ScanScreen({
         scan_date: easternDate(now),
         source,
         device_label: state.deviceLabel || undefined,
+        device: thisDevice() || undefined,
       };
       setState((s) => ({ ...s, scans: [...s.scans, rec], pendingScans: [...s.pendingScans, rec] }));
-      const askNote = mode === 'in' && person.ask_note ? `ASK THEM: ${person.ask_note}` : null;
-      const deskNote = [askNote, mode === 'in' && person.desk_note ? `Note: ${person.desk_note}` : null].filter(Boolean).join(' · ') || null;
+      const deskNote = mode === 'in' && person.desk_note ? `Note: ${person.desk_note}` : null;
       if (mode === 'out' && same.length) {
-        show({ kind: 'ok', title: `${name} checked out again`, detail: `Check-out time updated to ${easternTime(now)}.`, undoScanId: rec.client_scan_id, out: true });
+        show({ kind: ask ? 'warn' : 'ok', title: `${name} checked out again`, detail: `Check-out time updated to ${easternTime(now)}.`, undoScanId: rec.client_scan_id, out: true, ask });
       } else if (mode === 'in' && opts?.paidBy === 'none') {
         show({
           kind: 'warn',
           title: `${name} checked in`,
           detail: [deskNote, opts?.extra || 'No payment collected. They will be listed for follow-up.'].filter(Boolean).join(' · '),
           undoScanId: rec.client_scan_id,
+          ask,
         });
       } else {
         const paid = opts?.paidBy && opts.paidBy !== 'none' ? DOOR_METHOD_LABEL[opts.paidBy] : null;
@@ -611,11 +618,12 @@ function ScanScreen({
         const paidBefore = !paid && !owes && tracksPayment && person.payment_status === 'paid' ? paymentText(person) : null;
         const cancelledNote = mode === 'in' && person.cancelled ? 'Their registration was marked CANCELLED. Checked in anyway' : null;
         show({
-          kind: owes || cancelledNote || askNote ? 'warn' : 'ok',
+          kind: owes || cancelledNote || ask ? 'warn' : 'ok',
           out: mode === 'out',
           title: `${name} ${mode === 'in' ? 'checked in' : 'checked out'}`,
           detail: [deskNote, cancelledNote, mode === 'in' ? (badgeNumberLabel(person) ? `Badge ${badgeNumberLabel(person)}` : null) : null, paid, paidBefore, opts?.extra, owes, person.title, townshipLabel(person.township)].filter(Boolean).join(' · ') || undefined,
           undoScanId: rec.client_scan_id,
+          ask,
         });
       }
     },
@@ -757,6 +765,16 @@ function ScanScreen({
         </button>
         <div className="text-xs opacity-80 pr-40">{formatCourseDates(today, null)}{isEventDay ? '' : ' · not an event day'}</div>
         <div className="font-semibold leading-tight truncate pr-40">{event.name}</div>
+        <button
+          type="button"
+          onClick={() => {
+            if (window.confirm(`Scanning as ${state.deviceLabel}. Handing the phone to someone else? They'll type their name, and it's saved with each check-in and payment.`))
+              setState((s) => ({ ...s, deviceLabel: '' }));
+          }}
+          className="mt-0.5 block text-xs opacity-90 underline underline-offset-2 truncate max-w-[60%] text-left"
+        >
+          Scanning as {state.deviceLabel} · Change
+        </button>
         <button type="button" onClick={onSync} className="mt-1 inline-flex items-center gap-1.5 text-xs opacity-90">
           {syncing ? (
             <><RefreshCw className="w-3.5 h-3.5 animate-spin" /> Uploading…</>
@@ -829,7 +847,7 @@ function ScanScreen({
 
       {result && (
         <div className="px-3 pt-2">
-          <ResultCard result={result} onUndo={result.undoScanId ? () => undoScan(result.undoScanId!) : undefined} />
+          <ResultCard result={result} onUndo={result.undoScanId ? () => undoScan(result.undoScanId!) : undefined} onAsk={(p) => setAskFor(p)} />
         </div>
       )}
 
@@ -948,6 +966,7 @@ function ScanScreen({
                 scan_date: easternDate(now),
                 source: 'name_search',
                 device_label: state.deviceLabel || undefined,
+                device: thisDevice() || undefined,
               };
               setState((st) => ({ ...st, scans: [...st.scans, rec], pendingScans: [...st.pendingScans, rec] }));
             }
@@ -1001,11 +1020,16 @@ function ScanScreen({
           person={askFor}
           by={state.deviceLabel || ''}
           onClose={() => setAskFor(null)}
-          onSaved={(note) => {
+          onSaved={(note, done) => {
             const p = askFor;
-            setState((st) => ({ ...st, roster: st.roster.map((x) => (x.id === p.id ? { ...x, ask_note: note } : x)) }));
+            setState((st) => ({ ...st, roster: st.roster.map((x) => (x.id === p.id ? { ...x, ask_note: note, ask_done: done } : x)) }));
             setAskFor(null);
-            show({ kind: 'ok', title: note ? `Question saved for ${p.first_name} ${p.last_name}` : `Question removed for ${p.first_name} ${p.last_name}`, detail: note || undefined });
+            const who = `${p.first_name} ${p.last_name}`;
+            show(
+              done
+                ? { kind: 'ok', title: `Answer saved for ${who}`, detail: done.answer ? `${done.question} → ${done.answer}` : done.question }
+                : { kind: 'ok', title: note ? `Question saved for ${who}` : `Question removed for ${who}`, detail: note || undefined }
+            );
           }}
         />
       )}
@@ -1218,6 +1242,7 @@ function ScanScreen({
                 scan_date: easternDate(now),
                 source: 'name_search',
                 device_label: state.deviceLabel || undefined,
+                device: thisDevice() || undefined,
               };
               setState((s) => ({ ...s, scans: [...s.scans, rec], pendingScans: [...s.pendingScans, rec] }));
               show({
@@ -1254,7 +1279,7 @@ function ModeButton({ active, onClick, icon, label, color }: { active: boolean; 
   );
 }
 
-function ResultCard({ result, onUndo }: { result: Result; onUndo?: () => void }) {
+function ResultCard({ result, onUndo, onAsk }: { result: Result; onUndo?: () => void; onAsk?: (p: RosterPerson) => void }) {
   const styles = {
     ok: result.out ? 'bg-blue-600 text-white' : 'bg-green-600 text-white',
     warn: 'bg-amber-400 text-amber-950',
@@ -1262,7 +1287,7 @@ function ResultCard({ result, onUndo }: { result: Result; onUndo?: () => void })
   }[result.kind];
   const Icon = result.kind === 'ok' ? CheckCircle2 : result.kind === 'warn' ? AlertTriangle : XCircle;
   return (
-    <div key={result.at} className={`rounded-xl p-4 flex gap-3 items-start ${styles}`} role="status" aria-live="assertive">
+    <div key={result.at} className={`rounded-xl p-4 flex flex-wrap gap-3 items-start ${styles}`} role="status" aria-live="assertive">
       <Icon className="w-7 h-7 shrink-0" />
       <div className="flex-1 min-w-0">
         <div className="text-lg font-bold leading-tight">{result.title}</div>
@@ -1276,6 +1301,22 @@ function ResultCard({ result, onUndo }: { result: Result; onUndo?: () => void })
         >
           Undo
         </button>
+      )}
+      {result.ask?.ask_note && (
+        <div className="basis-full w-full mt-1 space-y-2">
+          <div className="animate-pulse [animation-iteration-count:3]">
+            <AskNote note={result.ask.ask_note} />
+          </div>
+          {onAsk && (
+            <button
+              type="button"
+              onClick={() => onAsk(result.ask!)}
+              className="w-full py-3 rounded-xl bg-white text-gray-900 text-lg font-bold inline-flex items-center justify-center gap-2"
+            >
+              <Check className="w-5 h-5" /> Asked? Add their answer
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
@@ -1908,7 +1949,8 @@ function NoteSheet({
   );
 }
 
-/** Question to ask them at their next check-in (v60). Needs internet. */
+/** Question to ask them at their next check-in (v60): save their answer once
+ *  asked, or add/change the question. Needs internet. */
 function AskSheet({
   courseId,
   person,
@@ -1920,12 +1962,13 @@ function AskSheet({
   person: RosterPerson;
   by: string;
   onClose: () => void;
-  onSaved: (note: string | null) => void;
+  onSaved: (note: string | null, done: RosterPerson['ask_done']) => void;
 }) {
   const [note, setNote] = useState(person.ask_note || '');
+  const [answer, setAnswer] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const save = async (value: string) => {
+  const post = async (payload: Record<string, unknown>) => {
     setBusy(true);
     setErr(null);
     try {
@@ -1933,11 +1976,11 @@ function AskSheet({
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ registrant_id: person.id, ask_note: value, by }),
+        body: JSON.stringify({ registrant_id: person.id, by, ...payload }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || 'Could not save');
-      onSaved(json.ask_note ?? null);
+      onSaved(json.ask_note ?? null, json.ask_done ?? null);
     } catch (e: any) {
       setErr(e?.message === 'Failed to fetch' ? 'No connection. Try again when the phone is back online.' : e.message);
       setBusy(false);
@@ -1945,40 +1988,69 @@ function AskSheet({
   };
   return (
     <Sheet title={`Ask ${person.first_name} ${person.last_name}`} onClose={onClose}>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          save(note);
-        }}
-        className="space-y-3"
-      >
-        {person.ask_note && <AskNote note={person.ask_note} />}
+      <div className="space-y-4">
         {person.ask_note && (
-          <button type="button" disabled={busy} onClick={() => save('')} className="w-full py-3.5 text-lg font-semibold bg-green-600 text-white rounded-xl disabled:opacity-50 inline-flex items-center justify-center gap-2">
-            <Check className="w-5 h-5" />
-            Asked, remove it
-          </button>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              post({ action: 'resolve', answer });
+            }}
+            className="space-y-3"
+          >
+            <AskNote note={person.ask_note} />
+            <label className="block">
+              <span className="block text-base font-semibold mb-1">Their answer</span>
+              <textarea
+                value={answer}
+                onChange={(e) => setAnswer(e.target.value)}
+                maxLength={300}
+                rows={3}
+                autoFocus
+                placeholder="e.g. Yes, vegetarian"
+                className="w-full px-3 py-3 text-lg border border-gray-300 rounded-xl"
+              />
+            </label>
+            <button type="submit" disabled={busy} className="w-full py-3.5 text-lg font-semibold bg-green-600 text-white rounded-xl disabled:opacity-50 inline-flex items-center justify-center gap-2">
+              <Check className="w-5 h-5" />
+              {busy ? 'Saving…' : answer.trim() ? 'Asked, save answer' : 'Asked, no answer to note'}
+            </button>
+          </form>
         )}
-        <label className="block">
-          <span className="block text-base font-semibold mb-1">Question to ask at their next check-in</span>
-          <textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            maxLength={300}
-            rows={4}
-            autoFocus={!person.ask_note}
-            placeholder="e.g. Ask if they want a vegetarian lunch tomorrow"
-            className="w-full px-3 py-3 text-lg border border-gray-300 rounded-xl"
-          />
-        </label>
+        {!person.ask_note && person.ask_done && (
+          <div className="rounded-xl bg-green-50 border border-green-200 px-3 py-2.5 text-lg">
+            <div className="font-semibold text-green-800">Already asked{person.ask_done.by ? ` by ${person.ask_done.by}` : ''}</div>
+            <div className="text-gray-800">{person.ask_done.question}</div>
+            {person.ask_done.answer && <div className="text-gray-900 font-semibold">Answer: {person.ask_done.answer}</div>}
+          </div>
+        )}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            post({ ask_note: note });
+          }}
+          className={`space-y-3 ${person.ask_note ? 'pt-3 border-t border-gray-200' : ''}`}
+        >
+          <label className="block">
+            <span className="block text-base font-semibold mb-1">{person.ask_note ? 'Or change the question' : 'Question to ask at their next check-in'}</span>
+            <textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={300}
+              rows={3}
+              autoFocus={!person.ask_note}
+              placeholder="e.g. Ask if they want a vegetarian lunch tomorrow"
+              className="w-full px-3 py-3 text-lg border border-gray-300 rounded-xl"
+            />
+          </label>
+          <button type="submit" disabled={busy || note.trim() === (person.ask_note || '')} className="w-full py-3 text-lg font-semibold bg-[#1B2E5B] text-white rounded-xl disabled:opacity-40">
+            {busy ? 'Saving…' : note.trim() ? (person.ask_note ? 'Save new question' : 'Save question') : 'Remove the question'}
+          </button>
+        </form>
         {err && <p className="text-base text-red-600">{err}</p>}
-        <button type="submit" disabled={busy} className="w-full py-3.5 text-lg font-semibold bg-[#1B2E5B] text-white rounded-xl disabled:opacity-50">
-          {busy ? 'Saving…' : person.ask_note ? 'Save changes' : 'Save question'}
-        </button>
         <p className="text-sm text-gray-500">
-          Shown in red when anyone finds or scans them, and their check-in shows it as a warning until someone taps &ldquo;Asked, remove it&rdquo;. Needs internet. Other phones get it at their next sync.
+          While there is a question, it shows in red whenever anyone finds or scans them. Needs internet. Other phones get it at their next sync.
         </p>
-      </form>
+      </div>
     </Sheet>
   );
 }
@@ -2345,6 +2417,12 @@ function NameLookup({
                         <AskNote note={p.ask_note} />
                       </button>
                     )}
+                    {!p.ask_note && p.ask_done && (
+                      <div className="mt-2 text-base text-green-800">
+                        Asked: {p.ask_done.question}
+                        {p.ask_done.answer ? <span className="font-semibold"> → {p.ask_done.answer}</span> : null}
+                      </div>
+                    )}
                     {p.desk_note && (
                       <div className="mt-2">
                         <DeskNote note={p.desk_note} />
@@ -2402,7 +2480,7 @@ function NameLookup({
                         className={`${action} inline-flex items-center gap-2`}
                       >
                         <AlertTriangle className="w-5 h-5" />
-                        {p.ask_note ? 'Asked? / Edit question' : 'Add question to ask'}
+                        {p.ask_note ? 'Asked? Add their answer' : 'Add question to ask'}
                       </button>
                       {!p.is_walk_in && (
                         <button

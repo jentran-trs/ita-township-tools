@@ -29,7 +29,7 @@ export async function GET(_req: Request, { params }: { params: { courseId: strin
   const header = [
     'Badge #', 'Last Name', 'First Name', 'Email', 'Title', 'Township', 'County', 'Walk-in', 'In place of (registrant)',
     ...days.flatMap((d) => [`${dayLabel(d)} In`, `${dayLabel(d)} Out`]),
-    'Status', 'Needs review because', 'Payment', 'Owes from past event', 'Credit Hours', 'Notes',
+    'Status', 'Needs review because', 'Payment', 'Owes from past event', 'Credit Hours', 'Hours Attended', 'Notes',
   ];
   const SOURCE: Record<string, string> = { scan: 'Badge scan', name_search: 'Name search', manual: 'Entered by hand' };
   const shortDay = (d: string) => formatCourseDates(d, null, 'short').replace(/, \d{4}$/, '');
@@ -68,10 +68,10 @@ export async function GET(_req: Request, { params }: { params: { courseId: strin
       ...r.attendance.days.flatMap((d) => [d.checkIn ? easternTime(d.checkIn) : '', d.checkOut ? easternTime(d.checkOut) : '']),
       r.status === 'no_show' && !data.event_over ? 'Not checked in' : STATUS[r.status], r.status === 'review' ? r.reasons.join('; ') : r.status === 'cancelled' && (r as any).cancel_note ? (r as any).cancel_note : '', paymentText(r),
       r.prior_unpaid.map((d) => `${d.balance_due ? `$${Number(d.balance_due).toFixed(2)} ` : ''}from ${d.course_name}${d.matched_by === 'name' ? ' (name match)' : ''}`).join('; '),
-      r.credit_hours, notesFor(r),
+      r.credit_hours, r.hours_attended, notesFor(r),
     ]);
     row.getCell(header.length).alignment = { wrapText: true, vertical: 'top' };
-    if (r.status === 'review') row.getCell(header.length - 5).font = { color: { argb: 'FFB45309' }, bold: true };
+    if (r.status === 'review') row.getCell(header.length - 6).font = { color: { argb: 'FFB45309' }, bold: true };
   }
   ws.columns.forEach((c, i) => (c.width = i === 0 ? 12 : i < 4 ? 22 : i < 8 ? 18 : i === 8 ? 30 : i === header.length - 5 || i === header.length - 3 ? 36 : i === header.length - 1 ? 60 : 14));
   ws.views = [{ state: 'frozen', ySplit: 4, xSplit: 3 }];

@@ -58,6 +58,7 @@ export async function POST(req: Request, { params }: { params: { courseId: strin
     client_payment_id: clientId,
     method: meta.method,
     recorded_by: String(meta.device_label || '').slice(0, 80) || 'Check-in team',
+    device: String(meta.device || '').slice(0, 80) || null,
     recorded_at: isNaN(recordedAt.getTime()) ? new Date().toISOString() : recordedAt.toISOString(),
   });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

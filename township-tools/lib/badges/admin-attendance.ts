@@ -1,5 +1,5 @@
 import { createServerSupabaseClient } from '@/lib/supabase';
-import { computeAttendance, easternDate, easternMinutes, easternTime, eventDays, formatEventTimes, AttendanceResult } from '@/lib/badges/attendance';
+import { computeAttendance, easternDate, easternMinutes, easternTime, easternToUtc, eventDays, formatEventTimes, AttendanceResult } from '@/lib/badges/attendance';
 import { formatCourseDates } from '@/lib/certificates/date-range';
 import { loadPriorUnpaid, PriorDebt } from '@/lib/badges/prior-unpaid';
 
@@ -46,6 +46,11 @@ export type AttendanceRow = {
   cert_hours_override: number | null;
   // Days with both a check-in and a check-out.
   days_attended: number;
+  // Exact time there, in hours (2 decimals): each day from the later of their
+  // check-in and the event start to the earlier of their check-out and the
+  // event end. Days without both an in and an out count 0.
+  hours_attended: number;
+  day_hours_attended: Record<string, number>;
   // Still owes for earlier events (matched by email or name).
   prior_unpaid: PriorDebt[];
   // Every entry for this person, oldest first (removed ones included).
@@ -157,6 +162,16 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
         : 'attended';
     const courseHours = Number(course.hours);
     const daysAttended = attendance.days.filter((d) => d.complete).length;
+    const dayHoursAttended: Record<string, number> = {};
+    attendance.days.forEach((d) => {
+      if (!d.checkIn || !d.checkOut) return;
+      let from = new Date(d.checkIn).getTime();
+      let to = new Date(d.checkOut).getTime();
+      if (course.event_start_time) from = Math.max(from, easternToUtc(d.date, String(course.event_start_time)).getTime());
+      if (course.event_end_time) to = Math.min(to, easternToUtc(d.date, String(course.event_end_time)).getTime());
+      dayHoursAttended[d.date] = Math.max(0, Math.round(((to - from) / 3_600_000) * 100) / 100);
+    });
+    const hoursAttended = Math.round(Object.values(dayHoursAttended).reduce((a, b) => a + b, 0) * 100) / 100;
     // Reviewed: each day they came counts (multi-day), or the full course hours.
     // Never more than the course hours (a course can give the same hours for one day or every day).
     const earned = plan
@@ -180,6 +195,8 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
       credit_hours: credit,
       cert_hours_override: override,
       days_attended: daysAttended,
+      hours_attended: hoursAttended,
+      day_hours_attended: dayHoursAttended,
       prior_unpaid: prior.get(r.id) || [],
       log: (byPerson.get(r.id) || [])
         .slice()
@@ -191,6 +208,7 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
           at: x.scanned_at,
           source: x.source || 'scan',
           by: x.entered_by || x.device_label || null,
+          device: x.device || null,
           note: x.note || null,
           voided_at: x.voided_at || null,
           voided_by: x.voided_by || null,

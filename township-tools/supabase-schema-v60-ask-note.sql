@@ -6,3 +6,8 @@
 alter table cert_registrants add column if not exists ask_note text;
 alter table cert_registrants add column if not exists ask_note_by text;
 alter table cert_registrants add column if not exists ask_note_at timestamptz;
+-- Once asked, the desk can save the answer. The question then stops showing
+-- as a warning on the scanner; the office sees both on the Attendees tab.
+alter table cert_registrants add column if not exists ask_answer text;
+alter table cert_registrants add column if not exists ask_answered_by text;
+alter table cert_registrants add column if not exists ask_answered_at timestamptz;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from 'react';
-import { Check, Copy, CreditCard, FileCheck2, Globe, StickyNote, UserCheck, Users, X } from 'lucide-react';
+import { AlertTriangle, Check, Copy, CreditCard, FileCheck2, Globe, StickyNote, UserCheck, Users, X } from 'lucide-react';
 
 // How someone paid at the door. Only the method is recorded — no check
 // photos or check/card details, since those are sensitive.
@@ -280,6 +280,19 @@ export function DeskNote({ note }: { note?: string | null }) {
       <StickyNote className="w-6 h-6 mt-0.5 flex-shrink-0 text-orange-600" />
       <span>
         <span className="text-orange-600 uppercase tracking-wide">Note:</span> <span className="text-gray-900">{note}</span>
+      </span>
+    </div>
+  );
+}
+
+/** Question to ask them at check-in (v60): red so it isn't missed. */
+export function AskNote({ note }: { note?: string | null }) {
+  if (!note) return null;
+  return (
+    <div className="flex items-start gap-2 text-xl font-bold leading-snug rounded-xl bg-red-100 border-2 border-red-400 px-3 py-2.5">
+      <AlertTriangle className="w-6 h-6 mt-0.5 flex-shrink-0 text-red-600" />
+      <span>
+        <span className="text-red-700 uppercase tracking-wide">Ask them:</span> <span className="text-gray-900">{note}</span>
       </span>
     </div>
   );

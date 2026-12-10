@@ -23,6 +23,8 @@ export type RosterPerson = {
   payment_method?: string | null;
   // Note for the check-in desk (v53).
   desk_note?: string | null;
+  /** Question to ask at check-in (v60); shown in red, check-in warns until cleared. */
+  ask_note?: string | null;
   // Someone else at this event is paying for them (v58): that person's id.
   paid_by_id?: string | null;
   balance_due?: number | null;

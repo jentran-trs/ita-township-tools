@@ -77,6 +77,9 @@ type Registrant = {
   balance_due?: number | string | null;
   // Note for the check-in desk (v53), shown on the scanner.
   desk_note?: string | null;
+  ask_note?: string | null;
+  ask_note_by?: string | null;
+  ask_note_at?: string | null;
   // Badge marked printed on the print page (v54).
   badge_printed_at?: string | null;
   badge_printed_by?: string | null;
@@ -1711,6 +1714,7 @@ function EditRegistrant({
   const owes = r.payment_status === 'due';
   const [owed, setOwed] = useState(adding ? fee || '' : r.balance_due != null ? String(Number(r.balance_due)) : '');
   const [deskNote, setDeskNote] = useState(r.desk_note || '');
+  const [askNote, setAskNote] = useState(r.ask_note || '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   // "Someone else is attending": the registration becomes them; the original is kept.
@@ -1761,7 +1765,7 @@ function EditRegistrant({
         const res = await fetch(`/api/admin/certificates/courses/${addTo}/registrants`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...f, balance_due: owed.trim() === '' ? null : owed.trim(), desk_note: deskNote }),
+          body: JSON.stringify({ ...f, balance_due: owed.trim() === '' ? null : owed.trim(), desk_note: deskNote, ask_note: askNote }),
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || 'Could not add');
@@ -1776,7 +1780,7 @@ function EditRegistrant({
       const res = await fetch(`/api/admin/certificates/registrants/${r.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...(substitute ? { ...f, substitute: true } : f), ...(owes ? { balance_due: owed.trim() === '' ? null : owed.trim() } : {}), desk_note: deskNote }),
+        body: JSON.stringify({ ...(substitute ? { ...f, substitute: true } : f), ...(owes ? { balance_due: owed.trim() === '' ? null : owed.trim() } : {}), desk_note: deskNote, ask_note: askNote }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Could not save');
@@ -1883,6 +1887,19 @@ function EditRegistrant({
             className={inputCls + ' w-full'}
           />
           <span className="block text-xs text-gray-500 mt-1">The check-in team sees this on the scanner when they find or scan this person.</span>
+        </label>
+        <label className="block text-sm">
+          <span className="block font-medium mb-1 text-red-700 dark:text-red-400">Question to ask at their next check-in</span>
+          <textarea
+            value={askNote}
+            onChange={(e) => setAskNote(e.target.value.slice(0, 300))}
+            rows={2}
+            placeholder="e.g. Ask if they want a vegetarian lunch tomorrow"
+            className={inputCls + ' w-full'}
+          />
+          <span className="block text-xs text-gray-500 mt-1">
+            Shown in red on the scanner, and their check-in shows it as a warning until the desk taps &ldquo;Asked, remove it&rdquo; (or you clear it here).
+          </span>
         </label>
         <p className="text-xs text-gray-500">
           The badge shows Township &amp; County when filled in; otherwise the Organization.
@@ -2611,6 +2628,7 @@ function AttendanceCard({
     (r: AttRow) => {
       const reg = regById.get(r.id);
       const out: { label: string; text: string }[] = [];
+      if (reg?.ask_note) out.push({ label: 'Ask at check-in', text: reg.ask_note });
       if (reg?.desk_note) out.push({ label: 'Note for check-in', text: reg.desk_note });
       if (reg?.cancel_note) out.push({ label: 'Cancelled', text: reg.cancel_note });
       if (r.review_note) out.push({ label: 'Reviewed', text: r.review_note });
@@ -3193,9 +3211,10 @@ function AttendanceCard({
                         .filter(Boolean)
                         .join(' · ')}
                     </div>
+                    {reg?.ask_note && <div className="text-xs font-semibold text-red-700 dark:text-red-400">Ask at check-in: {reg.ask_note}</div>}
                     {reg?.desk_note && <div className="text-xs font-semibold text-amber-700 dark:text-amber-400">Note: {reg.desk_note}</div>}
                     {noteHits(r)
-                      .filter((n) => n.label !== 'Note for check-in')
+                      .filter((n) => n.label !== 'Note for check-in' && n.label !== 'Ask at check-in')
                       .map((n, i) => (
                         <div key={i} className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 rounded px-1.5 py-0.5 mt-0.5">
                           <span className="font-semibold">{n.label}:</span> {n.text}

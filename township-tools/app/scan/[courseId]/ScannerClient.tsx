@@ -10,7 +10,7 @@ import { extraOrganization, townshipLabel } from '@/lib/certificates/township';
 import { badgeNumberLabel } from '@/lib/badges/badge-numbers';
 import { formatCourseDates } from '@/lib/certificates/date-range';
 import { deliverLabel, renderNiimbotLabel } from '@/lib/badges/niimbot-label';
-import { CopyButton, DeskNote, DOOR_METHOD_LABEL, DoorPayment, PaymentSheet, PriorDebtSheet } from './PaymentFields';
+import { AskNote, CopyButton, DeskNote, DOOR_METHOD_LABEL, DoorPayment, PaymentSheet, PriorDebtSheet } from './PaymentFields';
 import { useSignupQr } from './signup-qr';
 import {
   ScannerState,
@@ -382,6 +382,7 @@ function ScanScreen({
   const [fixSub, setFixSub] = useState(false);
   // Editing someone's note for check-in.
   const [noteFor, setNoteFor] = useState<RosterPerson | null>(null);
+  const [askFor, setAskFor] = useState<RosterPerson | null>(null);
   // Paying ahead of check-in (e.g. a trustee paying for their staff).
   const [payOnlyFor, setPayOnlyFor] = useState<RosterPerson | null>(null);
   // Owes for an earlier event: collect at check-in (or record ahead with payOnly).
@@ -592,7 +593,8 @@ function ScanScreen({
         device_label: state.deviceLabel || undefined,
       };
       setState((s) => ({ ...s, scans: [...s.scans, rec], pendingScans: [...s.pendingScans, rec] }));
-      const deskNote = mode === 'in' && person.desk_note ? `Note: ${person.desk_note}` : null;
+      const askNote = mode === 'in' && person.ask_note ? `ASK THEM: ${person.ask_note}` : null;
+      const deskNote = [askNote, mode === 'in' && person.desk_note ? `Note: ${person.desk_note}` : null].filter(Boolean).join(' · ') || null;
       if (mode === 'out' && same.length) {
         show({ kind: 'ok', title: `${name} checked out again`, detail: `Check-out time updated to ${easternTime(now)}.`, undoScanId: rec.client_scan_id, out: true });
       } else if (mode === 'in' && opts?.paidBy === 'none') {
@@ -609,7 +611,7 @@ function ScanScreen({
         const paidBefore = !paid && !owes && tracksPayment && person.payment_status === 'paid' ? paymentText(person) : null;
         const cancelledNote = mode === 'in' && person.cancelled ? 'Their registration was marked CANCELLED. Checked in anyway' : null;
         show({
-          kind: owes || cancelledNote ? 'warn' : 'ok',
+          kind: owes || cancelledNote || askNote ? 'warn' : 'ok',
           out: mode === 'out',
           title: `${name} ${mode === 'in' ? 'checked in' : 'checked out'}`,
           detail: [deskNote, cancelledNote, mode === 'in' ? (badgeNumberLabel(person) ? `Badge ${badgeNumberLabel(person)}` : null) : null, paid, paidBefore, opts?.extra, owes, person.title, townshipLabel(person.township)].filter(Boolean).join(' · ') || undefined,
@@ -816,6 +818,7 @@ function ScanScreen({
             setFixFor(p);
           }}
           onNote={(p) => setNoteFor(p)}
+          onAsk={(p) => setAskFor(p)}
           onPay={(p) => ((p.prior_unpaid || []).length ? setPriorFor({ person: p, source: 'name_search', payOnly: true }) : setPayOnlyFor(p))}
           payingFor={payingFor}
           groupOf={groupOf}
@@ -988,6 +991,21 @@ function ScanScreen({
             setState((st) => ({ ...st, roster: st.roster.map((x) => (x.id === p.id ? { ...x, desk_note: note } : x)) }));
             setNoteFor(null);
             show({ kind: 'ok', title: note ? `Note saved for ${p.first_name} ${p.last_name}` : `Note removed for ${p.first_name} ${p.last_name}`, detail: note || undefined });
+          }}
+        />
+      )}
+
+      {askFor && (
+        <AskSheet
+          courseId={event.id}
+          person={askFor}
+          by={state.deviceLabel || ''}
+          onClose={() => setAskFor(null)}
+          onSaved={(note) => {
+            const p = askFor;
+            setState((st) => ({ ...st, roster: st.roster.map((x) => (x.id === p.id ? { ...x, ask_note: note } : x)) }));
+            setAskFor(null);
+            show({ kind: 'ok', title: note ? `Question saved for ${p.first_name} ${p.last_name}` : `Question removed for ${p.first_name} ${p.last_name}`, detail: note || undefined });
           }}
         />
       )}
@@ -1890,6 +1908,81 @@ function NoteSheet({
   );
 }
 
+/** Question to ask them at their next check-in (v60). Needs internet. */
+function AskSheet({
+  courseId,
+  person,
+  by,
+  onClose,
+  onSaved,
+}: {
+  courseId: string;
+  person: RosterPerson;
+  by: string;
+  onClose: () => void;
+  onSaved: (note: string | null) => void;
+}) {
+  const [note, setNote] = useState(person.ask_note || '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const save = async (value: string) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch(`/api/scan/${courseId}/ask`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ registrant_id: person.id, ask_note: value, by }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Could not save');
+      onSaved(json.ask_note ?? null);
+    } catch (e: any) {
+      setErr(e?.message === 'Failed to fetch' ? 'No connection. Try again when the phone is back online.' : e.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet title={`Ask ${person.first_name} ${person.last_name}`} onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          save(note);
+        }}
+        className="space-y-3"
+      >
+        {person.ask_note && <AskNote note={person.ask_note} />}
+        {person.ask_note && (
+          <button type="button" disabled={busy} onClick={() => save('')} className="w-full py-3.5 text-lg font-semibold bg-green-600 text-white rounded-xl disabled:opacity-50 inline-flex items-center justify-center gap-2">
+            <Check className="w-5 h-5" />
+            Asked, remove it
+          </button>
+        )}
+        <label className="block">
+          <span className="block text-base font-semibold mb-1">Question to ask at their next check-in</span>
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            maxLength={300}
+            rows={4}
+            autoFocus={!person.ask_note}
+            placeholder="e.g. Ask if they want a vegetarian lunch tomorrow"
+            className="w-full px-3 py-3 text-lg border border-gray-300 rounded-xl"
+          />
+        </label>
+        {err && <p className="text-base text-red-600">{err}</p>}
+        <button type="submit" disabled={busy} className="w-full py-3.5 text-lg font-semibold bg-[#1B2E5B] text-white rounded-xl disabled:opacity-50">
+          {busy ? 'Saving…' : person.ask_note ? 'Save changes' : 'Save question'}
+        </button>
+        <p className="text-sm text-gray-500">
+          Shown in red when anyone finds or scans them, and their check-in shows it as a warning until someone taps &ldquo;Asked, remove it&rdquo;. Needs internet. Other phones get it at their next sync.
+        </p>
+      </form>
+    </Sheet>
+  );
+}
+
 /** "Someone else will pay for them" (v58): pick the person at this event who
  *  pays (e.g. their trustee). The desk is asked to collect it when that person
  *  checks in, or from their Record payment. Needs internet. */
@@ -2030,6 +2123,7 @@ function NameLookup({
   onFix,
   onSubstitute,
   onNote,
+  onAsk,
   onPay,
   payingFor,
   groupOf,
@@ -2048,6 +2142,7 @@ function NameLookup({
   onFix: (p: RosterPerson) => void;
   onSubstitute: (p: RosterPerson) => void;
   onNote: (p: RosterPerson) => void;
+  onAsk: (p: RosterPerson) => void;
   onPay: (p: RosterPerson) => void;
 }) {
   const [q, setQ] = useState('');
@@ -2245,6 +2340,11 @@ function NameLookup({
                         <CopyButton text={p.email} label="Copy email" />
                       </div>
                     )}
+                    {p.ask_note && (
+                      <button type="button" onClick={() => onAsk(p)} className="mt-2 block w-full text-left">
+                        <AskNote note={p.ask_note} />
+                      </button>
+                    )}
                     {p.desk_note && (
                       <div className="mt-2">
                         <DeskNote note={p.desk_note} />
@@ -2292,6 +2392,17 @@ function NameLookup({
                       >
                         <StickyNote className="w-5 h-5" />
                         {p.desk_note ? 'Edit note' : 'Add note'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onAsk(p);
+                          setQ('');
+                        }}
+                        className={`${action} inline-flex items-center gap-2`}
+                      >
+                        <AlertTriangle className="w-5 h-5" />
+                        {p.ask_note ? 'Asked? / Edit question' : 'Add question to ask'}
                       </button>
                       {!p.is_walk_in && (
                         <button

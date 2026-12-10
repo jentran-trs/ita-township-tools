@@ -65,6 +65,9 @@ export async function POST(req: Request, { params }: { params: { courseId: strin
     payment_status: owed && owed > 0 ? 'due' : null,
     balance_due: owed && owed > 0 ? owed : null,
     desk_note: text(body.desk_note, 300) || null,
+    ask_note: text(body.ask_note, 300) || null,
+    ask_note_at: text(body.ask_note, 300) ? new Date().toISOString() : null,
+    ask_note_by: text(body.ask_note, 300) ? 'ITA admin' : null,
   };
   const { error } = await supabase.from('cert_registrants').insert(row);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

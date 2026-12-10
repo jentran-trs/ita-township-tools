@@ -106,6 +106,15 @@ export async function PATCH(req: Request, { params }: RouteParams) {
   }
   // Note for the check-in desk (v53), shown on the scanner.
   if ('desk_note' in body) patch.desk_note = text(body.desk_note, 300) || null;
+  if ('ask_note' in body) {
+    const ask = text(body.ask_note, 300) || null;
+    const { data: cur } = await createServerSupabaseClient().from('cert_registrants').select('ask_note').eq('id', params.registrantId).maybeSingle();
+    if ((cur?.ask_note || null) !== ask) {
+      patch.ask_note = ask;
+      patch.ask_note_by = ask ? text(body.by, 80) || 'ITA admin' : null;
+      patch.ask_note_at = ask ? new Date().toISOString() : null;
+    }
+  }
   if ('title' in body) patch.title = text(body.title, 150) || null;
   if ('registrant_type' in body) patch.registrant_type = text(body.registrant_type, 50) || null;
   if ('organization' in body) patch.organization = text(body.organization, 150) || null;

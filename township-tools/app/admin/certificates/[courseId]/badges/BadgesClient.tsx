@@ -2604,6 +2604,32 @@ function AttendanceCard({
     );
     return m;
   }, [registrants]);
+  // Every note on someone: check-in note, cancel and review notes, and the notes on
+  // hand-entered or removed check-in times. Searched with the "Search notes" box.
+  const [noteQuery, setNoteQuery] = useState('');
+  const notesFor = useCallback(
+    (r: AttRow) => {
+      const reg = regById.get(r.id);
+      const out: { label: string; text: string }[] = [];
+      if (reg?.desk_note) out.push({ label: 'Note for check-in', text: reg.desk_note });
+      if (reg?.cancel_note) out.push({ label: 'Cancelled', text: reg.cancel_note });
+      if (r.review_note) out.push({ label: 'Reviewed', text: r.review_note });
+      (r.log || []).forEach((e) => {
+        if (e.note) out.push({ label: `Check-${e.direction} ${e.date}`, text: e.note });
+        if (e.void_note) out.push({ label: `Removed check-${e.direction} ${e.date}`, text: e.void_note });
+      });
+      return out;
+    },
+    [regById]
+  );
+  const noteHits = useCallback(
+    (r: AttRow) => {
+      const words = noteQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      if (!words.length) return [];
+      return notesFor(r).filter((n) => words.every((w) => n.text.toLowerCase().includes(w)));
+    },
+    [noteQuery, notesFor]
+  );
   const tracksPayment = (rows || []).some((r) => r.payment_status);
   const shown = (rows || []).filter(
     (r) =>
@@ -2624,9 +2650,10 @@ function AttendanceCard({
                   : r.status === filter) &&
       (!typeFilter ||
         (typeFilter === 'walkin' ? r.is_walk_in : (regById.get(r.id)?.registrant_type || 'Attendee') === typeFilter)) &&
-      (!query.trim() || matches(searchText.get(r.id) || haystack(r.first_name, r.last_name, r.title, r.township), query))
+      (!query.trim() || matches(searchText.get(r.id) || haystack(r.first_name, r.last_name, r.title, r.township), query)) &&
+      (!noteQuery.trim() || noteHits(r).length > 0)
   );
-  useEffect(() => setPage(0), [query, filter, typeFilter]);
+  useEffect(() => setPage(0), [query, filter, typeFilter, noteQuery]);
   // Needs review: how many people for each kind of reason ("Left early", "No check-out"…).
   const reviewSummary = useMemo(() => {
     const kind = (x: string) =>
@@ -2878,7 +2905,40 @@ function AttendanceCard({
           ))}
           <option value="walkin">Walk-ins only</option>
         </select>
+        <div className="relative min-w-[14rem]">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-amber-500" />
+          <input
+            type="text"
+            value={noteQuery}
+            onChange={(e) => {
+              // Searching notes looks through everyone, not just the current filter.
+              if (!noteQuery.trim() && e.target.value.trim()) setFilter('all');
+              setNoteQuery(e.target.value);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setNoteQuery('');
+            }}
+            placeholder="Search notes…"
+            title="Find words in any note: check-in notes, cancel and review notes, and notes on check-in times"
+            className={inputCls + ' w-full pl-9' + (noteQuery ? ' pr-9' : '')}
+          />
+          {noteQuery && (
+            <button
+              type="button"
+              onClick={() => setNoteQuery('')}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded text-gray-500 hover:text-gray-900 dark:hover:text-gray-100"
+              aria-label="Clear note search"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </ListToolbar>
+      {noteQuery.trim() && (
+        <p className="text-sm text-amber-800 dark:text-amber-300 mb-3">
+          {shown.length} {shown.length === 1 ? 'person has' : 'people have'} a note with &ldquo;{noteQuery.trim()}&rdquo;.
+        </p>
+      )}
       {multiDay && (
         <p className="text-sm text-gray-500 mb-3">
           {coursePlan(course, days) && isAnyDayCredit(course.day_hours, course.hours) ? (
@@ -3134,6 +3194,13 @@ function AttendanceCard({
                         .join(' · ')}
                     </div>
                     {reg?.desk_note && <div className="text-xs font-semibold text-amber-700 dark:text-amber-400">Note: {reg.desk_note}</div>}
+                    {noteHits(r)
+                      .filter((n) => n.label !== 'Note for check-in')
+                      .map((n, i) => (
+                        <div key={i} className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 rounded px-1.5 py-0.5 mt-0.5">
+                          <span className="font-semibold">{n.label}:</span> {n.text}
+                        </div>
+                      ))}
                     {reg?.paid_by_id && r.payment_status === 'due' && regById.get(reg.paid_by_id) && (
                       <div className="text-xs font-semibold text-amber-700 dark:text-amber-400" title={reg.paid_by_set_by ? `Set by ${reg.paid_by_set_by}` : undefined}>
                         {regById.get(reg.paid_by_id)!.first_name} {regById.get(reg.paid_by_id)!.last_name} will pay for them

@@ -9,9 +9,11 @@ export const dynamic = 'force-dynamic';
 
 type RouteParams = { params: { registrantId: string } };
 
-// POST { method: 'check' | 'card' | 'amo' | 'admin' | 'waived' }
+// POST { method: 'check' | 'card' | 'amo' | 'admin' | 'waived', change?: true }
 // Jen records a payment (e.g. after matching it in AMO). Any certificate held
-// for payment becomes downloadable immediately.
+// for payment becomes downloadable immediately. change: fixes how someone
+// already paid (e.g. entered as card, really a check): the earlier payment is
+// voided (kept in the record) and the new method recorded.
 export async function POST(req: Request, { params }: RouteParams) {
   const sErr = await requireSuperadmin();
   if (sErr) return sErr;
@@ -31,6 +33,15 @@ export async function POST(req: Request, { params }: RouteParams) {
     .eq('id', params.registrantId)
     .maybeSingle();
   if (!reg) return NextResponse.json({ error: 'Registrant not found' }, { status: 404 });
+
+  if (b.change) {
+    const { error: vErr } = await supabase
+      .from('cert_payments')
+      .update({ voided_at: new Date().toISOString() })
+      .eq('registrant_id', reg.id)
+      .is('voided_at', null);
+    if (vErr) return NextResponse.json({ error: vErr.message }, { status: 500 });
+  }
 
   const { error } = await supabase.from('cert_payments').insert({
     course_id: reg.course_id,

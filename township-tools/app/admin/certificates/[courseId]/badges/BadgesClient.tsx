@@ -3350,16 +3350,22 @@ function AttendanceCard({
                   </td>
                   {tracksPayment && (
                     <td className="py-2 pr-3 min-w-[8rem]">
-                      {payingId === r.id ? (
+                      {payingId === r.id || payingId === `change:${r.id}` ? (
                         <MarkPaidForm
                           registrantId={r.id}
+                          current={payingId === `change:${r.id}` ? r.payment?.method || r.payment_method : undefined}
                           onDone={(changed) => {
                             setPayingId(null);
                             if (changed) load();
                           }}
                         />
                       ) : (
-                        <PaymentCell r={r} onMarkPaid={() => setPayingId(r.id)} onUndo={() => undoPayment(r)} />
+                        <PaymentCell
+                          r={r}
+                          onMarkPaid={() => setPayingId(r.id)}
+                          onChange={() => setPayingId(`change:${r.id}`)}
+                          onUndo={() => undoPayment(r)}
+                        />
                       )}
                     </td>
                   )}
@@ -3537,7 +3543,7 @@ function ScanHistory({ log }: { log: LogEntry[] }) {
   );
 }
 
-function PaymentCell({ r, onMarkPaid, onUndo }: { r: AttRow; onMarkPaid: () => void; onUndo: () => void }) {
+function PaymentCell({ r, onMarkPaid, onChange, onUndo }: { r: AttRow; onMarkPaid: () => void; onChange: () => void; onUndo: () => void }) {
   if (!r.payment_status) return <span className="text-xs text-gray-400">Not tracked</span>;
   if (r.payment_status === 'due') {
     return (
@@ -3563,17 +3569,34 @@ function PaymentCell({ r, onMarkPaid, onUndo }: { r: AttRow; onMarkPaid: () => v
           {p.recorded_by || 'Recorded'} · {new Date(p.recorded_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })}
         </div>
       )}
-      {r.payment_method !== 'amo' && (
-        <button type="button" onClick={onUndo} className="text-gray-500 hover:underline">
-          Undo
+      <div className="flex gap-3">
+        <button type="button" onClick={onChange} className="font-semibold text-amber-700 dark:text-amber-400 hover:underline">
+          Change
         </button>
-      )}
+        {r.payment_method !== 'amo' && (
+          <button type="button" onClick={onUndo} className="text-gray-500 hover:underline">
+            Undo
+          </button>
+        )}
+      </div>
     </div>
   );
 }
 
-function MarkPaidForm({ registrantId, onDone }: { registrantId: string; onDone: (changed: boolean) => void }) {
-  const [method, setMethod] = useState<'admin' | 'check' | 'card' | 'waived'>('admin');
+function MarkPaidForm({
+  registrantId,
+  current,
+  onDone,
+}: {
+  registrantId: string;
+  // Already paid: change how (e.g. entered as card by mistake, really a check).
+  current?: string | null;
+  onDone: (changed: boolean) => void;
+}) {
+  const changing = current !== undefined;
+  const [method, setMethod] = useState<'admin' | 'check' | 'card' | 'waived' | 'amo'>(
+    current && ['admin', 'check', 'card', 'waived', 'amo'].includes(current) ? (current as any) : 'admin'
+  );
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const save = async () => {
@@ -3583,7 +3606,7 @@ function MarkPaidForm({ registrantId, onDone }: { registrantId: string; onDone: 
       const res = await fetch(`/api/admin/certificates/registrants/${registrantId}/payment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ method }),
+        body: JSON.stringify({ method, ...(changing ? { change: true } : {}) }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Save failed');
@@ -3595,8 +3618,9 @@ function MarkPaidForm({ registrantId, onDone }: { registrantId: string; onDone: 
   };
   return (
     <div className="p-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 space-y-1 w-56 whitespace-normal">
-      <div className="text-xs font-semibold">Mark paid</div>
+      <div className="text-xs font-semibold">{changing ? 'Change how they paid' : 'Mark paid'}</div>
       <select value={method} onChange={(e) => setMethod(e.target.value as any)} className={inputCls + ' block w-full min-w-0 text-xs'}>
+        {changing && <option value="amo">Paid in AMO</option>}
         <option value="admin">Paid (matched in AMO)</option>
         <option value="check">Paid by check</option>
         <option value="card">Paid by card via Square</option>
@@ -3611,7 +3635,9 @@ function MarkPaidForm({ registrantId, onDone }: { registrantId: string; onDone: 
           Cancel
         </button>
       </div>
-      <div className="text-[11px] text-gray-500">An issued certificate becomes downloadable right away.</div>
+      <div className="text-[11px] text-gray-500">
+        {changing ? 'The earlier entry is kept in the record, marked replaced.' : 'An issued certificate becomes downloadable right away.'}
+      </div>
     </div>
   );
 }

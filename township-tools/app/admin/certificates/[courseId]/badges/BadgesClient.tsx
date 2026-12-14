@@ -4076,8 +4076,9 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
 }
 
 /** Checked in on some day but no check-out that day. */
+// Attendees only: sponsors, speakers, staff etc. (no certificate) don't need a check-out.
 function notOut(r: AttRow): boolean {
-  return r.attendance.days.some((d) => d.checkIn && !d.checkOut);
+  return !r.no_certificate && r.attendance.days.some((d) => d.checkIn && !d.checkOut);
 }
 
 /** Add a check-out time for everyone who forgot (kept as hand-entered, with the note). */

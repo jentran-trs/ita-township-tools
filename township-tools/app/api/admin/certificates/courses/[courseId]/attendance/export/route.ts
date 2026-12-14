@@ -2,6 +2,7 @@ import { inPlaceOf } from '@/lib/badges/registrant-edit';
 import ExcelJS from 'exceljs';
 import { requireSuperadmin } from '@/lib/auth/superadmin';
 import { loadCourseAttendance } from '@/lib/badges/admin-attendance';
+import { createServerSupabaseClient } from '@/lib/supabase';
 import { easternDate, easternTime } from '@/lib/badges/attendance';
 import { badgeNumberLabel } from '@/lib/badges/badge-numbers';
 import { formatCourseDates } from '@/lib/certificates/date-range';
@@ -96,6 +97,30 @@ export async function GET(_req: Request, { params }: { params: { courseId: strin
   }
   log.columns.forEach((c, i) => (c.width = [18, 16, 10, 8, 10, 16, 26, 40, 16, 26, 40][i] || 14));
   log.views = [{ state: 'frozen', ySplit: 3 }];
+
+  // Third sheet (v63): everything the scanners showed, saved or not.
+  const supabase = createServerSupabaseClient();
+  const { data: attempts } = await supabase
+    .from('cert_scan_attempts')
+    .select('*')
+    .eq('course_id', course.id)
+    .order('attempted_at', { ascending: true });
+  const bl = wb.addWorksheet('Scanner backlog');
+  bl.addRow([`${course.name} · every result the scanners showed, including tries where nothing was saved · times are Eastern`]).font = { bold: true };
+  bl.addRow([]);
+  const bh = bl.addRow(['Day', 'Time', 'Person', 'Mode', 'What the scanner showed', 'Details', 'Saved a check-in/out', 'Scanning as', 'Phone']);
+  bh.font = { bold: true };
+  bh.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE5E7EB' } };
+  for (const a of attempts || []) {
+    const row = bl.addRow([
+      shortDay(easternDate(a.attempted_at)), easternTime(a.attempted_at), a.person_name || '',
+      a.mode === 'in' ? 'Check in' : a.mode === 'out' ? 'Check out' : a.mode || '', a.title, a.detail || '',
+      a.recorded ? 'Yes' : 'No', a.device_label || '', a.device || '',
+    ]);
+    if (!a.recorded && (a.kind === 'error' || a.kind === 'warn')) row.font = { color: { argb: 'FFB91C1C' } };
+  }
+  bl.columns.forEach((c, i) => (c.width = [10, 10, 26, 10, 50, 60, 12, 20, 28][i] || 14));
+  bl.views = [{ state: 'frozen', ySplit: 3 }];
 
   const buf = await wb.xlsx.writeBuffer();
   const safe = `${course.course_id}-attendance`.replace(/[^A-Za-z0-9_-]+/g, '-');

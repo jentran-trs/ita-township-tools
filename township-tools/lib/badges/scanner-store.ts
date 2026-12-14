@@ -81,6 +81,20 @@ export type WalkInRecord = {
   organization?: string;
 };
 
+export type AttemptRecord = {
+  client_id: string;
+  registrant_id?: string;
+  person_name?: string;
+  mode: string;
+  kind: string;
+  title: string;
+  detail?: string;
+  recorded: boolean;
+  attempted_at: string;
+  device_label?: string;
+  device?: string;
+};
+
 export type ScannerState = {
   event: { id: string; name: string; days: string[]; start_time: string | null; end_time: string | null; tagline?: string | null } | null;
   roster: RosterPerson[];
@@ -88,6 +102,9 @@ export type ScannerState = {
   pendingScans: ScanRecord[];
   pendingWalkIns: WalkInRecord[];
   pendingPayments: PaymentRecord[];
+  // Backlog (v63): every result the scanner showed, uploaded even when
+  // nothing was recorded, so ITA can see what was tried.
+  pendingAttempts?: AttemptRecord[];
   // Scans already uploaded that were undone on this phone, waiting to be voided.
   pendingVoids: { client_scan_id: string; device_label?: string }[];
   deviceLabel: string;

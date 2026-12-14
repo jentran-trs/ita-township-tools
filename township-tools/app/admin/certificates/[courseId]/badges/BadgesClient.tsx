@@ -2334,6 +2334,7 @@ type AttRow = {
   day_hours_attended?: Record<string, number>;
   below_state_min?: boolean;
   attended_marked_at?: string | null;
+  attempts?: AttemptEntry[];
   attended_marked_by?: string | null;
   days_attended?: number;
   prior_unpaid?: { registrant_id: string; course_id: string; course_name: string; balance_due: number | null; matched_by: 'email' | 'name' }[];
@@ -3441,7 +3442,7 @@ function AttendanceCard({
                 {historyId === r.id && (
                   <tr className="border-b border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/40">
                     <td colSpan={days.length + 6 + (tracksPayment ? 1 : 0)} className="px-3 py-3">
-                      <ScanHistory log={r.log || []} payments={r.payments || []} />
+                      <ScanHistory log={r.log || []} payments={r.payments || []} attempts={r.attempts || []} />
                     </td>
                   </tr>
                 )}
@@ -3469,9 +3470,34 @@ function AttendanceCard({
 }
 
 /** Every check-in/out entry for one person, with who recorded it and any notes. */
-function ScanHistory({ log, payments = [] }: { log: LogEntry[]; payments?: PayLogEntry[] }) {
+type AttemptEntry = { id: string; mode: string | null; kind: string | null; title: string; detail: string | null; recorded: boolean; attempted_at: string; device_label: string | null; device: string | null };
+
+function ScanHistory({ log, payments = [], attempts = [] }: { log: LogEntry[]; payments?: PayLogEntry[]; attempts?: AttemptEntry[] }) {
   return (
     <div className="space-y-3">
+      {attempts.length > 0 && (
+        <div>
+          <div className="text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">Everything the scanner showed for them (Eastern time)</div>
+          <ul className="text-xs space-y-1">
+            {attempts.map((a) => (
+              <li key={a.id}>
+                <span className="font-medium">
+                  {dayLabel(easternDate(a.attempted_at))} {easternTime(a.attempted_at)}
+                </span>{' '}
+                · {a.title}
+                {a.detail ? <span className="text-gray-500"> · {a.detail}</span> : null}
+                {a.device_label ? ` · by ${a.device_label}` : ''}
+                {a.device ? <span className="text-gray-500"> · on {a.device}</span> : null}
+                {a.recorded ? (
+                  <span className="text-green-700 dark:text-green-400"> · saved</span>
+                ) : a.kind === 'error' || a.kind === 'warn' ? (
+                  <span className="text-red-700 dark:text-red-400"> · nothing saved</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {log.length ? <CheckLog log={log} /> : <p className="text-xs text-gray-500">No check-ins or check-outs yet.</p>}
       {payments.length > 0 && (
         <div>

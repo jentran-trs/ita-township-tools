@@ -92,7 +92,7 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
     .maybeSingle();
   if (!course) return null;
 
-  const [{ data: regs }, { data: scans }] = await Promise.all([
+  const [{ data: regs }, { data: scans }, { data: attemptRows }] = await Promise.all([
     supabase
       .from('cert_registrants')
       .select('*')
@@ -104,7 +104,21 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
       // '*' so the v37 void note columns are read when present.
       .select('*')
       .eq('course_id', course.id),
+    // v63 backlog; empty (not an error) before the migration.
+    supabase
+      .from('cert_scan_attempts')
+      .select('id, registrant_id, mode, kind, title, detail, recorded, attempted_at, device_label, device')
+      .eq('course_id', course.id)
+      .order('attempted_at', { ascending: true })
+      .then((x) => (x.error ? { data: [] as any[] } : x)),
   ]);
+  const attemptsBy = new Map<string, any[]>();
+  (attemptRows || []).forEach((a: any) => {
+    if (!a.registrant_id) return;
+    const list = attemptsBy.get(a.registrant_id) || [];
+    list.push(a);
+    attemptsBy.set(a.registrant_id, list);
+  });
 
   const days = eventDays(course.course_date, course.course_end_date);
   const newTrustee = isNewTrusteeCourse(course.name);
@@ -247,6 +261,7 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
       no_certificate: noCert,
       day_hours_attended: dayHoursAttended,
       prior_unpaid: prior.get(r.id) || [],
+      attempts: attemptsBy.get(r.id) || [],
       log: (byPerson.get(r.id) || [])
         .slice()
         .sort((a: any, b: any) => String(a.scanned_at).localeCompare(String(b.scanned_at)))

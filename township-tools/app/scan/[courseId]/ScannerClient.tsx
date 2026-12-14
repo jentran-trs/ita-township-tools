@@ -16,6 +16,7 @@ import {
   ScannerState,
   RosterPerson,
   ScanRecord,
+  AttemptRecord,
   WalkInRecord,
   PaymentRecord,
   emptyState,
@@ -110,8 +111,28 @@ export function ScannerClient({ courseId }: { courseId: string }) {
     return true;
   }, [courseId, setState]);
 
+  // The backlog of scanner results (v63). Never blocks scans; retried next sync.
+  const syncAttempts = useCallback(async () => {
+    const list = stateRef.current.pendingAttempts || [];
+    if (!list.length) return;
+    try {
+      const res = await fetch(`/api/scan/${courseId}/attempts`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ attempts: list.slice(0, 1000) }),
+      });
+      if (!res.ok) return;
+      const sent = new Set(list.slice(0, 1000).map((a) => a.client_id));
+      setState((cur) => ({ ...cur, pendingAttempts: (cur.pendingAttempts || []).filter((a) => !sent.has(a.client_id)) }));
+    } catch {
+      // Offline: try again next time.
+    }
+  }, [courseId, setState]);
+
   const sync = useCallback(async () => {
     const s = stateRef.current;
+    void syncAttempts();
     if (!s.pendingScans.length && !s.pendingWalkIns.length && !(s.pendingVoids || []).length) {
       // Nothing else to send; upload any payments, then refresh the roster so
       // walk-ins and payments from other phones show up.
@@ -508,12 +529,33 @@ function ScanScreen({
     } catch {}
   }, []);
 
+  // Every result is also kept in the backlog (v63), recorded or not.
+  const logAttempt = useCallback(
+    (a: { person?: RosterPerson; kind: string; title: string; detail?: string; recorded?: boolean }) => {
+      const rec: AttemptRecord = {
+        client_id: randomId(),
+        registrant_id: a.person?.id,
+        person_name: a.person ? `${a.person.first_name} ${a.person.last_name}` : undefined,
+        mode: raffle ? 'raffle' : mode,
+        kind: a.kind,
+        title: a.title,
+        detail: a.detail,
+        recorded: !!a.recorded,
+        attempted_at: new Date().toISOString(),
+        device_label: state.deviceLabel || undefined,
+        device: thisDevice() || undefined,
+      };
+      setState((s) => ({ ...s, pendingAttempts: [...(s.pendingAttempts || []), rec].slice(-2000) }));
+    },
+    [mode, raffle, setState, state.deviceLabel]
+  );
   const show = useCallback(
     (r: Omit<Result, 'at'>) => {
       setResult({ ...r, at: Date.now() });
       beep(r.kind);
+      logAttempt({ person: r.person, kind: r.kind, title: r.title, detail: r.detail, recorded: !!r.undoScanId });
     },
-    [beep]
+    [beep, logAttempt]
   );
   const showResult = show;
   // "Details / Edit" on a scan result: open that person in the lookup list
@@ -580,12 +622,14 @@ function ScanScreen({
       // Still owes for an earlier event: ask to collect that first.
       if (mode === 'in' && (person.prior_unpaid || []).length && !opts?.skipPrior) {
         setPriorFor({ person, source, opts });
+        logAttempt({ person, kind: 'info', title: `Check-in started for ${name}: asked to collect for a previous event`, detail: 'Nothing saved yet.' });
         beep('warn');
         return;
       }
       // Owes and checking in: ask about payment first.
       if (mode === 'in' && (person.payment_status === 'due' || payingFor(person.id).length > 0 || groupOf(person).length > 0) && !opts?.skipPayment) {
         setPaymentFor({ person, source });
+        logAttempt({ person, kind: 'info', title: `Check-in started for ${name}: payment screen opened`, detail: 'Nothing saved yet.' });
         beep('warn');
         return;
       }
@@ -637,7 +681,7 @@ function ScanScreen({
         });
       }
     },
-    [beep, groupOf, mode, payingFor, setState, showResult, state.deviceLabel, state.scans, today, tracksPayment]
+    [beep, groupOf, logAttempt, mode, payingFor, setState, showResult, state.deviceLabel, state.scans, today, tracksPayment]
   );
 
   // Undo a scan made by mistake. Not uploaded yet: just drop it. Uploaded:
@@ -1084,7 +1128,10 @@ function ScanScreen({
           alsoDue={priorFor.person.payment_status === 'due' && (priorFor.person.balance_due ?? null)}
           note={priorFor.person.desk_note}
           email={priorFor.person.email}
-          onCancel={() => setPriorFor(null)}
+          onCancel={() => {
+            logAttempt({ person: priorFor.person, kind: 'warn', title: `Closed without checking in ${priorFor.person.first_name} ${priorFor.person.last_name}`, detail: 'Previous-event payment screen closed. Nothing saved.' });
+            setPriorFor(null);
+          }}
           onDone={(pay) => {
             const { person, source, opts, payOnly } = priorFor;
             setPriorFor(null);
@@ -1136,7 +1183,10 @@ function ScanScreen({
           }}
           paymentOnly
           canCheckIn={mode === 'in' && !todays.some((x) => x.registrant_id === payOnlyFor.id && x.direction === 'in')}
-          onCancel={() => setPayOnlyFor(null)}
+          onCancel={() => {
+            logAttempt({ person: payOnlyFor, kind: 'warn', title: `Record payment closed for ${payOnlyFor.first_name} ${payOnlyFor.last_name}`, detail: 'Nothing saved.' });
+            setPayOnlyFor(null);
+          }}
           onDone={(pay, others, checkInToo) => {
             const person = payOnlyFor;
             setPayOnlyFor(null);
@@ -1179,7 +1229,10 @@ function ScanScreen({
             setPayerFor({ ...paymentFor, checkIn: true });
             setPaymentFor(null);
           }}
-          onCancel={() => setPaymentFor(null)}
+          onCancel={() => {
+            logAttempt({ person: paymentFor.person, kind: 'warn', title: `Closed without checking in ${paymentFor.person.first_name} ${paymentFor.person.last_name}`, detail: 'Payment screen closed. Nothing saved.' });
+            setPaymentFor(null);
+          }}
           onDone={(pay, others) => {
             const { person, source } = paymentFor;
             setPaymentFor(null);

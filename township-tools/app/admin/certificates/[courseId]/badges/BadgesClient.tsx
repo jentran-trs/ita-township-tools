@@ -2567,8 +2567,19 @@ function AttendanceCard({
     [noteQuery, notesFor]
   );
   const tracksPayment = (rows || []).some((r) => r.payment_status);
+  // "Under N hours": people who came (any check-in/out) and get a certificate,
+  // with less than N hours of credit. Works with the other filters.
+  const [underHours, setUnderHours] = useState('');
+  const underN = underHours.trim() === '' ? null : Number(underHours);
+  const isUnder = (r: AttRow) =>
+    underN != null &&
+    !r.no_certificate &&
+    r.attendance.days.some((d) => d.checkIn || d.checkOut) &&
+    (Number(r.credit_hours) || 0) < underN;
+  const underCount = underN == null ? 0 : (rows || []).filter(isUnder).length;
   const shown = (rows || []).filter(
     (r) =>
+      (underN == null || isUnder(r)) &&
       (filter === 'all'
         ? true
         : filter === 'payment'
@@ -2589,7 +2600,7 @@ function AttendanceCard({
       (!query.trim() || matches(searchText.get(r.id) || haystack(r.first_name, r.last_name, r.title, r.township), query)) &&
       (!noteQuery.trim() || noteHits(r).length > 0)
   );
-  useEffect(() => setPage(0), [query, filter, typeFilter, noteQuery]);
+  useEffect(() => setPage(0), [query, filter, typeFilter, noteQuery, underHours]);
   // Needs review: how many people for each kind of reason ("Left early", "No check-out"…).
   const reviewSummary = useMemo(() => {
     const kind = (x: string) =>
@@ -2908,7 +2919,37 @@ function AttendanceCard({
             {filterLabel(f)} ({counts[f]})
           </button>
         ))}
+        <label
+          className={`inline-flex items-center gap-1.5 px-3 py-1 text-sm rounded-full border ${
+            underN != null ? 'bg-red-50 border-red-400 text-red-800 dark:bg-red-900/30 dark:text-red-200' : 'border-gray-300 dark:border-gray-700'
+          }`}
+          title="People who came and get a certificate, with less than this many hours of credit"
+        >
+          Under
+          <input
+            type="text"
+            inputMode="decimal"
+            value={underHours}
+            onChange={(e) => setUnderHours(e.target.value.replace(/[^0-9.]/g, '').slice(0, 5))}
+            placeholder={isNewTrusteeCourse(course.name) ? String(NEW_TRUSTEE_MIN_HOURS) : 'N'}
+            className="w-10 bg-transparent border-b border-current text-center focus:outline-none"
+            aria-label="Under this many training hours"
+          />
+          hours{underN != null && ` (${underCount})`}
+          {underN != null && (
+            <button type="button" onClick={() => setUnderHours('')} className="ml-0.5" aria-label="Clear the hours filter">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </label>
       </div>
+      {underN != null && (
+        <p className="text-sm text-red-800 dark:text-red-300 mb-3">
+          {underCount} {underCount === 1 ? 'person who came has' : 'people who came have'} under {underN} hours of credit
+          {filter !== 'all' ? ` (showing those in ${filterLabel(filter)}; pick Everyone to see all of them)` : ''}. Sponsors, speakers and
+          staff are left out.
+        </p>
+      )}
       {filter === 'review' && reviewSummary.length > 0 && (
         <div className="mb-3 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
           <div className="font-bold mb-1">Why people need review</div>

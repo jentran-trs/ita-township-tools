@@ -372,15 +372,35 @@ export function CertificateLookupClient({
             ))}
           </div>
           {mode === 'email' ? (
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Your email"
-              autoComplete="email"
-              aria-label="Your email"
-              className="w-full px-3.5 py-3 text-base bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2E5F7F]/40 dark:focus:ring-[#9CC7E0]/50"
-            />
+            <div className="relative">
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Your email"
+                autoComplete="email"
+                aria-label="Your email"
+                className="w-full pl-3.5 pr-11 py-3 text-base bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#2E5F7F]/40 dark:focus:ring-[#9CC7E0]/50"
+              />
+              {email && (
+                // Clears the box and forgets the email saved in this browser
+                // (shared office computers: the next person starts blank).
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmail('');
+                    try {
+                      localStorage.removeItem(EMAIL_KEY);
+                    } catch {}
+                  }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 dark:hover:text-gray-200 dark:hover:bg-gray-800"
+                  title="Forget this email"
+                  aria-label="Forget this email"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              )}
+            </div>
           ) : (
             <div className="grid grid-cols-2 gap-2">
               <input

@@ -3791,10 +3791,10 @@ function ManualTimeForm({
     <div className="my-1 p-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 space-y-1 w-56 whitespace-normal overflow-hidden">
       <div className="text-xs font-semibold">Manual check-{direction}</div>
       <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={inputCls + ' block w-full min-w-0 box-border'} />
-      <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="How you verified (required)" className={inputCls + ' block w-full min-w-0 box-border text-xs'} />
+      <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="How you verified (optional)" className={inputCls + ' block w-full min-w-0 box-border text-xs'} />
       {err && <div className="text-xs text-red-600">{err}</div>}
       <div className="flex gap-3 text-xs">
-        <button type="button" onClick={save} disabled={busy || !time || !note.trim()} className="font-semibold text-amber-700 hover:underline disabled:opacity-40">
+        <button type="button" onClick={save} disabled={busy || !time} className="font-semibold text-amber-700 hover:underline disabled:opacity-40">
           Save
         </button>
         <button type="button" onClick={onDone} className="text-gray-500 hover:underline">

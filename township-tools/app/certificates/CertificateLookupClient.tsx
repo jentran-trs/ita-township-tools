@@ -312,7 +312,14 @@ export function CertificateLookupClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [preTermCerts, termCerts, termStart]
   );
-  const heldYears = termCerts.filter((c) => c.payment_hold).map((c) => Number(yearOf(c)));
+  // Waiting on payment: in the term, or the year before it (e.g. New Trustee
+  // Training in December, which counts toward the first year).
+  const heldYears = [
+    ...mine
+      .filter((c) => c.payment_hold && c.course.course_date >= `${termStart - 1}-01-01` && c.course.course_date <= `${termStart - 1}-12-31`)
+      .map((c) => Number(yearOf(c))),
+    ...termCerts.filter((c) => c.payment_hold).map((c) => Number(yearOf(c))),
+  ];
 
   // The form as ITA would fill it in: name and place from the latest
   // certificate, ITA hours for each year of the term.

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Check, Eye, Pencil, Plus, UserPlus, ChevronLeft, ChevronRight, Download, FileUp, Loader2, MoreHorizontal, Printer, RotateCcw, Search, Tag, Trash2, Trophy, Upload, X, Copy, CreditCard, Maximize2, Minimize2 } from 'lucide-react';
+import { AlertTriangle, Check, Eye, Pencil, Plus, UserPlus, ChevronLeft, ChevronRight, Download, FileUp, Loader2, MoreHorizontal, Printer, RotateCcw, Search, Tag, Trash2, Trophy, Upload, X, Copy, CreditCard } from 'lucide-react';
 import { deliverLabel, renderNiimbotLabel } from '@/lib/badges/niimbot-label';
 import { badgeNumberLabel } from '@/lib/badges/badge-numbers';
 import { inPlaceOf } from '@/lib/badges/registrant-edit';
@@ -2683,45 +2683,12 @@ function AttendanceCard({
   // Height of the scrolling list: from its top (with the page scrolled to the top) to the
   // bottom of the window, leaving room for the page buttons. Never shorter than 18rem.
   const frameRef = useRef<HTMLDivElement | null>(null);
-  const sectionRef = useRef<HTMLElement | null>(null);
   const [frameH, setFrameH] = useState<number | null>(null);
-  // Full screen: the Attendees card covers the whole window (remembered in this browser).
-  const [full, setFull] = useState(false);
-  useEffect(() => {
-    try {
-      if (localStorage.getItem('tt_attendees_full') === '1') setFull(true);
-    } catch {}
-  }, []);
-  const toggleFull = () => {
-    setFull((v) => {
-      try {
-        localStorage.setItem('tt_attendees_full', v ? '0' : '1');
-      } catch {}
-      return !v;
-    });
-  };
-  useEffect(() => {
-    if (!full) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      // Leave Esc to open dialogs.
-      if (document.querySelector('[role="dialog"], .fixed.inset-0.z-50')) return;
-      toggleFull();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.body.style.overflow = prev;
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [full]);
   useEffect(() => {
     const measure = () => {
       const el = frameRef.current;
       if (!el) return;
-      const sec = sectionRef.current;
-      const top = full && sec ? el.getBoundingClientRect().top - sec.getBoundingClientRect().top + sec.scrollTop : el.getBoundingClientRect().top + window.scrollY;
+      const top = el.getBoundingClientRect().top + window.scrollY;
       setFrameH(Math.max(288, window.innerHeight - top - (shown.length > PAGE_SIZE ? 76 : 24)));
     };
     measure();
@@ -2839,29 +2806,16 @@ function AttendanceCard({
   };
 
   return (
-    <section
-      ref={sectionRef}
-      className={full ? 'fixed inset-0 z-40 overflow-y-auto bg-white dark:bg-gray-900 p-4 sm:p-5' : card}
-    >
+    <section className={card}>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <div>
-          <h2 className="text-base font-bold">
-            {full ? `${course.name} · ` : ''}Attendees ({registrants.length})
-          </h2>
+          <h2 className="text-base font-bold">Attendees ({registrants.length})</h2>
           <p className="text-sm text-gray-500">
             Attended = checked in and checked out on every day{tracksPayment ? ', with payment recorded' : ''}. Times are
             Eastern.{live ? ' Updates every minute during the event.' : ''}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={toggleFull}
-            title={full ? 'Back to the normal page (Esc)' : 'Make the list fill the whole screen'}
-            className={btn + (full ? ' bg-gray-900 text-white hover:bg-gray-700 dark:bg-gray-100 dark:text-gray-900' : ' bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700')}
-          >
-            {full ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />} {full ? 'Exit full screen' : 'Full screen'}
-          </button>
           <Link href={`/admin/certificates/${course.id}/badges/print`} className={btn + ' bg-amber-500 text-white hover:bg-amber-600'}>
             <Printer className="w-4 h-4" /> Print all badges
           </Link>

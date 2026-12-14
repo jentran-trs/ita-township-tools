@@ -54,7 +54,7 @@ export default async function NewCoursePage() {
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100">
       <header className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-3">
+        <div className="w-full px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <BackLink href="/admin/certificates">Certificates</BackLink>
             <div className="flex items-center gap-2">
@@ -65,7 +65,7 @@ export default async function NewCoursePage() {
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-8 pb-32">
+      <main className="w-full px-4 sm:px-6 lg:px-8 pt-8 pb-32">
         {!defaultSig && (
           <div className="mb-6 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300 text-sm rounded-lg px-4 py-3">
             <div className="font-semibold mb-0.5">No default Executive Director signature is set.</div>

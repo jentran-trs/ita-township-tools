@@ -123,7 +123,7 @@ export default function OrgAmoIdAssignPage() {
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100">
       <header className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-4 flex items-center gap-3">
+        <div className="w-full px-4 sm:px-6 lg:px-8 py-4 flex items-center gap-3">
           <Link
             href="/admin/contact-verification"
             className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium bg-gray-100 dark:bg-gray-800 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700"
@@ -135,7 +135,7 @@ export default function OrgAmoIdAssignPage() {
         </div>
       </header>
 
-      <main className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <main className="w-full px-4 sm:px-6 lg:px-8 py-8 space-y-6">
         {authorized === false && (
           <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300 rounded-xl p-6 flex items-start gap-2">
             <ShieldAlert className="w-5 h-5 mt-0.5 flex-shrink-0" />

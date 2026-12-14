@@ -79,7 +79,7 @@ export function AmoChecklistClient({ courseId, courseName, courseCode, dates, mu
         }
       `}</style>
 
-      <div className="max-w-5xl mx-auto px-4 py-6">
+      <div className="w-full px-4 lg:px-8 py-6">
         <div className="no-print flex flex-wrap items-center gap-2 mb-4">
           <Link
             href={`/admin/certificates/${courseId}#attendance`}

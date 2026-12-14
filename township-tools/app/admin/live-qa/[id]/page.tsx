@@ -49,7 +49,7 @@ export default async function LiveQaConsolePage({ params }: Params) {
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100">
       <header className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 sticky top-0 z-30 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="w-full px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <BackLink href="/admin/live-qa">Live Q&amp;A</BackLink>
             <div className="min-w-0">
@@ -93,7 +93,7 @@ export default async function LiveQaConsolePage({ params }: Params) {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-4">
+      <main className="w-full px-4 sm:px-6 lg:px-8 py-6 space-y-4">
         <SubmissionWindow
           id={session.id}
           opensAt={session.submit_opens_at ?? null}

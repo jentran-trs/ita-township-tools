@@ -24,3 +24,9 @@ export function isNoCertificateType(type: string | null | undefined): boolean {
   const t = (type || '').trim().toLowerCase();
   return /sponsor|vendor|exhibitor|speaker|presenter|ita staff|event support/.test(t);
 }
+
+// New Trustee (or New Official) training: the state requires 5 hours before taking office.
+export const NEW_TRUSTEE_MIN_HOURS = 5;
+export function isNewTrusteeCourse(name: string | null | undefined) {
+  return /new\s+(trustee|official)/i.test(name || '');
+}

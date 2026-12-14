@@ -1,8 +1,8 @@
 import { createServerSupabaseClient } from '@/lib/supabase';
-import { computeAttendance, easternDate, easternMinutes, easternTime, easternToUtc, eventDays, formatEventTimes, AttendanceResult } from '@/lib/badges/attendance';
+import { computeAttendance, easternDate, easternMinutes, easternToUtc, eventDays, AttendanceResult } from '@/lib/badges/attendance';
 import { formatCourseDates } from '@/lib/certificates/date-range';
 import { loadPriorUnpaid, PriorDebt } from '@/lib/badges/prior-unpaid';
-import { isNoCertificateType } from '@/lib/badges/badge-type';
+import { isNewTrusteeCourse, isNoCertificateType, NEW_TRUSTEE_MIN_HOURS } from '@/lib/badges/badge-type';
 
 /** One check-in/out entry, including removed ones, with any notes. */
 export type ScanLogEntry = {
@@ -51,6 +51,8 @@ export type AttendanceRow = {
   // check-in and the event start to the earlier of their check-out and the
   // event end. Days without both an in and an out count 0.
   hours_attended: number;
+  // New Trustee training: under the 5 hours the state requires before taking office.
+  below_state_min: boolean;
   // Sponsor, speaker, ITA staff, event support: no certificate, never in Needs review.
   no_certificate: boolean;
   day_hours_attended: Record<string, number>;
@@ -104,11 +106,11 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
   ]);
 
   const days = eventDays(course.course_date, course.course_end_date);
+  const newTrustee = isNewTrusteeCourse(course.name);
   // Event end time "HH:MM:SS" → minutes, for the leaving-early check.
   const endMinutes = course.event_end_time
     ? Number(String(course.event_end_time).slice(0, 2)) * 60 + Number(String(course.event_end_time).slice(3, 5))
     : null;
-  const endLabel = course.event_end_time ? formatEventTimes(course.event_end_time) : '';
   const today = easternDate();
   const byPerson = new Map<string, any[]>();
   (scans || []).forEach((s: any) => {
@@ -137,11 +139,8 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
         }
         if (d.checkIn && !d.checkOut) reasons.push(d.date === today ? 'Checked in, not out yet today' : `No check-out on ${label}`);
         else if (!d.checkIn && d.checkOut) reasons.push(`No check-in on ${label}`);
-        else if (!d.checkIn && !d.checkOut && !plan) reasons.push(`Not scanned on ${label}`);
-        // Left more than 30 minutes before the event's end time.
-        else if (d.checkIn && d.checkOut && endMinutes != null && easternMinutes(d.checkOut) < endMinutes - EARLY_LEAVE_MINUTES) {
-          reasons.push(`Left early on ${label} at ${easternTime(d.checkOut)} (event ends ${endLabel})`);
-        }
+        // Leaving early or missing a day isn't flagged: the hours they were
+        // actually there go on the certificate.
       }
       // Not finished until the last day is over.
       if (upcoming) {
@@ -192,14 +191,12 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
         }, 0)
       )
     );
-    const earned = plan ? actual : attendance.attended || reviewed ? actual : 0;
-    // Partial credit entered by hand wins; otherwise what they earned.
-    const credit = r.day_hours ? Math.min(courseHours, round1(days.reduce((sum, d) => sum + (Number(r.day_hours[d]) || 0), 0))) : earned;
-    const complete = reviewed ? earned > 0 : plan ? attendanceOk && earned > 0 : attendance.attended;
+    const earned = actual;
+    const credit = earned;
+    const complete = (reviewed || attendanceOk) && earned > 0;
     // Issued anyway without being complete: only the time they were there counts
     // (a day with no check-out adds nothing; Mark reviewed counts it in full).
-    const certHours = complete ? earned : actual;
-    const override = r.day_hours ? credit : certHours !== courseHours ? certHours : null;
+    const override = actual !== courseHours ? actual : null;
     return {
       ...r,
       balance_due: r.balance_due != null ? Number(r.balance_due) : null,
@@ -213,6 +210,7 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
       cert_hours_override: override,
       days_attended: daysAttended,
       hours_attended: hoursAttended,
+      below_state_min: newTrustee && attendance.anyScan && earned < NEW_TRUSTEE_MIN_HOURS,
       no_certificate: noCert,
       day_hours_attended: dayHoursAttended,
       prior_unpaid: prior.get(r.id) || [],
@@ -255,5 +253,3 @@ export function dayPlan(raw: unknown, days: string[]): Record<string, number> | 
   return plan;
 }
 
-/** Checking out more than this many minutes before the end time needs review. */
-const EARLY_LEAVE_MINUTES = 30;

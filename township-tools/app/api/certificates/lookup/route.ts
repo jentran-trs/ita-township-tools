@@ -69,7 +69,7 @@ export async function POST(req: Request) {
     .from('cert_registrants')
     .select('*')
     .in('certificate_id', certs.map((c) => c.id));
-  const regIds = (regs || []).filter((r: any) => !r.reviewed_at && !r.day_hours).map((r: any) => r.id);
+  const regIds = (regs || []).filter((r: any) => !r.reviewed_at).map((r: any) => r.id);
   if (regIds.length) {
     const { data: scans } = await supabase
       .from('cert_attendance_scans')

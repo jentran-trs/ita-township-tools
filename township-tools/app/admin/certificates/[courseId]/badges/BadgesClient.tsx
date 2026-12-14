@@ -12,12 +12,11 @@ import { PaperSizeSelect } from '@/components/badges/PaperSize';
 import { townshipLabel } from '@/lib/certificates/township';
 import { formatCourseDates } from '@/lib/certificates/date-range';
 import { easternDate, easternTime, easternToUtc, eventDays, formatEventTimes } from '@/lib/badges/attendance';
-import { isAnyDayCredit } from '@/lib/certificates/day-hours';
 import { buildSignupSignPdf } from '@/lib/badges/signup-sign';
 import { buildSponsorTentsPdf } from '@/lib/badges/sponsor-tent-pdf';
 import { dismissGeneratedFile, GeneratedKind, keyOf, PRINT_FILES_CHANGED, removeGeneratedFile, syncGeneratedFile } from '@/lib/badges/generated-files-client';
 import { loadSponsors, saveSponsor, Sponsor, uploadSponsorLogo } from '@/lib/badges/sponsors-client';
-import { REGISTRANT_TYPES } from '@/lib/badges/badge-type';
+import { REGISTRANT_TYPES, isNewTrusteeCourse, NEW_TRUSTEE_MIN_HOURS } from '@/lib/badges/badge-type';
 
 type Course = {
   id: string;
@@ -44,14 +43,6 @@ type Course = {
   // Saved sponsors ticked for this event's table tents (v56).
   tent_sponsor_ids?: string[] | null;
 };
-
-/** The course's hours per day, when set for every event day. */
-function coursePlan(course: Course, days: string[]): Record<string, number> | null {
-  const raw = course.day_hours;
-  if (!raw || days.length < 2) return null;
-  for (const d of days) if (!Number.isFinite(Number(raw[d]))) return null;
-  return raw;
-}
 
 type Registrant = {
   id: string;
@@ -2118,123 +2109,6 @@ function RowMenu({
 
 const dayLabel = (d: string) => formatCourseDates(d, null, 'short').replace(/, \d{4}$/, '');
 
-function PartialCreditCell({
-  registrant,
-  days,
-  courseHours,
-  plan,
-  busy,
-  onSave,
-  compact,
-}: {
-  registrant: Registrant;
-  days: string[];
-  courseHours: number;
-  plan: Record<string, number> | null;
-  busy: boolean;
-  onSave: (dayHours: Record<string, number> | null) => void;
-  // Under the credit hours on the Attendees tab: just the link until hours are set by hand.
-  compact?: boolean;
-}) {
-  const saved = registrant.day_hours;
-  const [editing, setEditing] = useState(false);
-  const [values, setValues] = useState<Record<string, string>>({});
-
-  const startEditing = () => {
-    setValues(Object.fromEntries(days.map((d) => [d, saved?.[d] != null ? String(saved[d]) : plan ? String(plan[d]) : ''])));
-    setEditing(true);
-  };
-
-  if (!editing) {
-    if (!saved && compact) {
-      return (
-        <button type="button" disabled={busy} onClick={startEditing} className="block text-xs text-amber-700 dark:text-amber-400 hover:underline">
-          Partial credit
-        </button>
-      );
-    }
-    if (!saved) {
-      return (
-        <div className="whitespace-nowrap">
-          <span className="text-gray-700 dark:text-gray-300">{plan ? 'From attendance' : `Full credit (${courseHours} hrs)`}</span>
-          <button type="button" disabled={busy} onClick={startEditing} className="ml-3 text-xs text-amber-700 dark:text-amber-400 hover:underline">
-            Partial credit
-          </button>
-        </div>
-      );
-    }
-    const total = Math.min(courseHours, days.reduce((sum, d) => sum + (saved[d] || 0), 0));
-    return (
-      <div>
-        <div className="font-medium text-amber-700 dark:text-amber-400 whitespace-nowrap">
-          Partial: {Math.round(total * 10) / 10} of {courseHours} hrs
-        </div>
-        <div className="text-xs text-gray-500">
-          {days.map((d) => `${dayLabel(d)}: ${saved[d] ?? 0}`).join(' · ')}
-        </div>
-        <button type="button" disabled={busy} onClick={startEditing} className="text-xs text-amber-700 dark:text-amber-400 hover:underline">
-          Edit
-        </button>
-      </div>
-    );
-  }
-
-  const total = days.reduce((sum, d) => sum + (parseFloat(values[d]) || 0), 0);
-  const save = () => {
-    const out: Record<string, number> = {};
-    for (const d of days) {
-      const n = parseFloat(values[d]);
-      out[d] = Number.isFinite(n) && n > 0 ? n : 0;
-    }
-    onSave(out);
-    setEditing(false);
-  };
-
-  return (
-    <div className="space-y-2 min-w-[14rem]">
-      <div className="flex flex-wrap gap-2">
-        {days.map((d) => (
-          <label key={d} className="text-xs">
-            <span className="block text-gray-500 mb-0.5">{dayLabel(d)}</span>
-            <input
-              type="number"
-              min={0}
-              max={24}
-              step={0.5}
-              value={values[d] ?? ''}
-              placeholder="0"
-              onChange={(e) => setValues((v) => ({ ...v, [d]: e.target.value }))}
-              className={inputCls + ' w-20'}
-              aria-label={`Hours attended on ${d}`}
-            />
-          </label>
-        ))}
-      </div>
-      <div className="text-xs text-gray-500">Blank or 0 = did not attend that day. Total: {Math.round(total * 10) / 10} hrs</div>
-      <div className="flex gap-3 text-xs">
-        <button type="button" onClick={save} className="font-semibold text-amber-700 dark:text-amber-400 hover:underline">
-          Save
-        </button>
-        <button type="button" onClick={() => setEditing(false)} className="text-gray-500 hover:underline">
-          Cancel
-        </button>
-        {saved && (
-          <button
-            type="button"
-            onClick={() => {
-              onSave(null);
-              setEditing(false);
-            }}
-            className="text-gray-500 hover:underline"
-          >
-            {plan ? 'Back to automatic' : 'Back to full credit'}
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function ScannerLink({ courseId, eventName }: { courseId: string; eventName: string }) {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   return (
@@ -2435,6 +2309,7 @@ type AttRow = {
   hours_attended?: number;
   no_certificate?: boolean;
   day_hours_attended?: Record<string, number>;
+  below_state_min?: boolean;
   days_attended?: number;
   prior_unpaid?: { registrant_id: string; course_id: string; course_name: string; balance_due: number | null; matched_by: 'email' | 'name' }[];
   balance_due: number | null;
@@ -2572,7 +2447,7 @@ function AttendanceCard({
   };
   const markReviewed = (r: AttRow) => {
     const note = window.prompt(
-      `Mark ${r.first_name} ${r.last_name} as reviewed?\n\nThey'll count as attended (full credit) and leave Needs review. Payment is still tracked separately.\n\nNote (optional, e.g. "Left early, approved by John"):`
+      `Mark ${r.first_name} ${r.last_name} as reviewed?\n\nThey'll leave Needs review, and a day with only a check-in or only a check-out counts as the full day. Payment is still tracked separately.\n\nNote (optional, e.g. "Left early, approved by John"):`
     );
     if (note === null) return;
     setReview(r, { action: 'mark_reviewed', note });
@@ -2581,7 +2456,7 @@ function AttendanceCard({
   const markManyReviewed = async () => {
     const n = reviewTargets.length;
     const note = window.prompt(
-      `Mark ${n} ${n === 1 ? 'person' : 'people'} as reviewed?\n\nThey'll count as attended (full credit) and leave Needs review. Payment is still tracked separately.\n\nNote for all of them (optional):`
+      `Mark ${n} ${n === 1 ? 'person' : 'people'} as reviewed?\n\nThey'll leave Needs review, and a day with only a check-in or only a check-out counts as the full day. Payment is still tracked separately.\n\nNote for all of them (optional):`
     );
     if (note === null) return;
     setReviewBusy('bulk');
@@ -2693,7 +2568,7 @@ function AttendanceCard({
   const reviewSummary = useMemo(() => {
     const kind = (x: string) =>
       x.startsWith('Left early')
-        ? 'Left more than 30 minutes before the event end time'
+        ? 'Left early'
         : x.startsWith('No check-out')
           ? 'Checked in but no check-out'
           : x.startsWith('No check-in')
@@ -2980,28 +2855,11 @@ function AttendanceCard({
           {shown.length} {shown.length === 1 ? 'person has' : 'people have'} a note with &ldquo;{noteQuery.trim()}&rdquo;.
         </p>
       )}
-      {multiDay && (
-        <p className="text-sm text-gray-500 mb-3">
-          {coursePlan(course, days) && isAnyDayCredit(course.day_hours, course.hours) ? (
-            <>
-              Anyone who checks in and out on at least one day earns {Number(course.hours)} hours, the same for one day or every
-              day. Click <strong>Partial credit</strong> to set someone&apos;s hours by hand instead.
-            </>
-          ) : coursePlan(course, days) ? (
-            <>
-              Credit comes from attendance: each day someone checks in and out earns that day&apos;s hours (
-              {days.map((d) => `${dayLabel(d)}: ${coursePlan(course, days)![d]} hrs`).join(', ')}). Click{' '}
-              <strong>Partial credit</strong> to set someone&apos;s hours by hand instead.
-            </>
-          ) : (
-            <>
-              Everyone who checks in and out every day gets full credit ({Number(course.hours)} hours). Click{' '}
-              <strong>Partial credit</strong> for someone who missed a day and enter the hours for each day they
-              attended, or set the hours for each day in <strong>Course settings</strong> to do this automatically.
-            </>
-          )}
-        </p>
-      )}
+      <p className="text-sm text-gray-500 mb-3">
+        Credit is the time each person was actually there: from the event start (or their check-in, if later) to their
+        check-out (or the event end, if earlier){multiDay ? ', added up over the days' : ''}, up to {Number(course.hours)} hours.
+        {isNewTrusteeCourse(course.name) && <> New trustees need at least {NEW_TRUSTEE_MIN_HOURS} hours before taking office.</>}
+      </p>
       <BadgeNumberNote
         courseId={course.id}
         registrants={registrants}
@@ -3420,23 +3278,10 @@ function AttendanceCard({
                   )}
                   <td className="py-2 pr-3 whitespace-nowrap">
                     {r.credit_hours} hrs
-                    {r.day_hours && !multiDay ? (
-                      <span className="text-xs text-amber-600"> partial (by hand)</span>
-                    ) : !r.day_hours && r.cert_hours_override != null && multiDay && (r.days_attended ?? 0) < days.length ? (
-                      <span className="block text-xs text-amber-600">
-                        {r.days_attended} of {days.length} days
+                    {r.below_state_min && (
+                      <span className="block text-xs font-semibold text-red-600 dark:text-red-400">
+                        Under {NEW_TRUSTEE_MIN_HOURS} hrs (state minimum)
                       </span>
-                    ) : null}
-                    {multiDay && reg && (
-                      <PartialCreditCell
-                        compact
-                        registrant={reg}
-                        days={days}
-                        courseHours={Number(course.hours)}
-                        plan={coursePlan(course, days)}
-                        busy={busy === r.id}
-                        onSave={(dayHours) => call(r.id, { method: 'PATCH', body: JSON.stringify({ day_hours: dayHours }) })}
-                      />
                     )}
                     {(r.hours_attended || 0) > 0 && (
                       <div
@@ -3892,7 +3737,7 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
 
   // forceIds = held people Jen has checked herself and wants issued anyway.
   const issue = async (forceIds: string[] = []) => {
-    if (forceIds.length && !window.confirm(`Issue certificates to ${forceIds.length} ${forceIds.length === 1 ? 'person who is' : 'people who are'} not ready?\n\nThey get the full ${Number(course.hours)} hours (or the partial hours you entered), even though their check-in/out isn't complete. Anyone who still owes gets theirs on payment hold.\n\nDo this only after you've checked they attended.`)) return;
+    if (forceIds.length && !window.confirm(`Issue certificates to ${forceIds.length} ${forceIds.length === 1 ? 'person who is' : 'people who are'} not ready?\n\nThey get only the hours they were there (a day with no check-out adds nothing), even though their check-in/out isn't complete. To count a day in full, use Mark reviewed on the Attendees tab instead. Anyone who still owes gets theirs on payment hold.\n\nDo this only after you've checked they attended.`)) return;
     setBusy(true);
     setMsg(null);
     try {
@@ -3947,12 +3792,8 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
           <h2 className="text-base font-bold mb-1">Issue certificates</h2>
           <p className="text-sm text-gray-500">
             <strong>Ready</strong> ={' '}
-            {coursePlan(course, eventDays(course.course_date, course.course_end_date)) && isAnyDayCredit(course.day_hours, course.hours)
-              ? `checked in and out on at least one day, with no day left half-done; they get ${Number(course.hours)} hours whether they came one day or every day`
-              : coursePlan(course, eventDays(course.course_date, course.course_end_date))
-              ? 'checked in and out on at least one day, with no day left half-done; they get the hours for the days they attended'
-              : `checked in and out every day (full ${Number(course.hours)} hours)`}
-            , or given partial credit. Anyone who still owes gets theirs on <strong>payment hold</strong>: they see it in the public lookup
+            checked in and out, with no day left half-done; each gets the hours they were actually there, up to {Number(course.hours)}
+            . Anyone who still owes gets theirs on <strong>payment hold</strong>: they see it in the public lookup
             with a note to complete payment, and can download it once you mark them paid. Nobody gets two certificates.
           </p>
         </div>
@@ -4017,15 +3858,14 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
             <ol className="list-decimal pl-5 space-y-1">
               <li>
                 <strong>Fix the record</strong> (best): add the missing check-in or check-out time on the Attendees tab,
-                or give partial credit there. They then move to Ready.
+                or use Mark reviewed there. They then move to Ready.
               </li>
               <li>
                 <strong>Issue anyway:</strong> tick them and click <strong>Issue selected anyway</strong>. Use this only
                 after you&apos;ve confirmed they attended. What happens:
                 <ul className="list-disc pl-5 mt-1 space-y-0.5">
                   <li>
-                    They get a certificate for the full {Number(course.hours)} hours, or the partial hours you entered
-                    for them.
+                    They get a certificate for the hours they were there; a day with no check-out adds nothing.
                   </li>
                   <li>Their check-in/out records aren&apos;t changed, so the gap still shows on the Attendees tab.</li>
                   <li>If they still owe, the certificate is on payment hold until you mark them paid.</li>
@@ -4099,7 +3939,7 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
                   ) : (
                     <span className="text-gray-500">
                       {' '}
-                      · {r.credit_hours} hrs{r.partial ? ' (partial)' : ''}
+                      · {r.credit_hours} hrs
                     </span>
                   )}
                   {holdNote(r)}

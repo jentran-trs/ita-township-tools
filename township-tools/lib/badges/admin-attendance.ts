@@ -196,7 +196,10 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
     // Partial credit entered by hand wins; otherwise what they earned.
     const credit = r.day_hours ? Math.min(courseHours, round1(days.reduce((sum, d) => sum + (Number(r.day_hours[d]) || 0), 0))) : earned;
     const complete = reviewed ? earned > 0 : plan ? attendanceOk && earned > 0 : attendance.attended;
-    const override = r.day_hours ? credit : complete && earned !== courseHours ? earned : null;
+    // Issued anyway without being complete: only the time they were there counts
+    // (a day with no check-out adds nothing; Mark reviewed counts it in full).
+    const certHours = complete ? earned : actual;
+    const override = r.day_hours ? credit : certHours !== courseHours ? certHours : null;
     return {
       ...r,
       balance_due: r.balance_due != null ? Number(r.balance_due) : null,

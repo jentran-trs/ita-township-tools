@@ -60,6 +60,35 @@ export async function POST(req: Request) {
   ]);
 
   const courseMap = new Map((courses || []).map((c: any) => [c.id, c]));
+
+  // Badge check-in courses: days the person checked in but never checked out,
+  // so the lookup can tell them those hours are missing and who to ask. Not
+  // shown once the office reviewed them or typed their hours by hand.
+  const missingOut = new Map<string, string[]>();
+  const { data: regs } = await supabase
+    .from('cert_registrants')
+    .select('*')
+    .in('certificate_id', certs.map((c) => c.id));
+  const regIds = (regs || []).filter((r: any) => !r.reviewed_at && !r.day_hours).map((r: any) => r.id);
+  if (regIds.length) {
+    const { data: scans } = await supabase
+      .from('cert_attendance_scans')
+      .select('registrant_id, scan_date, direction, voided_at')
+      .in('registrant_id', regIds);
+    const byReg = new Map<string, { ins: Set<string>; outs: Set<string> }>();
+    for (const sc of scans || []) {
+      if (sc.voided_at) continue;
+      const e = byReg.get(sc.registrant_id) || { ins: new Set<string>(), outs: new Set<string>() };
+      (sc.direction === 'in' ? e.ins : e.outs).add(sc.scan_date);
+      byReg.set(sc.registrant_id, e);
+    }
+    for (const r of regs || []) {
+      const e = byReg.get(r.id);
+      if (!e) continue;
+      const days = Array.from(e.ins).filter((d) => !e.outs.has(d)).sort();
+      if (days.length) missingOut.set(r.certificate_id, days);
+    }
+  }
   const sigMap = new Map<string, any[]>();
   for (const s of sigs || []) {
     const arr = sigMap.get(s.course_id) || [];
@@ -84,6 +113,8 @@ export async function POST(req: Request) {
         payment_hold: !!c.payment_hold,
         // Attendee ticked "Uploaded to SBOA" (self-reported, v52).
         sboa_uploaded_at: c.sboa_uploaded_at || null,
+        // Days checked in with no check-out (YYYY-MM-DD), not counted in the hours.
+        missing_checkout: missingOut.get(c.id) || [],
         course: {
           course_id: course.course_id,
           name: course.name,

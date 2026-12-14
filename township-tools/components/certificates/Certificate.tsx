@@ -334,7 +334,7 @@ export function Certificate({ data, innerRef }: Props) {
             <Pill>
               {isParticipation
                 ? METHOD_LABEL[course.method]
-                : <>{formatHours(course.hours)} Hours&nbsp;·&nbsp;{METHOD_LABEL[course.method]}</>}
+                : <>{formatHours(course.hours)} Total Hours&nbsp;·&nbsp;{METHOD_LABEL[course.method]}</>}
             </Pill>
           </div>
 

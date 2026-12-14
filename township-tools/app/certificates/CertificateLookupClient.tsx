@@ -26,6 +26,7 @@ type Sig = {
 type CertCard = {
   credential_id: string;
   payment_hold?: boolean;
+  missing_checkout?: string[];
   sboa_uploaded_at?: string | null;
   attendee_first: string;
   attendee_last: string;
@@ -632,6 +633,21 @@ function Row({ cert, showName }: { cert: CertCard; showName: boolean }) {
           )}
           {showName && place && <span className="hidden xl:inline"> · {place}</span>}
         </div>
+        {!!cert.missing_checkout?.length && (
+          <div className="mt-1.5 text-sm rounded-md bg-amber-50 dark:bg-amber-900/20 text-amber-900 dark:text-amber-200 px-2.5 py-1.5">
+            You checked in on{' '}
+            {cert.missing_checkout.map((d) => formatCourseDates(d, null, 'short').replace(/, \d{4}$/, '')).join(' and ')} but
+            didn&apos;t check out, so {cert.missing_checkout.length === 1 ? 'that day isn\u2019t' : 'those days aren\u2019t'} counted
+            in your hours. To get this fixed, email{' '}
+            <a
+              href={`mailto:registration@ita-in.org?subject=${encodeURIComponent(`Missing check-out: ${cert.course.name}`)}`}
+              className="underline font-semibold"
+            >
+              registration@ita-in.org
+            </a>
+            .
+          </div>
+        )}
       </div>
 
       <div className="hidden md:block text-center font-semibold tabular-nums">

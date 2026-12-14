@@ -15,10 +15,16 @@ export default function PortalClosedNotice({ className = "" }) {
     >
       <Lock className="w-5 h-5 mt-0.5 flex-shrink-0" />
       <div>
-        <strong>The contact verification portal is currently closed.</strong> To review
-        and update your township contacts, please log in to the{" "}
-        <strong>ITA Member Center</strong> and go to the{" "}
-        <strong>Update My Information</strong> section.
+        <strong>The contact verification portal is closed.</strong> Changes can no longer be
+        made here. To update your email and other information, please log in to the{" "}
+        <strong>ITA Member Center</strong> and go to <strong>Update My Information</strong>.
+        <div className="mt-2">
+          Need your contact updated on the ITA mailing list? Email{" "}
+          <a href="mailto:jtran@ita-in.org?subject=Update%20my%20contact%20on%20the%20ITA%20mailing%20list" className="font-medium text-blue-700 underline">
+            jtran@ita-in.org
+          </a>
+          .
+        </div>
         <div className="mt-2">
           New to ITA and would like to subscribe to ITA emails?{" "}
           <a

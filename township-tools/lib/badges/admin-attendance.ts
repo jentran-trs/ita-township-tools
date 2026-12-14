@@ -270,7 +270,8 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
       cert_hours_override: override,
       days_attended: daysAttended,
       hours_attended: hoursAttended,
-      below_state_min: newTrustee && attendance.anyScan && earned < NEW_TRUSTEE_MIN_HOURS,
+      // The state minimum is for trustees taking office, not deputies.
+      below_state_min: newTrustee && attendance.anyScan && earned < NEW_TRUSTEE_MIN_HOURS && !/deputy/i.test(r.title || ''),
       no_certificate: noCert,
       day_hours_attended: dayHoursAttended,
       prior_unpaid: prior.get(r.id) || [],

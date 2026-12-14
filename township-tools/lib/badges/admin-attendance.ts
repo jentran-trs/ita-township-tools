@@ -1,6 +1,7 @@
 import { createServerSupabaseClient } from '@/lib/supabase';
 import { computeAttendance, easternDate, easternMinutes, easternToUtc, eventDays, AttendanceResult } from '@/lib/badges/attendance';
 import { formatCourseDates } from '@/lib/certificates/date-range';
+import { isAnyDayCredit } from '@/lib/certificates/day-hours';
 import { loadPriorUnpaid, PriorDebt } from '@/lib/badges/prior-unpaid';
 import { isNewTrusteeCourse, isNoCertificateType, NEW_TRUSTEE_MIN_HOURS } from '@/lib/badges/badge-type';
 
@@ -180,17 +181,24 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
     // end if earlier), never more than that day's hours. Reviewed: a day with
     // only one scan counts in full, since the office accepted it. Never more
     // than the course hours (a course can give the same hours for one day or every day).
-    const dayCap = (date: string) => (plan ? plan[date] : courseHours);
-    const actual = Math.min(
-      courseHours,
-      round1(
-        attendance.days.reduce((sum, d) => {
-          if (d.checkIn && d.checkOut) return sum + Math.min(dayCap(d.date), dayHoursAttended[d.date] || 0);
-          if (reviewed && (d.checkIn || d.checkOut)) return sum + dayCap(d.date);
-          return sum;
-        }, 0)
-      )
-    );
+    // With event start/end times, the time actually there is the credit, with
+    // no other cap (the event times already bound each day). Without times, a
+    // day is capped at its hours and the total at the course hours.
+    const timed = !!(course.event_start_time && course.event_end_time);
+    const eventLength = (date: string) =>
+      Math.max(0, (easternToUtc(date, String(course.event_end_time)).getTime() - easternToUtc(date, String(course.event_start_time)).getTime()) / 3_600_000);
+    const dayCap = (date: string) => (timed ? eventLength(date) : plan ? plan[date] : courseHours);
+    const perDay = attendance.days.map((d) => {
+      if (d.checkIn && d.checkOut) return Math.min(dayCap(d.date), dayHoursAttended[d.date] || 0);
+      // Reviewed: a day with only one scan counts as the full day.
+      if (reviewed && (d.checkIn || d.checkOut)) return dayCap(d.date);
+      return 0;
+    });
+    // Same session on every day (e.g. New Trustee training): their best day
+    // counts, since coming twice doesn't add training. Otherwise days add up.
+    const sameEachDay = isAnyDayCredit(course.day_hours, course.hours);
+    const total = sameEachDay ? Math.max(0, ...perDay) : perDay.reduce((a, b) => a + b, 0);
+    const actual = round1(timed ? total : Math.min(courseHours, total));
     const earned = actual;
     const credit = earned;
     const complete = (reviewed || attendanceOk) && earned > 0;

@@ -1051,6 +1051,14 @@ function ScanScreen({
             setState((st) => ({ ...st, roster: st.roster.map((x) => (x.id === updated.id ? { ...x, ...updated } : x)) }));
             setFixFor(null);
             setLastWalkIn(updated);
+            // Someone else is attending: they're here, so check them in now
+            // (unless they're already in today, or the scanner is on check-out).
+            if (fixSub && mode === 'in' && !todays.some((x) => x.registrant_id === updated.id && x.direction === 'in')) {
+              record({ ...fixFor, ...updated }, 'name_search', {
+                extra: `Attending for ${updated.in_place_of || `${fixFor.first_name} ${fixFor.last_name}`}. Print their NIIMBOT label below (same QR code as the original badge).`,
+              });
+              return;
+            }
             show(
               fixSub
                 ? {
@@ -1123,14 +1131,24 @@ function ScanScreen({
             setPayOnlyFor(null);
           }}
           paymentOnly
+          canCheckIn={mode === 'in' && !todays.some((x) => x.registrant_id === payOnlyFor.id && x.direction === 'in')}
           onCancel={() => setPayOnlyFor(null)}
-          onDone={(pay, others) => {
+          onDone={(pay, others, checkInToo) => {
             const person = payOnlyFor;
             setPayOnlyFor(null);
             if (!pay) return;
             if (person.payment_status === 'due') queuePayment(person.id, pay);
             others.forEach((id) => queuePayment(id, pay));
             const also = others.map((id) => nameOf(id)).filter(Boolean);
+            if (checkInToo) {
+              record({ ...person, payment_status: person.payment_status === 'due' ? 'paid' : person.payment_status }, 'name_search', {
+                skipPayment: true,
+                skipPrior: true,
+                paidBy: pay.method === 'check' || pay.method === 'card' || pay.method === 'amo' ? pay.method : undefined,
+                extra: also.length ? `Also paid for ${also.join(', ')}` : undefined,
+              });
+              return;
+            }
             show({
               kind: 'ok',
               title: `${person.first_name} ${person.last_name} paid${also.length ? ` for ${also.length + (person.payment_status === 'due' ? 1 : 0)} people` : ''}`,

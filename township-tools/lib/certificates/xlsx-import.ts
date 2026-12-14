@@ -171,7 +171,7 @@ export async function parseAttendeeFile(buffer: Buffer, filename: string): Promi
     const title = index.title >= 0 ? valueToString(r[index.title]) : '';
     const rawType = index.registrant_type >= 0 ? valueToString(r[index.registrant_type]) : '';
     // A plain "Staff" in the AMO file is township staff (ITA's own staff are "ITA Staff").
-    const registrantType = /^staff$/i.test(rawType.trim()) ? 'Township Staff' : rawType;
+    const registrantType = rawType;
     const balanceDue = index.balance_due >= 0 ? parseMoney(r[index.balance_due]) : null;
     let township = index.township >= 0 ? valueToString(r[index.township]) : '';
     let county = index.county >= 0 ? valueToString(r[index.county]) : '';

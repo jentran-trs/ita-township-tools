@@ -28,6 +28,8 @@ type Course = {
   course_end_date: string | null;
   badge_checkin_enabled: boolean;
   event_start_time: string | null;
+  lunch_minutes?: number | null;
+  lunch_start_time?: string | null;
   event_end_time: string | null;
   badge_tagline: string | null;
   has_pin: boolean;
@@ -557,6 +559,8 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
   const [end, setEnd] = useState(hhmm(course.event_end_time));
   const [tagline, setTagline] = useState(course.badge_tagline || '');
   const [fee, setFee] = useState(course.registration_fee != null ? String(Number(course.registration_fee)) : '');
+  const [lunch, setLunch] = useState(course.lunch_minutes ? String(course.lunch_minutes) : '');
+  const [lunchStart, setLunchStart] = useState(hhmm(course.lunch_start_time ?? null));
   const [pin, setPin] = useState('');
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -572,6 +576,8 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
         event_end_time: end || null,
         badge_tagline: tagline,
         registration_fee: fee.trim() === '' ? null : fee.trim(),
+        lunch_minutes: lunch.trim() === '' ? null : Number(lunch),
+        lunch_start_time: lunchStart || null,
       };
       const newPin = !!pin.trim();
       if (newPin) body.scanner_pin = pin.trim();
@@ -634,6 +640,23 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
         <label className="text-sm">
           <span className="block font-medium mb-1">Event end time</span>
           <input type="time" value={end} onChange={(e) => setEnd(e.target.value)} className={inputCls + ' w-full'} />
+        </label>
+        <label className="text-sm">
+          <span className="block font-medium mb-1">Lunch break (minutes)</span>
+          <input
+            type="text"
+            inputMode="numeric"
+            value={lunch}
+            onChange={(e) => setLunch(e.target.value.replace(/\D/g, '').slice(0, 3))}
+            placeholder="e.g. 45"
+            className={inputCls + ' w-full'}
+          />
+          <span className="block text-xs text-gray-500 mt-1">Taken out of everyone&apos;s hours for the time they were there during lunch.</span>
+        </label>
+        <label className="text-sm">
+          <span className="block font-medium mb-1">Lunch starts</span>
+          <input type="time" value={lunchStart} onChange={(e) => setLunchStart(e.target.value)} className={inputCls + ' w-full'} />
+          <span className="block text-xs text-gray-500 mt-1">Optional. Not set: lunch is counted in the middle of the day.</span>
         </label>
         <label className="text-sm">
           <span className="block font-medium mb-1">Registration fee</span>
@@ -2310,6 +2333,8 @@ type AttRow = {
   no_certificate?: boolean;
   day_hours_attended?: Record<string, number>;
   below_state_min?: boolean;
+  attended_marked_at?: string | null;
+  attended_marked_by?: string | null;
   days_attended?: number;
   prior_unpaid?: { registrant_id: string; course_id: string; course_name: string; balance_due: number | null; matched_by: 'email' | 'name' }[];
   balance_due: number | null;
@@ -3217,6 +3242,30 @@ function AttendanceCard({
                   <td className="py-2 pr-3">
                     <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${STATUS_CLS[r.status]}`}>{statusLabel(r.status)}</span>
                     {r.no_certificate && <div className="mt-0.5 text-[11px] text-gray-500">No certificate</div>}
+                    {r.no_certificate && !r.attendance.days.some((d) => d.checkIn || d.checkOut) && (
+                      r.attended_marked_at ? (
+                        <div className="mt-0.5 text-[11px] text-gray-500">
+                          Marked by {r.attended_marked_by || 'ITA'} ·{' '}
+                          <button
+                            type="button"
+                            disabled={reviewBusy === r.id}
+                            onClick={() => setReview(r, { action: 'unmark_attended' })}
+                            className="underline hover:text-gray-800 dark:hover:text-gray-200"
+                          >
+                            Undo
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={reviewBusy === r.id}
+                          onClick={() => setReview(r, { action: 'mark_attended' })}
+                          className="mt-1 inline-flex items-center gap-1 rounded-md border border-green-600 px-2 py-0.5 text-xs font-semibold text-green-700 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/30 disabled:opacity-50"
+                        >
+                          {reviewBusy === r.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />} Mark attended
+                        </button>
+                      )
+                    )}
                     {r.status === 'review' && r.reasons.length > 0 && (
                       <div className="mt-1.5 rounded-md bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 px-2 py-1.5">
                         <div className="text-xs font-bold text-amber-900 dark:text-amber-200">Why:</div>

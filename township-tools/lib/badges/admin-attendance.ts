@@ -108,6 +108,20 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
 
   const days = eventDays(course.course_date, course.course_end_date);
   const newTrustee = isNewTrusteeCourse(course.name);
+  // Lunch break (v62): from lunch_start_time for lunch_minutes, or, with no
+  // start set, centred on the middle of the event day.
+  const lunchMs = (Number(course.lunch_minutes) || 0) * 60_000;
+  const lunchWindow = (date: string): [number, number] | null => {
+    if (!lunchMs) return null;
+    if (course.lunch_start_time) {
+      const at = easternToUtc(date, String(course.lunch_start_time)).getTime();
+      return [at, at + lunchMs];
+    }
+    if (!course.event_start_time || !course.event_end_time) return null;
+    const mid =
+      (easternToUtc(date, String(course.event_start_time)).getTime() + easternToUtc(date, String(course.event_end_time)).getTime()) / 2;
+    return [mid - lunchMs / 2, mid + lunchMs / 2];
+  };
   // Event end time "HH:MM:SS" → minutes, for the leaving-early check.
   const endMinutes = course.event_end_time
     ? Number(String(course.event_end_time).slice(0, 2)) * 60 + Number(String(course.event_end_time).slice(3, 5))
@@ -157,7 +171,11 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
     // Reviewed by the office (v47): their attendance is accepted as it is.
     const reviewed = !!r.reviewed_at && attendance.anyScan;
     const noCert = isNoCertificateType(r.registrant_type);
-    const status: AttendanceRow['status'] = !attendance.anyScan
+    // Sponsors, speakers, ITA staff…: marked attended by hand, no scans needed (v62).
+    const markedAttended = noCert && !!r.attended_marked_at;
+    const status: AttendanceRow['status'] = !attendance.anyScan && markedAttended
+      ? 'attended'
+      : !attendance.anyScan
       ? r.cancelled_at
         ? 'cancelled'
         : 'no_show'
@@ -173,7 +191,10 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
       let to = new Date(d.checkOut).getTime();
       if (course.event_start_time) from = Math.max(from, easternToUtc(d.date, String(course.event_start_time)).getTime());
       if (course.event_end_time) to = Math.min(to, easternToUtc(d.date, String(course.event_end_time)).getTime());
-      dayHoursAttended[d.date] = Math.max(0, Math.round(((to - from) / 3_600_000) * 100) / 100);
+      // Lunch (v62) isn't training time: take out the part of it they were there for.
+      const lunch = lunchWindow(d.date);
+      const atLunch = lunch && to > from ? Math.max(0, Math.min(to, lunch[1]) - Math.max(from, lunch[0])) : 0;
+      dayHoursAttended[d.date] = Math.max(0, Math.round(((to - from - atLunch) / 3_600_000) * 100) / 100);
     });
     const hoursAttended = Math.round(Object.values(dayHoursAttended).reduce((a, b) => a + b, 0) * 100) / 100;
     // Credit is the time they were actually there each day (from the event's
@@ -186,7 +207,11 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
     // day is capped at its hours and the total at the course hours.
     const timed = !!(course.event_start_time && course.event_end_time);
     const eventLength = (date: string) =>
-      Math.max(0, (easternToUtc(date, String(course.event_end_time)).getTime() - easternToUtc(date, String(course.event_start_time)).getTime()) / 3_600_000);
+      Math.max(
+        0,
+        (easternToUtc(date, String(course.event_end_time)).getTime() - easternToUtc(date, String(course.event_start_time)).getTime() - lunchMs) /
+          3_600_000
+      );
     const dayCap = (date: string) => (timed ? eventLength(date) : plan ? plan[date] : courseHours);
     const perDay = attendance.days.map((d) => {
       if (d.checkIn && d.checkOut) return Math.min(dayCap(d.date), dayHoursAttended[d.date] || 0);

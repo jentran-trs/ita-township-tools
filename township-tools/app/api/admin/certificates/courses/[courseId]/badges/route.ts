@@ -100,6 +100,19 @@ export async function PATCH(req: Request, { params }: RouteParams) {
     }
   }
 
+  if ('lunch_minutes' in body) {
+    const v = body.lunch_minutes;
+    if (v === null || v === '' || Number(v) === 0) patch.lunch_minutes = null;
+    else if (Number.isInteger(Number(v)) && Number(v) > 0 && Number(v) <= 240) patch.lunch_minutes = Number(v);
+    else return NextResponse.json({ error: 'Lunch break must be a number of minutes (up to 240)' }, { status: 400 });
+  }
+  if ('lunch_start_time' in body) {
+    const v = body.lunch_start_time;
+    if (v === null || v === '') patch.lunch_start_time = null;
+    else if (typeof v === 'string' && /^\d{2}:\d{2}(:\d{2})?$/.test(v)) patch.lunch_start_time = v;
+    else return NextResponse.json({ error: 'Lunch start must be HH:MM' }, { status: 400 });
+  }
+
   for (const key of ['event_start_time', 'event_end_time'] as const) {
     if (key in body) {
       const v = body[key];

@@ -33,6 +33,7 @@ export function PaymentSheet({
   group = [],
   payerName,
   onSomeoneElse,
+  canCheckIn,
 }: {
   name: string;
   balance: number | null | undefined;
@@ -40,8 +41,12 @@ export function PaymentSheet({
   // The office's note for the desk (v53), e.g. "Payment arranged, don't collect".
   note?: string | null;
   // `othersPaid`: the ids from `others` they're paying for too.
-  onDone: (payment: DoorPayment | null, othersPaid: string[]) => void;
+  onDone: (payment: DoorPayment | null, othersPaid: string[], checkInToo?: boolean) => void;
   onCancel: () => void;
+  // Record payment (paymentOnly) on someone not checked in today: offer
+  // "Also check them in now", ticked, so a person paying at the desk isn't
+  // left without a check-in time.
+  canCheckIn?: boolean;
   // Recording a payment ahead of time (e.g. a trustee paying for staff): no check-in.
   paymentOnly?: boolean;
   // false when only paying for others (they owe nothing themselves).
@@ -64,7 +69,8 @@ export function PaymentSheet({
   const toggle = (id: string) => setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   const groupAll = group.length > 0 && group.every((o) => picked.includes(o.id));
   const groupTotal = group.reduce((n, o) => n + (Number(o.balance) || 0), 0);
-  const done = (p: DoorPayment | null) => onDone(p, p ? picked : []);
+  const [checkInToo, setCheckInToo] = useState(!!canCheckIn);
+  const done = (p: DoorPayment | null) => onDone(p, p ? picked : [], paymentOnly ? !!canCheckIn && checkInToo : undefined);
   return (
     <div className="fixed inset-0 z-40 bg-black/40 flex items-end sm:items-center justify-center" onClick={onCancel}>
       <div className="bg-white w-full sm:max-w-md max-h-[92dvh] rounded-t-2xl sm:rounded-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
@@ -158,7 +164,15 @@ export function PaymentSheet({
               onClick={onSomeoneElse}
             />
           )}
-          {paymentOnly ? (
+          {paymentOnly && canCheckIn ? (
+            <label className="flex items-start gap-3 rounded-xl bg-green-50 px-4 py-3 text-base">
+              <input type="checkbox" className="mt-1 w-5 h-5" checked={checkInToo} onChange={(e) => setCheckInToo(e.target.checked)} />
+              <span>
+                <span className="block font-bold text-green-800">Also check {name} in now</span>
+                <span className="block text-sm text-gray-600">Untick if they aren&apos;t here yet (e.g. a trustee paying ahead for staff).</span>
+              </span>
+            </label>
+          ) : paymentOnly ? (
             <p className="text-sm text-gray-600">
               Records the payment only. They are <strong>not</strong> checked in; scan their badge when they arrive.
             </p>

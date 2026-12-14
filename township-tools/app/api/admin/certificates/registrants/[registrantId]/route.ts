@@ -58,6 +58,15 @@ export async function PATCH(req: Request, { params }: RouteParams) {
     patch.reviewed_by = null;
     patch.review_note = null;
   }
+  // Quick "attended" mark for people who don't get certificates (v62).
+  if (body.action === 'mark_attended') {
+    patch.attended_marked_at = new Date().toISOString();
+    patch.attended_marked_by = await adminName();
+  }
+  if (body.action === 'unmark_attended') {
+    patch.attended_marked_at = null;
+    patch.attended_marked_by = null;
+  }
   if (body.action === 'restore_registration') {
     patch.cancelled_at = null;
     patch.cancelled_by = null;

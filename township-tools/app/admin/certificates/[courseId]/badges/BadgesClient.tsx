@@ -3986,8 +3986,8 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
         </div>
         {!!preview?.no_certificate && (
           <p className="text-xs text-gray-500">
-            {preview.no_certificate} {preview.no_certificate === 1 ? 'person is' : 'people are'} left out because they&apos;re a sponsor, speaker, ITA staff or event
-            support, who don&apos;t get certificates. To give one a certificate, change their type to Attendee on the Attendees tab.
+            {preview.no_certificate} {preview.no_certificate === 1 ? 'person is' : 'people are'} left out because they&apos;re a sponsor, resource vendor, speaker, ITA
+            staff or event support, who don&apos;t get certificates. To give one a certificate, change their type to Attendee on the Attendees tab.
           </p>
         )}
         <div className="flex flex-col gap-2">

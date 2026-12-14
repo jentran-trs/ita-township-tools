@@ -13,13 +13,14 @@ export function badgeTypeStyle(type: string | null | undefined): { label: string
   return { label, bg: NAVY, fg: '#ffffff' };
 }
 
-/** Registrant types offered in every form. ITA Staff and Event Support (and
- *  Sponsors and Speakers) don't get certificates; "Staff" is township staff. */
-export const REGISTRANT_TYPES = ['Attendee', 'Sponsor', 'Speaker', 'Resource Vendor', 'Staff', 'ITA Staff', 'Event Support'];
+/** Registrant types offered in every form. Attendees and Township Staff get
+ *  certificates; the rest don't. Older registrations typed just "Staff" are
+ *  township staff. */
+export const REGISTRANT_TYPES = ['Attendee', 'Township Staff', 'Sponsor', 'Resource Vendor', 'Speaker', 'ITA Staff', 'Event Support'];
 
-/** Sponsors, speakers, ITA staff and event support people come to work the
- *  event, not for credit: no certificate, and never in Needs review. */
+/** Sponsors, resource vendors, speakers, ITA staff and event support people
+ *  come to work the event, not for credit: no certificate, never in Needs review. */
 export function isNoCertificateType(type: string | null | undefined): boolean {
   const t = (type || '').trim().toLowerCase();
-  return /sponsor|speaker|presenter|ita staff|event support/.test(t);
+  return /sponsor|vendor|exhibitor|speaker|presenter|ita staff|event support/.test(t);
 }

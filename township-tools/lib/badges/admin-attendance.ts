@@ -152,6 +152,19 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
 
   const rows: AttendanceRow[] = (regs || []).map((r: any) => {
     const attendance = computeAttendance(days, byPerson.get(r.id) || []);
+    // Sponsors, speakers, ITA staff…: a day they checked in but not out counts as
+    // checked out at the event end time, once that time has passed.
+    if (isNoCertificateType(r.registrant_type) && course.event_end_time) {
+      const nowMs = Date.now();
+      attendance.days = attendance.days.map((d) => {
+        if (!d.checkIn || d.checkOut) return d;
+        const end = easternToUtc(d.date, String(course.event_end_time));
+        if (end.getTime() > nowMs || new Date(d.checkIn).getTime() >= end.getTime()) return d;
+        return { ...d, checkOut: end.toISOString(), complete: true, autoOut: true };
+      });
+      attendance.incompleteDays = attendance.days.filter((d) => !d.complete && (d.checkIn || d.checkOut)).map((d) => d.date);
+      attendance.attended = attendance.days.every((d) => d.complete);
+    }
     const reasons: string[] = [];
     // Hours per day set on the course: each full day earns its hours, and a
     // day someone simply didn't come isn't a problem, just fewer hours.

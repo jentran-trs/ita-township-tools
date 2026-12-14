@@ -66,7 +66,7 @@ export async function GET(_req: Request, { params }: { params: { courseId: strin
       badgeNumberLabel(r as any), r.last_name, r.first_name, r.email, r.title || '', townshipLabel(r.township) || '',
       r.county ? `${r.county} County` : '', r.is_walk_in ? 'Yes' : '',
       inPlaceOf(r as any) ? `${inPlaceOf(r as any)}${(r as any).substituted_for?.email ? ` (${(r as any).substituted_for.email})` : ''}` : '',
-      ...r.attendance.days.flatMap((d) => [d.checkIn ? easternTime(d.checkIn) : '', d.checkOut ? easternTime(d.checkOut) : '']),
+      ...r.attendance.days.flatMap((d) => [d.checkIn ? easternTime(d.checkIn) : '', d.checkOut ? easternTime(d.checkOut) + (d.autoOut ? ' (auto)' : '') : '']),
       r.status === 'no_show' && !data.event_over ? 'Not checked in' : STATUS[r.status], r.status === 'review' ? r.reasons.join('; ') : r.status === 'cancelled' && (r as any).cancel_note ? (r as any).cancel_note : '', paymentText(r),
       r.prior_unpaid.map((d) => `${d.balance_due ? `$${Number(d.balance_due).toFixed(2)} ` : ''}from ${d.course_name}${d.matched_by === 'name' ? ' (name match)' : ''}`).join('; '),
       r.credit_hours, r.hours_attended, notesFor(r),

@@ -19,6 +19,8 @@ export type DayAttendance = {
   checkIn: string | null; // earliest check-in
   checkOut: string | null; // latest check-out
   complete: boolean;
+  // Check-out filled in at the event end time, not scanned (non-attendees only).
+  autoOut?: boolean;
 };
 
 export type AttendanceResult = {

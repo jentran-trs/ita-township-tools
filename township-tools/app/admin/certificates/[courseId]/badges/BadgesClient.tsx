@@ -2291,7 +2291,7 @@ function ShareLinkRow({ title, url, note }: { title: string; url: string; note: 
   );
 }
 
-type DayAtt = { date: string; checkIn: string | null; checkOut: string | null; complete: boolean };
+type DayAtt = { date: string; checkIn: string | null; checkOut: string | null; complete: boolean; autoOut?: boolean };
 type LogEntry = {
   id: string;
   date: string;
@@ -3252,6 +3252,24 @@ function AttendanceCard({
                             {t ? (
                               <>
                                 <span>{easternTime(t)}</span>
+                                {dir === 'out' && d.autoOut ? (
+                                  <>
+                                    <span
+                                      className="text-[10px] font-semibold uppercase px-1 rounded bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+                                      title="Not an attendee: checked out automatically at the event end time"
+                                    >
+                                      auto
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditing({ id: r.id, date: d.date, direction: 'out' })}
+                                      className="text-xs text-gray-400 hover:underline"
+                                    >
+                                      change
+                                    </button>
+                                  </>
+                                ) : (
+                                  <>
                                 {(() => {
                                   const m = (r.log || []).find((e) => !e.voided_at && e.source === 'manual' && e.date === d.date && e.direction === dir && e.at === t);
                                   return m ? (
@@ -3266,6 +3284,8 @@ function AttendanceCard({
                                 <button type="button" onClick={() => voidTime(r, d.date, dir)} className="text-gray-400 hover:text-red-600" title="Remove this time">
                                   <X className="w-3 h-3" />
                                 </button>
+                                  </>
+                                )}
                               </>
                             ) : (
                               <button

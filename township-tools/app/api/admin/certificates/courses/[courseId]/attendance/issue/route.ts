@@ -23,6 +23,7 @@ type Eligibility = { eligible: boolean; reason?: string; hold: boolean };
 function eligibility(r: AttendanceRow, forced: Set<string>): Eligibility {
   const hold = r.payment_status === 'due';
   if (r.certificate_id) return { eligible: false, reason: 'Already issued', hold };
+  if (r.no_certificate) return { eligible: false, reason: 'No certificate for this type', hold };
   if (!r.email) return { eligible: false, reason: 'No email address', hold };
   if (r.day_hours) {
     return r.credit_hours > 0
@@ -50,7 +51,9 @@ export async function GET(_req: Request, { params }: { params: { courseId: strin
   if (!data) return NextResponse.json({ error: 'Course not found' }, { status: 404 });
   const courseHours = Number(data.course.hours);
   const none = new Set<string>();
-  const rows = data.rows.map((r) => ({
+  // Sponsors, speakers, ITA staff and event support aren't listed at all.
+  const skipped = data.rows.filter((r) => r.no_certificate && !r.certificate_id);
+  const rows = data.rows.filter((r) => !r.no_certificate || r.certificate_id).map((r) => ({
     id: r.id,
     name: `${r.first_name} ${r.last_name}`,
     credit_hours: hoursFor(r, courseHours),
@@ -60,7 +63,7 @@ export async function GET(_req: Request, { params }: { params: { courseId: strin
     payment_due: r.payment_status === 'due',
     ...eligibility(r, none),
   }));
-  return NextResponse.json({ course_hours: courseHours, rows });
+  return NextResponse.json({ course_hours: courseHours, rows, no_certificate: skipped.length });
 }
 
 // POST — issue certificates to everyone eligible. Safe to run again after

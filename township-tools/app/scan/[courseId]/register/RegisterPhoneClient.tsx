@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
+import { REGISTRANT_TYPES } from '@/lib/badges/badge-type';
 
 const NAVY = '#1B2E5B';
-const TYPES = ['Attendee', 'Sponsor', 'Speaker', 'Resource Vendor', 'Staff'];
+const TYPES = REGISTRANT_TYPES;
 type Done = { name: string; place: string; number: number | null; already?: string; badge?: number | null };
 type Fields = { first_name: string; last_name: string; title: string; township: string; county: string; organization: string; email: string };
 const EMPTY: Fields = { first_name: '', last_name: '', title: '', township: '', county: '', organization: '', email: '' };

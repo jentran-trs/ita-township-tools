@@ -17,6 +17,7 @@ import { buildSignupSignPdf } from '@/lib/badges/signup-sign';
 import { buildSponsorTentsPdf } from '@/lib/badges/sponsor-tent-pdf';
 import { dismissGeneratedFile, GeneratedKind, keyOf, PRINT_FILES_CHANGED, removeGeneratedFile, syncGeneratedFile } from '@/lib/badges/generated-files-client';
 import { loadSponsors, saveSponsor, Sponsor, uploadSponsorLogo } from '@/lib/badges/sponsors-client';
+import { REGISTRANT_TYPES } from '@/lib/badges/badge-type';
 
 type Course = {
   id: string;
@@ -1683,7 +1684,7 @@ function ImportCard({ courseId, onImported }: { courseId: string; onImported: ()
   );
 }
 
-const TYPES = ['Attendee', 'Sponsor', 'Speaker', 'Resource Vendor', 'Staff'];
+const TYPES = REGISTRANT_TYPES;
 
 /** Edit one person's details. Kept by later AMO imports; copied to their certificate. */
 function EditRegistrant({
@@ -2432,6 +2433,7 @@ type AttRow = {
   credit_hours: number;
   cert_hours_override?: number | null;
   hours_attended?: number;
+  no_certificate?: boolean;
   day_hours_attended?: Record<string, number>;
   days_attended?: number;
   prior_unpaid?: { registrant_id: string; course_id: string; course_name: string; balance_due: number | null; matched_by: 'email' | 'name' }[];
@@ -3356,6 +3358,7 @@ function AttendanceCard({
                   ))}
                   <td className="py-2 pr-3">
                     <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${STATUS_CLS[r.status]}`}>{statusLabel(r.status)}</span>
+                    {r.no_certificate && <div className="mt-0.5 text-[11px] text-gray-500">No certificate</div>}
                     {r.status === 'review' && r.reasons.length > 0 && (
                       <div className="mt-1.5 rounded-md bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 px-2 py-1.5">
                         <div className="text-xs font-bold text-amber-900 dark:text-amber-200">Why:</div>
@@ -3843,6 +3846,7 @@ function ManualTimeForm({
 
 type IssuePreview = {
   course_hours: number;
+  no_certificate?: number;
   rows: {
     id: string;
     name: string;
@@ -3980,6 +3984,12 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
             </div>
           )}
         </div>
+        {!!preview?.no_certificate && (
+          <p className="text-xs text-gray-500">
+            {preview.no_certificate} {preview.no_certificate === 1 ? 'person is' : 'people are'} left out because they&apos;re a sponsor, speaker, ITA staff or event
+            support, who don&apos;t get certificates. To give one a certificate, change their type to Attendee on the Attendees tab.
+          </p>
+        )}
         <div className="flex flex-col gap-2">
           <button type="button" onClick={() => issue()} disabled={busy || !ready.length} className={btn + ' justify-center bg-amber-500 text-white hover:bg-amber-600'}>
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Issue {ready.length} ready

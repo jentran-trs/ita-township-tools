@@ -5,11 +5,12 @@ import { isRegisterKey, loadScanCourse, requireScanSession } from '@/lib/badges/
 import { generateBadgeToken } from '@/lib/badges/token';
 import { assignWalkInNumbers } from '@/lib/badges/badge-numbers';
 import { formatCourseDates } from '@/lib/certificates/date-range';
+import { REGISTRANT_TYPES } from '@/lib/badges/badge-type';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const TYPES = ['Attendee', 'Sponsor', 'Speaker', 'Resource Vendor', 'Staff'];
+const TYPES = REGISTRANT_TYPES;
 const text = (v: unknown, max: number) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
 const badLink = () =>
   NextResponse.json({ error: "This sign-up link doesn't work. Please ask at the Registration Table." }, { status: 403 });

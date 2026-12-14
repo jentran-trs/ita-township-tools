@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUp, CheckCircle2, ChevronRight, Delete } from 'lucide-react';
+import { REGISTRANT_TYPES } from '@/lib/badges/badge-type';
 
 const NAVY = '#1B2E5B';
 const IDLE_MS = 30_000; // walked away mid-form: back to Find my badge number 30 s after the last touch
 const THANKS_MS = 5_000; // thank-you, then straight back to Find My Badge Number
-const TYPES = ['Attendee', 'Sponsor', 'Speaker', 'Resource Vendor', 'Staff'];
+const TYPES = REGISTRANT_TYPES;
 
 type FieldKey = 'first_name' | 'last_name' | 'title' | 'township' | 'county' | 'organization' | 'email';
 // Order the "Next" key moves through.

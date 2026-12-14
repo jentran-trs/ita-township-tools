@@ -26,6 +26,7 @@ import {
   saveState,
   thisDevice,
 } from '@/lib/badges/scanner-store';
+import { REGISTRANT_TYPES } from '@/lib/badges/badge-type';
 
 type Info = { id: string; name: string; dates: string; times: string | null; scanning_open: boolean };
 type Phase = 'loading' | 'notfound' | 'closed' | 'pin' | 'scan';
@@ -2607,7 +2608,7 @@ function WalkInSheet({
               onChange={(e) => setF((x) => ({ ...x, registrant_type: e.target.value }))}
               className="w-full px-3 py-2.5 border border-gray-300 rounded-xl bg-white"
             >
-              {['Attendee', 'Sponsor', 'Speaker', 'Resource Vendor', 'Staff'].map((t) => (
+              {REGISTRANT_TYPES.map((t) => (
                 <option key={t}>{t}</option>
               ))}
             </select>

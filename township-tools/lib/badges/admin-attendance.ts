@@ -2,6 +2,7 @@ import { createServerSupabaseClient } from '@/lib/supabase';
 import { computeAttendance, easternDate, easternMinutes, easternTime, easternToUtc, eventDays, formatEventTimes, AttendanceResult } from '@/lib/badges/attendance';
 import { formatCourseDates } from '@/lib/certificates/date-range';
 import { loadPriorUnpaid, PriorDebt } from '@/lib/badges/prior-unpaid';
+import { isNoCertificateType } from '@/lib/badges/badge-type';
 
 /** One check-in/out entry, including removed ones, with any notes. */
 export type ScanLogEntry = {
@@ -50,6 +51,8 @@ export type AttendanceRow = {
   // check-in and the event start to the earlier of their check-out and the
   // event end. Days without both an in and an out count 0.
   hours_attended: number;
+  // Sponsor, speaker, ITA staff, event support: no certificate, never in Needs review.
+  no_certificate: boolean;
   day_hours_attended: Record<string, number>;
   // Still owes for earlier events (matched by email or name).
   prior_unpaid: PriorDebt[];
@@ -153,11 +156,12 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
     }
     // Reviewed by the office (v47): their attendance is accepted as it is.
     const reviewed = !!r.reviewed_at && attendance.anyScan;
+    const noCert = isNoCertificateType(r.registrant_type);
     const status: AttendanceRow['status'] = !attendance.anyScan
       ? r.cancelled_at
         ? 'cancelled'
         : 'no_show'
-      : reasons.length && !reviewed
+      : reasons.length && !reviewed && !noCert
         ? 'review'
         : 'attended';
     const courseHours = Number(course.hours);
@@ -196,6 +200,7 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
       cert_hours_override: override,
       days_attended: daysAttended,
       hours_attended: hoursAttended,
+      no_certificate: noCert,
       day_hours_attended: dayHoursAttended,
       prior_unpaid: prior.get(r.id) || [],
       log: (byPerson.get(r.id) || [])

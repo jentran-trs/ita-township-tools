@@ -3422,7 +3422,7 @@ function AttendanceCard({
                     {r.credit_hours} hrs
                     {r.day_hours && !multiDay ? (
                       <span className="text-xs text-amber-600"> partial (by hand)</span>
-                    ) : !r.day_hours && r.cert_hours_override != null && multiDay ? (
+                    ) : !r.day_hours && r.cert_hours_override != null && multiDay && (r.days_attended ?? 0) < days.length ? (
                       <span className="block text-xs text-amber-600">
                         {r.days_attended} of {days.length} days
                       </span>

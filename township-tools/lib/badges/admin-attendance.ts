@@ -176,17 +176,27 @@ export async function loadCourseAttendance(courseId: string): Promise<CourseAtte
       dayHoursAttended[d.date] = Math.max(0, Math.round(((to - from) / 3_600_000) * 100) / 100);
     });
     const hoursAttended = Math.round(Object.values(dayHoursAttended).reduce((a, b) => a + b, 0) * 100) / 100;
-    // Reviewed: each day they came counts (multi-day), or the full course hours.
-    // Never more than the course hours (a course can give the same hours for one day or every day).
-    const earned = plan
-      ? Math.min(courseHours, round1(attendance.days.reduce((sum, d) => sum + (d.complete || (reviewed && (d.checkIn || d.checkOut)) ? plan[d.date] : 0), 0)))
-      : attendance.attended || reviewed
-        ? courseHours
-        : 0;
+    // Credit is the time they were actually there each day (from the event's
+    // start, or their check-in if later, to their check-out, or the event's
+    // end if earlier), never more than that day's hours. Reviewed: a day with
+    // only one scan counts in full, since the office accepted it. Never more
+    // than the course hours (a course can give the same hours for one day or every day).
+    const dayCap = (date: string) => (plan ? plan[date] : courseHours);
+    const actual = Math.min(
+      courseHours,
+      round1(
+        attendance.days.reduce((sum, d) => {
+          if (d.checkIn && d.checkOut) return sum + Math.min(dayCap(d.date), dayHoursAttended[d.date] || 0);
+          if (reviewed && (d.checkIn || d.checkOut)) return sum + dayCap(d.date);
+          return sum;
+        }, 0)
+      )
+    );
+    const earned = plan ? actual : attendance.attended || reviewed ? actual : 0;
     // Partial credit entered by hand wins; otherwise what they earned.
     const credit = r.day_hours ? Math.min(courseHours, round1(days.reduce((sum, d) => sum + (Number(r.day_hours[d]) || 0), 0))) : earned;
     const complete = reviewed ? earned > 0 : plan ? attendanceOk && earned > 0 : attendance.attended;
-    const override = r.day_hours ? credit : plan && complete && earned !== courseHours ? earned : null;
+    const override = r.day_hours ? credit : complete && earned !== courseHours ? earned : null;
     return {
       ...r,
       balance_due: r.balance_due != null ? Number(r.balance_due) : null,

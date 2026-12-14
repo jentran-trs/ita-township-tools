@@ -573,15 +573,10 @@ function ScanScreen({
           });
         }
       }
-      // Can't check out someone who never checked in today.
+      // Checking out someone with no check-in today: save the check-out anyway
+      // (their check-in may simply not have been recorded) and say so, so
+      // ITA can add the check-in time. Never lose when they left.
       const hadIn = mine.some((x) => x.direction === 'in');
-      if (mode === 'out' && !hadIn) {
-        return show({
-          kind: 'error',
-          title: `${name} isn't checked in yet`,
-          detail: 'Nothing recorded. Switch to Check IN to check them in first.',
-        });
-      }
       // Still owes for an earlier event: ask to collect that first.
       if (mode === 'in' && (person.prior_unpaid || []).length && !opts?.skipPrior) {
         setPriorFor({ person, source, opts });
@@ -607,7 +602,16 @@ function ScanScreen({
       };
       setState((s) => ({ ...s, scans: [...s.scans, rec], pendingScans: [...s.pendingScans, rec] }));
       const deskNote = mode === 'in' && person.desk_note ? `Note: ${person.desk_note}` : null;
-      if (mode === 'out' && same.length) {
+      if (mode === 'out' && !hadIn) {
+        show({
+          kind: 'warn',
+          out: true,
+          title: `${name} checked out, but no check-in today`,
+          detail: `Check-out saved at ${easternTime(now)}. Their check-in wasn't recorded today; ITA will add it. If they're just arriving, tap Undo and use Check IN.`,
+          undoScanId: rec.client_scan_id,
+          ask,
+        });
+      } else if (mode === 'out' && same.length) {
         show({ kind: ask ? 'warn' : 'ok', title: `${name} checked out again`, detail: `Check-out time updated to ${easternTime(now)}.`, undoScanId: rec.client_scan_id, out: true, ask });
       } else if (mode === 'in' && opts?.paidBy === 'none') {
         show({

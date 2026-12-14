@@ -77,6 +77,11 @@ export async function POST(_req: Request, { params }: RouteParams) {
       attendee_email: cert.attendee_email,
       attendee_township: cert.attendee_township,
       attendee_county: cert.attendee_county,
+      // Same certificate, new credential ID: keep its hours, payment hold and
+      // filed-with-SBOA tick.
+      hours_override: cert.hours_override ?? null,
+      payment_hold: !!cert.payment_hold,
+      sboa_uploaded_at: cert.sboa_uploaded_at ?? null,
       status: 'active',
     })
     .select()
@@ -92,6 +97,10 @@ export async function POST(_req: Request, { params }: RouteParams) {
     await supabase.from('certificates').delete().eq('id', newCert.id);
     return NextResponse.json({ error: updErr.message }, { status: 500 });
   }
+
+  // The badge registration (if any) now points at the new certificate, so
+  // attendance updates and payments keep reaching it.
+  await supabase.from('cert_registrants').update({ certificate_id: newCert.id }).eq('certificate_id', cert.id);
 
   return NextResponse.json({ ok: true, certificate: newCert, mode: 'replaced' });
 }

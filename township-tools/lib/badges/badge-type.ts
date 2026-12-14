@@ -14,8 +14,8 @@ export function badgeTypeStyle(type: string | null | undefined): { label: string
 }
 
 /** Registrant types offered in every form. Attendees and Township Staff get
- *  certificates; the rest don't. Older registrations typed just "Staff" are
- *  township staff. */
+ *  certificates; the rest don't. "Staff" from an AMO file is saved as
+ *  Township Staff (xlsx-import). */
 export const REGISTRANT_TYPES = ['Attendee', 'Township Staff', 'Sponsor', 'Resource Vendor', 'Speaker', 'ITA Staff', 'Event Support'];
 
 /** Sponsors, resource vendors, speakers, ITA staff and event support people

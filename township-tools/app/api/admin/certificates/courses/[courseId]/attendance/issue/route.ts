@@ -53,16 +53,35 @@ export async function GET(_req: Request, { params }: { params: { courseId: strin
   const none = new Set<string>();
   // Sponsors, speakers, ITA staff and event support aren't listed at all.
   const skipped = data.rows.filter((r) => r.no_certificate && !r.certificate_id);
-  const rows = data.rows.filter((r) => !r.no_certificate || r.certificate_id).map((r) => ({
+  // Hours on certificates already issued, to spot the ones that changed since
+  // (check-in/out times added or fixed, Mark reviewed, payment recorded…).
+  const certIds = data.rows.map((r) => r.certificate_id).filter(Boolean) as string[];
+  const onCert = new Map<string, { hours: number; hold: boolean }>();
+  for (let i = 0; i < certIds.length; i += 200) {
+    const { data: certs } = await createServerSupabaseClient()
+      .from('certificates')
+      .select('id, hours_override, payment_hold')
+      .in('id', certIds.slice(i, i + 200));
+    (certs || []).forEach((c: any) =>
+      onCert.set(c.id, { hours: c.hours_override != null ? Number(c.hours_override) : courseHours, hold: !!c.payment_hold })
+    );
+  }
+  const rows = data.rows.filter((r) => !r.no_certificate || r.certificate_id).map((r) => {
+    const cur = r.certificate_id ? onCert.get(r.certificate_id) : undefined;
+    const now = hoursFor(r, courseHours);
+    return {
     id: r.id,
     name: `${r.first_name} ${r.last_name}`,
-    credit_hours: hoursFor(r, courseHours),
+    credit_hours: now,
+    cert_hours: cur ? cur.hours : null,
+    cert_changed: !!cur && (Math.abs(cur.hours - now) > 0.001 || cur.hold !== (r.payment_status === 'due')),
     partial: r.cert_hours_override != null,
     issued: !!r.certificate_id,
     has_email: !!r.email,
     payment_due: r.payment_status === 'due',
     ...eligibility(r, none),
-  }));
+  };
+  });
   return NextResponse.json({ course_hours: courseHours, rows, no_certificate: skipped.length });
 }
 
@@ -78,21 +97,27 @@ export async function POST(req: Request, { params }: { params: { courseId: strin
   const { course } = data;
   const supabase = createServerSupabaseClient();
   let forced = new Set<string>();
+  let updateOnly = false;
   try {
     const body = await req.json();
     if (Array.isArray(body?.force_ids)) forced = new Set(body.force_ids.map(String));
+    // { update_only: true }: just bring issued certificates up to date.
+    updateOnly = body?.update_only === true;
   } catch {
     // No body: issue only the people who are ready.
   }
 
   // Keep already-issued certificates in step with partial credit edited later.
   // ...and with payment recorded since.
+  let updated = 0;
   for (const r of data.rows.filter((x) => x.certificate_id)) {
-    await supabase
+    const { error } = await supabase
       .from('certificates')
       .update({ hours_override: r.cert_hours_override, payment_hold: r.payment_status === 'due' })
       .eq('id', r.certificate_id!);
+    if (!error) updated += 1;
   }
+  if (updateOnly) return NextResponse.json({ ok: true, updated });
 
   const targets = data.rows.filter((r) => eligibility(r, forced).eligible);
   if (!targets.length) return NextResponse.json({ ok: true, issued: 0, linked: 0, failed: [] });

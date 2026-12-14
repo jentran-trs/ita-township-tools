@@ -3832,6 +3832,9 @@ type IssuePreview = {
     id: string;
     name: string;
     credit_hours: number;
+    // Hours on the certificate already issued, and whether it no longer matches.
+    cert_hours?: number | null;
+    cert_changed?: boolean;
     partial: boolean;
     issued: boolean;
     has_email: boolean;
@@ -3890,6 +3893,29 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
       if (json.failed?.length) parts.push(`${json.failed.length} failed: ${json.failed.map((f: any) => f.name).join(', ')}`);
       setMsg({ ok: !json.failed?.length, text: parts.join(' · ') + '.' });
       setForce(new Set());
+      onIssued();
+      await check(true);
+    } catch (e: any) {
+      setMsg({ ok: false, text: e.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Issued certificates whose hours (or payment hold) changed since: update them in one go.
+  const changed = preview?.rows.filter((r) => r.issued && r.cert_changed) || [];
+  const updateIssued = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch(`/api/admin/certificates/courses/${course.id}/attendance/issue`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ update_only: true }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Failed');
+      setMsg({ ok: true, text: `Updated ${changed.length} certificate${changed.length === 1 ? '' : 's'}. They show the new hours right away (same credential ID).` });
       onIssued();
       await check(true);
     } catch (e: any) {
@@ -3980,6 +4006,33 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
             <RotateCcw className="w-4 h-4" /> Refresh lists
           </button>
         </div>
+        {changed.length > 0 && (
+          <div className="text-sm bg-amber-50 dark:bg-amber-950/30 rounded-lg px-4 py-3 space-y-2">
+            <div className="font-semibold">
+              {changed.length} issued certificate{changed.length === 1 ? ' has' : 's have'} changed since
+            </div>
+            <p className="text-xs text-gray-600 dark:text-gray-400">
+              Their check-in/out times or payment changed after the certificate was issued. Updating keeps the same credential ID.
+            </p>
+            <ul className="text-xs space-y-0.5 max-h-48 overflow-y-auto">
+              {changed.map((r) => (
+                <li key={r.id}>
+                  {r.name}:{' '}
+                  {r.cert_hours != null && Math.abs(r.cert_hours - r.credit_hours) > 0.001 ? (
+                    <>
+                      {r.cert_hours} → <strong>{r.credit_hours} hrs</strong>
+                    </>
+                  ) : (
+                    <>{r.payment_due ? 'goes on payment hold' : 'payment hold comes off'}</>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <button type="button" onClick={updateIssued} disabled={busy} className={btn + ' w-full justify-center bg-amber-500 text-white hover:bg-amber-600'}>
+              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Update {changed.length} certificate{changed.length === 1 ? '' : 's'}
+            </button>
+          </div>
+        )}
         {held.length > 0 && list !== 'held' && (
           <p className="text-xs text-gray-500">
             {held.length} {held.length === 1 ? 'person is' : 'people are'} not ready (missing a check-in or check-out, or

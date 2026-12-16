@@ -13,6 +13,7 @@ import { townshipLabel } from '@/lib/certificates/township';
 import { formatCourseDates } from '@/lib/certificates/date-range';
 import { easternDate, easternTime, easternToUtc, eventDays, formatEventTimes } from '@/lib/badges/attendance';
 import { buildSignupSignPdf } from '@/lib/badges/signup-sign';
+import { isAnyDayCredit } from '@/lib/certificates/day-hours';
 import { buildSponsorTentsPdf } from '@/lib/badges/sponsor-tent-pdf';
 import { dismissGeneratedFile, GeneratedKind, keyOf, PRINT_FILES_CHANGED, removeGeneratedFile, syncGeneratedFile } from '@/lib/badges/generated-files-client';
 import { loadSponsors, saveSponsor, Sponsor, uploadSponsorLogo } from '@/lib/badges/sponsors-client';
@@ -2894,7 +2895,9 @@ function AttendanceCard({
       )}
       <p className="text-sm text-gray-500 mb-3">
         Credit is the time each person was actually there: from the event start (or their check-in, if later) to their
-        check-out (or the event end, if earlier){multiDay ? ', added up over the days' : ''}, up to {Number(course.hours)} hours.
+        check-out (or the event end, if earlier){course.lunch_minutes ? ', less the lunch break' : ''}
+        {multiDay ? (isAnyDayCredit(course.day_hours, course.hours) ? '; their best day counts (the same session each day)' : ', added up over the days') : ''}
+        {course.event_start_time && course.event_end_time ? '.' : `, up to ${Number(course.hours)} hours.`}
         {isNewTrusteeCourse(course.name) && <> New trustees need at least {NEW_TRUSTEE_MIN_HOURS} hours before taking office.</>}
       </p>
       <BadgeNumberNote
@@ -3954,8 +3957,8 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
           <h2 className="text-base font-bold mb-1">Issue certificates</h2>
           <p className="text-sm text-gray-500">
             <strong>Ready</strong> ={' '}
-            checked in and out, with no day left half-done; each gets the hours they were actually there, up to {Number(course.hours)}
-            . Anyone who still owes gets theirs on <strong>payment hold</strong>: they see it in the public lookup
+            checked in and out, with no day left half-done; each gets the hours they were actually there
+            {course.event_start_time && course.event_end_time ? '' : `, up to ${Number(course.hours)}`}. Anyone who still owes gets theirs on <strong>payment hold</strong>: they see it in the public lookup
             with a note to complete payment, and can download it once you mark them paid. Nobody gets two certificates.
           </p>
         </div>

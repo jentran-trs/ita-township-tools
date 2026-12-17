@@ -14,6 +14,10 @@ type Props = {
   onDownloaded?: () => void;
   className?: string;
   label?: string;
+  // Start the download as soon as the QR codes are ready (admin download).
+  autoStart?: boolean;
+  // Called after an autoStart download, with an error message if it failed.
+  onFinished?: (error?: string) => void;
 };
 
 function defaultFilename(data: Props['data']) {
@@ -28,6 +32,8 @@ export function CertificateDownloadButton({
   onDownloaded,
   className,
   label = 'Download PDF',
+  autoStart,
+  onFinished,
 }: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
   const certRef = useRef<HTMLDivElement>(null);
@@ -90,12 +96,23 @@ export function CertificateDownloadButton({
       pdf.save(filename || defaultFilename(data));
 
       if (onDownloaded) onDownloaded();
+      onFinished?.();
     } catch (e: any) {
       setError(e.message || 'Could not generate PDF. Please try again.');
+      onFinished?.(e.message || 'Could not generate PDF. Please try again.');
     } finally {
       setBusy(false);
     }
   };
+
+  // Admin download: go as soon as both QR codes are drawn.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!autoStart || started.current || !qrDataUrl || !sboaQrDataUrl) return;
+    started.current = true;
+    onDownload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart, qrDataUrl, sboaQrDataUrl]);
 
   return (
     <>

@@ -14,6 +14,7 @@ import { formatCourseDates } from '@/lib/certificates/date-range';
 import { easternDate, easternTime, easternToUtc, eventDays, formatEventTimes } from '@/lib/badges/attendance';
 import { buildSignupSignPdf } from '@/lib/badges/signup-sign';
 import { isAnyDayCredit } from '@/lib/certificates/day-hours';
+import { AdminCertificateDownload } from '@/components/certificates/AdminCertificateDownload';
 import { buildSponsorTentsPdf } from '@/lib/badges/sponsor-tent-pdf';
 import { dismissGeneratedFile, GeneratedKind, keyOf, PRINT_FILES_CHANGED, removeGeneratedFile, syncGeneratedFile } from '@/lib/badges/generated-files-client';
 import { loadSponsors, saveSponsor, Sponsor, uploadSponsorLogo } from '@/lib/badges/sponsors-client';
@@ -3431,6 +3432,13 @@ function AttendanceCard({
                         >
                           <Printer className="w-4 h-4" />
                         </Link>
+                        {reg.certificate_id && (
+                          <AdminCertificateDownload
+                            certificateId={reg.certificate_id}
+                            iconOnly
+                            className="p-1.5 rounded-md text-[#2E5F7F] dark:text-[#9CC7E0] hover:bg-sky-50 dark:hover:bg-sky-950/40 disabled:opacity-50"
+                          />
+                        )}
                         <RowMenu
                           items={[
                             {

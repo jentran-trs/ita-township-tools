@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Info, Loader2, RotateCcw, ShieldOff, Trash2, UserPlus, X } from 'lucide-react';
 import { townshipLabel } from '@/lib/certificates/township';
+import { AdminCertificateDownload } from '@/components/certificates/AdminCertificateDownload';
 
 type Cert = {
   id: string;
@@ -472,6 +473,7 @@ export function AttendeesTable({ certificates, courseId }: { certificates: Cert[
                   </td>
                   <td className="px-3 py-2 text-right">
                     <div className="inline-flex gap-1">
+                      <AdminCertificateDownload certificateId={c.id} label="Download" />
                       {c.status === 'active' && (
                         <button
                           onClick={() => onRevoke(c)}

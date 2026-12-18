@@ -16,7 +16,7 @@ type Outcome =
 type Data = { event: { name: string }; people: Person[]; savedAt: number };
 
 const CLEAR_AFTER_MS = 7_000; // after the last touch or key press
-const CLEAR_PERSON_AFTER_MS = 20_000; // a name picked, waiting for Check in / Check out
+const CLEAR_PERSON_AFTER_MS = 20_000; // a person on screen (tapped or the only match), waiting for Check in / Check out
 const CLEAR_DONE_AFTER_MS = 6_000; // the "You're checked in" screen
 const REFRESH_EVERY_MS = 3 * 60_000; // pick up late additions
 const MIN_LETTERS = 2;
@@ -159,24 +159,6 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [phase, registering, press, clearName]);
-  const waitMs = outcome ? CLEAR_DONE_AFTER_MS : picked ? CLEAR_PERSON_AFTER_MS : CLEAR_AFTER_MS;
-  const poke = useCallback(() => {
-    if (clearTimer.current) clearTimeout(clearTimer.current);
-    clearTimer.current = setTimeout(clearName, waitMs);
-  }, [clearName, waitMs]);
-  // Start the countdown when the screen changes too (e.g. right after checking in).
-  useEffect(() => {
-    if (phase === 'ready' && !registering && (picked || outcome)) poke();
-  }, [phase, registering, picked, outcome, poke]);
-  useEffect(() => {
-    if (phase !== 'ready' || registering) return;
-    const events = ['pointerdown', 'keydown', 'input', 'touchstart'] as const;
-    events.forEach((ev) => window.addEventListener(ev, poke, { passive: true }));
-    return () => {
-      events.forEach((ev) => window.removeEventListener(ev, poke));
-      if (clearTimer.current) clearTimeout(clearTimer.current);
-    };
-  }, [phase, registering, poke]);
 
   // ---------- search ----------
   const term = q.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -220,6 +202,28 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
       stop = true;
     };
   }, [current, outcome, courseId]);
+
+  // ---------- auto-clear ----------
+  // A person on screen (tapped, or the only match) gets the longer wait, counted again
+  // once their Check in / Check out button shows (the status can take a moment).
+  const waitMs = outcome ? CLEAR_DONE_AFTER_MS : current ? CLEAR_PERSON_AFTER_MS : CLEAR_AFTER_MS;
+  const poke = useCallback(() => {
+    if (clearTimer.current) clearTimeout(clearTimer.current);
+    clearTimer.current = setTimeout(clearName, waitMs);
+  }, [clearName, waitMs]);
+  // Start the countdown when the screen changes too (e.g. right after checking in).
+  useEffect(() => {
+    if (phase === 'ready' && !registering && (current || outcome)) poke();
+  }, [phase, registering, current, outcome, status, poke]);
+  useEffect(() => {
+    if (phase !== 'ready' || registering) return;
+    const events = ['pointerdown', 'keydown', 'input', 'touchstart'] as const;
+    events.forEach((ev) => window.addEventListener(ev, poke, { passive: true }));
+    return () => {
+      events.forEach((ev) => window.removeEventListener(ev, poke));
+      if (clearTimer.current) clearTimeout(clearTimer.current);
+    };
+  }, [phase, registering, poke]);
 
   const act = async (direction: 'in' | 'out') => {
     if (!current || acting) return;

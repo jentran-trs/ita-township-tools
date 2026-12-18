@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import QRCode from 'qrcode';
-import { Camera, Flashlight, SwitchCamera, Check, CheckCircle2, CloudOff, Copy, LogIn, LogOut, QrCode, RefreshCw, RotateCw, Search, StickyNote, Tablet, UserPlus, X, XCircle, AlertTriangle } from 'lucide-react';
+import { Camera, Flashlight, SwitchCamera, Check, CheckCircle2, CloudOff, Copy, LogIn, LogOut, QrCode, RefreshCw, RotateCw, Search, StickyNote, BarChart3, UserPlus, X, XCircle, AlertTriangle } from 'lucide-react';
 import { easternDate, easternTime, easternToUtc } from '@/lib/badges/attendance';
 import { isBadgeToken } from '@/lib/badges/token';
 import { extraOrganization, townshipLabel } from '@/lib/certificates/township';
@@ -788,6 +788,7 @@ function ScanScreen({
   const pending = state.pendingScans.length + state.pendingWalkIns.length;
   // QR code of this scanner's link, to bring another team member on board.
   const [shareOpen, setShareOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
 
   if (!state.deviceLabel?.trim()) {
     return (
@@ -898,38 +899,31 @@ function ScanScreen({
         </div>
       )}
 
-      {/* Walk-ins who signed up on the tablet or their phone, waiting for payment and their label. */}
+      {/* One Walk-ins button: add one, the sign-up QR code, and people who signed up waiting to check in. */}
       <div className="px-3 pt-2">
         <button
           type="button"
           onClick={() => setPendingOpen(true)}
-          className={`w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl border-2 text-left ${
-            waiting.length ? 'bg-amber-50 border-amber-400 text-amber-900' : 'bg-white border-gray-200 text-gray-600'
+          className={`w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-left ${
+            waiting.length ? 'bg-amber-50 border-2 border-amber-400 text-amber-900' : 'bg-white shadow-sm text-gray-900'
           }`}
         >
-          <span className="flex items-center gap-2 text-xl font-bold">
-            <Tablet className="w-6 h-6 shrink-0" /> Pending Walk-in
+          <span className="flex items-center gap-2.5 text-2xl font-bold">
+            <UserPlus className="w-7 h-7 shrink-0" /> Walk-ins
           </span>
-          <span
-            className={`shrink-0 min-w-[2.5rem] px-2.5 py-1 rounded-full text-center text-xl font-extrabold ${
-              waiting.length ? 'bg-amber-500 text-white' : 'bg-gray-100 text-gray-500'
-            }`}
-          >
-            {waiting.length}
-          </span>
+          {waiting.length > 0 && (
+            <span className="shrink-0 px-3 py-1 rounded-full text-center text-base font-extrabold bg-amber-500 text-white">{waiting.length} waiting</span>
+          )}
         </button>
       </div>
 
       <div className="px-3 pt-2">
-        <button type="button" onClick={() => setSheet('walkin')} className="w-full flex items-center justify-center gap-2.5 py-2 bg-white rounded-xl font-bold text-2xl shadow-sm">
-          <UserPlus className="w-7 h-7" /> Add walk-in
-        </button>
         <button
           type="button"
-          onClick={() => setSignupOpen(true)}
-          className="w-full mt-2 flex items-center justify-center gap-2 py-2 text-lg font-semibold text-[#1B2E5B] underline underline-offset-2"
+          onClick={() => setStatsOpen(true)}
+          className="w-full flex items-center justify-center gap-2 py-2 text-lg font-semibold text-[#1B2E5B] underline underline-offset-2"
         >
-          <QrCode className="w-5 h-5" /> Walk-in sign-up QR code
+          <BarChart3 className="w-5 h-5" /> View event statistics
         </button>
         <button
           type="button"
@@ -938,37 +932,6 @@ function ScanScreen({
         >
           <QrCode className="w-5 h-5" /> Share scanner QR code
         </button>
-      </div>
-
-      {/* Today's numbers, right under Add walk-in; "registered" on its own line. */}
-      <div className="px-4 pt-3 text-center text-lg text-gray-600 leading-snug">
-        <div className="whitespace-nowrap">
-          Today: <strong>{counts.ins}</strong> checked in · <strong>{counts.outs}</strong> checked out
-        </div>
-        <div>
-          <strong>{counts.total}</strong> registered
-        </div>
-        {counts.sponsors > 0 && (
-          <div>
-            Sponsors: <strong>{counts.sponsorsIn}</strong> of <strong>{counts.sponsors}</strong> checked in
-          </div>
-        )}
-        {counts.sponsors > 0 && (
-          <div>
-            Sponsor organizations: <strong>{counts.sponsorOrgsIn}</strong> of <strong>{counts.sponsorOrgs}</strong> checked in
-          </div>
-        )}
-        {tracksPayment && (() => {
-          // Everyone who had to pay (owes now, or paid; fee waived and cancelled left out).
-          const owing = state.roster.filter((p) => !p.cancelled && (p.payment_status === 'due' || (p.payment_status === 'paid' && p.payment_method !== 'waived')));
-          const paidN = owing.filter((p) => p.payment_status === 'paid').length;
-          return (
-            <div>
-              Paid: <strong>{paidN}</strong> of <strong>{owing.length}</strong>
-              {owing.length - paidN > 0 && <span className="text-red-700"> · {owing.length - paidN} still owe</span>}
-            </div>
-          );
-        })()}
       </div>
 
       {lastWalkIn && (
@@ -1047,8 +1010,51 @@ function ScanScreen({
             setPendingOpen(false);
             setSignupOpen(true);
           }}
+          onAdd={() => {
+            setPendingOpen(false);
+            setSheet('walkin');
+          }}
         />
       )}
+
+      {statsOpen && (() => {
+        // Everyone who had to pay (owes now, or paid; fee waived and cancelled left out).
+        const owing = tracksPayment ? state.roster.filter((p) => !p.cancelled && (p.payment_status === 'due' || (p.payment_status === 'paid' && p.payment_method !== 'waived'))) : [];
+        const paidN = owing.filter((p) => p.payment_status === 'paid').length;
+        const rows: [string, React.ReactNode, boolean?][] = [
+          ['Registered', counts.total],
+          ['Checked in today', counts.ins],
+          ['Checked out today', counts.outs],
+          ...(waiting.length ? ([['Walk-ins waiting', waiting.length]] as [string, React.ReactNode][]) : []),
+          ...(counts.sponsors > 0
+            ? ([
+                ['Sponsors checked in', `${counts.sponsorsIn} of ${counts.sponsors}`],
+                ['Sponsor organizations checked in', `${counts.sponsorOrgsIn} of ${counts.sponsorOrgs}`],
+              ] as [string, React.ReactNode][])
+            : []),
+          ...(tracksPayment
+            ? ([
+                ['Paid', `${paidN} of ${owing.length}`],
+                ['Still owe', owing.length - paidN, owing.length - paidN > 0],
+              ] as [string, React.ReactNode, boolean][])
+            : []),
+        ];
+        return (
+          <Sheet title="Event statistics" onClose={() => setStatsOpen(false)}>
+            <table className="w-full text-lg">
+              <tbody>
+                {rows.map(([label, value, red]) => (
+                  <tr key={label} className="border-b last:border-0">
+                    <td className="py-2.5 pr-3 text-gray-700">{label}</td>
+                    <td className={`py-2.5 text-right font-bold tabular-nums whitespace-nowrap ${red ? 'text-red-700' : ''}`}>{value}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-3 text-sm text-gray-500">From this phone&apos;s list; updates as scans sync.</p>
+          </Sheet>
+        );
+      })()}
 
       {signupOpen && <SignupQrSheet courseId={event.id} eventName={event.name} onClose={() => setSignupOpen(false)} />}
 
@@ -1775,14 +1781,25 @@ function PendingWalkInsSheet({
   onClose,
   onPick,
   onShowQr,
+  onAdd,
 }: {
   people: RosterPerson[];
   onClose: () => void;
   onPick: (p: RosterPerson) => void;
   onShowQr: () => void;
+  onAdd: () => void;
 }) {
   return (
-    <Sheet title={`Pending Walk-in (${people.length})`} onClose={onClose}>
+    <Sheet title="Walk-ins" onClose={onClose}>
+      <div className="grid grid-cols-2 gap-2 mb-4">
+        <button type="button" onClick={onAdd} className="flex items-center justify-center gap-2 py-3 bg-[#1B2E5B] text-white rounded-xl text-lg font-bold">
+          <UserPlus className="w-5 h-5" /> Add walk-in
+        </button>
+        <button type="button" onClick={onShowQr} className="flex items-center justify-center gap-2 py-3 border-2 border-[#1B2E5B] text-[#1B2E5B] rounded-xl text-lg font-bold">
+          <QrCode className="w-5 h-5" /> Sign-up QR
+        </button>
+      </div>
+      <h3 className="text-lg font-bold mb-1">Waiting to check in ({people.length})</h3>
       {people.length ? (
         <>
           <p className="text-base text-gray-600 mb-3">Signed up on the tablet or their phone. Tap a name to take payment, check in and print their label.</p>
@@ -1810,13 +1827,7 @@ function PendingWalkInsSheet({
           </div>
         </>
       ) : (
-        <div className="text-center space-y-3 py-2">
-          <p className="text-xl font-semibold">No one waiting right now.</p>
-          <p className="text-base text-gray-600">Walk-ins who sign up on the tablet or their phone show up here within a few seconds.</p>
-          <button type="button" onClick={onShowQr} className="inline-flex items-center gap-2 text-lg font-semibold text-[#1B2E5B] underline underline-offset-2">
-            <QrCode className="w-5 h-5" /> Show the sign-up QR code
-          </button>
-        </div>
+        <p className="text-base text-gray-600">No one right now. Walk-ins who sign up on the tablet or their phone show up here within a few seconds.</p>
       )}
     </Sheet>
   );

@@ -347,36 +347,32 @@ export function BadgesClient({
 
       {tab === 'setup' && (
         <div className="space-y-4">
-          {/* Both columns end level: the last box in each stretches to the bottom. */}
-          <div className="grid lg:grid-cols-2 gap-4 [&>*>*:last-child]:flex-1">
+          <div className="grid lg:grid-cols-2 gap-4 items-start">
+            <SettingsCard course={course} onSaved={load} />
             <div className="flex flex-col gap-4">
-              <SettingsCard course={course} onSaved={load} />
-              {enabled && <BadgeSponsorField course={course} onSaved={load} />}
-            </div>
-            <div className="flex flex-col">
-            {enabled && <ScannerLink courseId={course.id} eventName={course.name} hasPin={course.has_pin} />}
-            </div>
-          </div>
-          {!enabled && (
-            <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 text-blue-900 dark:text-blue-200 text-sm rounded-lg px-4 py-3">
-              Tick <strong>Use badges and QR check-in for this course</strong> and click <strong>Save settings</strong>. Then
-              you can import registrants on the Attendees tab, print badges, scan people in and out, and issue certificates from
-              attendance.{manualHref && (
-                <>
-                  {' '}
-                  To skip badges and issue certificates straight from a list, use{' '}
-                  <Link href={manualHref} className="font-semibold underline">
-                    Issued certificates
-                  </Link>
-                  .
-                </>
+              {enabled && <ScannerLink courseId={course.id} eventName={course.name} hasPin={course.has_pin} />}
+              {enabled && hasPeople && (
+                <BadgesPrintedLine courseId={courseId} registrants={registrants} onShowUnprinted={() => goAttendance('unprinted')} />
+              )}
+              {enabled && <SponsorsCard course={course} onSaved={load} />}
+              {!enabled && (
+                <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 text-blue-900 dark:text-blue-200 text-sm rounded-lg px-4 py-3">
+                  Tick <strong>Use badges and QR check-in for this course</strong> and click <strong>Save settings</strong>. Then
+                  you can import registrants, print badges, check people in and out, and issue certificates from attendance.
+                  {manualHref && (
+                    <>
+                      {' '}
+                      To skip badges, use{' '}
+                      <Link href={manualHref} className="font-semibold underline">
+                        Issued certificates
+                      </Link>
+                      .
+                    </>
+                  )}
+                </div>
               )}
             </div>
-          )}
-          {enabled && hasPeople && (
-            <BadgesPrintedLine courseId={courseId} registrants={registrants} onShowUnprinted={() => goAttendance('unprinted')} />
-          )}
-          {enabled && <SponsorTentsCard course={course} onSaved={load} />}
+          </div>
           {enabled && <PrintFilesCard courseId={courseId} />}
         </div>
       )}
@@ -748,6 +744,22 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
 }
 
 /** Optional Name Badge sponsor: logo on the front (small) and back (larger) of every badge. Saves right away. */
+/** One Sponsors box on the Setup tab: the Name Badge sponsor and the table tents. */
+function SponsorsCard({ course, onSaved }: { course: Course; onSaved: () => void }) {
+  return (
+    <section className={tone.violet + ' space-y-4'}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-base font-bold">Sponsors</h2>
+        <Link href="/admin/certificates/sponsors" className="text-sm font-semibold text-violet-700 dark:text-violet-400 hover:underline">
+          Saved sponsors
+        </Link>
+      </div>
+      <BadgeSponsorField course={course} onSaved={onSaved} />
+      <SponsorTentsCard course={course} onSaved={onSaved} />
+    </section>
+  );
+}
+
 function BadgeSponsorField({ course, onSaved }: { course: Course; onSaved: () => void }) {
   const [name, setName] = useState(course.badge_sponsor_name || '');
   const [busy, setBusy] = useState(false);
@@ -815,66 +827,78 @@ function BadgeSponsorField({ course, onSaved }: { course: Course; onSaved: () =>
     }
   };
   const logo = course.badge_sponsor_logo_url;
+  const savedId = saved.find((x) => x.logo_url === logo)?.id || '';
+  // Typing a new sponsor's name and uploading its logo (or no saved sponsors yet).
+  const [adding, setAdding] = useState(false);
+  const showNew = adding || !saved.length;
   return (
-    <section className={tone.violet + ' text-sm'}>
-      <h2 className="text-base font-bold mb-2 flex items-center gap-1.5">
-        Name Badge sponsor <span className="text-sm font-normal text-gray-500">· optional</span>
+    <div className="text-sm">
+      <div className="font-semibold mb-1.5 flex items-center gap-1.5">
+        Name badges
         <InfoTip>
-          Their logo prints on the front (&ldquo;Name badges sponsored by&rdquo;) and on the back of every badge. PNG, JPG or WebP up
-          to 2 MB; a transparent PNG looks best. Saves right away.
+          Optional. The sponsor&apos;s logo prints on the front (&ldquo;Name badges sponsored by&rdquo;) and on the back of every
+          badge. Saves right away; reprint badges already printed if you want the logo on them. A new logo: PNG, JPG or WebP
+          up to 2 MB (a transparent PNG looks best); it&apos;s added to the saved sponsors too.
         </InfoTip>
-      </h2>
-      {saved.length > 0 && (
-        <label className="flex flex-wrap items-center gap-2 mb-2">
-          <span className="font-medium">Choose a saved sponsor</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {logo && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={logo} alt={name || 'Sponsor logo'} className="h-9 max-w-[7rem] object-contain bg-white rounded border border-gray-200 p-0.5" />
+        )}
+        {!showNew ? (
           <select
-            value={saved.find((x) => x.logo_url === logo)?.id || ''}
-            onChange={(e) => e.target.value && pick(e.target.value)}
+            value={savedId || (logo ? 'other' : '')}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (v === 'new') setAdding(true);
+              else if (v === '') remove();
+              else if (v !== 'other') pick(v);
+            }}
             disabled={busy}
             className={inputCls + ' flex-1 min-w-[12rem]'}
           >
-            <option value="">{logo ? 'Other (uploaded below)' : 'Pick one…'}</option>
+            <option value="">No badge sponsor</option>
             {saved.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
               </option>
             ))}
+            {logo && !savedId && <option value="other">{name || 'Uploaded logo'}</option>}
+            <option value="new">+ New sponsor…</option>
           </select>
-        </label>
-      )}
-      <div className="flex flex-wrap items-center gap-3">
-        {logo && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={logo} alt={name || 'Sponsor logo'} className="h-12 max-w-[10rem] object-contain bg-white rounded border border-gray-200 p-1" />
-        )}
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onBlur={() => logo && name.trim() !== (course.badge_sponsor_name || '') && save({ badge_sponsor_name: name }).catch((e) => setErr(e.message))}
-          placeholder="Sponsor name, e.g. Summit Insurance Group"
-          className={inputCls + ' flex-1 min-w-[12rem]'}
-        />
-        <label className={btn + ' bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 cursor-pointer'}>
-          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-          {logo ? 'Replace logo' : 'Upload logo'}
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            className="hidden"
-            disabled={busy}
-            onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
-          />
-        </label>
-        {logo && (
-          <button type="button" onClick={remove} disabled={busy} className="text-red-600 hover:underline text-sm">
-            Remove
-          </button>
+        ) : (
+          <>
+            <input
+              value={name}
+              autoFocus={adding}
+              onChange={(e) => setName(e.target.value)}
+              onBlur={() => logo && !adding && name.trim() !== (course.badge_sponsor_name || '') && save({ badge_sponsor_name: name }).catch((e) => setErr(e.message))}
+              placeholder="Sponsor name"
+              className={inputCls + ' flex-1 min-w-[10rem]'}
+            />
+            <label className={btn + ' bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 cursor-pointer'}>
+              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+              Upload logo
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                disabled={busy}
+                onChange={(e) => e.target.files?.[0] && upload(e.target.files[0]).then(() => setAdding(false))}
+              />
+            </label>
+            {saved.length > 0 && (
+              <button type="button" onClick={() => setAdding(false)} className="text-gray-600 dark:text-gray-400 hover:underline">
+                Cancel
+              </button>
+            )}
+          </>
         )}
       </div>
       {err && <p className="text-sm text-red-600 mt-2">{err}</p>}
-      {logo && <p className="text-xs text-green-700 dark:text-green-400 mt-2">On every badge. Reprint badges already printed if you want the logo on them.</p>}
-    </section>
+    </div>
   );
 }
 
@@ -896,17 +920,16 @@ function BadgesPrintedLine({ courseId, registrants, onShowUnprinted }: { courseI
         <Printer className="w-4 h-4 text-[#1B2E5B] dark:text-blue-300" />
         Badges printed: {printed.length} of {need.length}
       </span>
-      {last ? (
-        <span className="text-gray-600 dark:text-gray-400">
-          Last marked{last.badge_printed_by ? ` by ${last.badge_printed_by}` : ''}, {printedWhen(last.badge_printed_at!)}
+      {last && (
+        <span className="text-gray-500 text-xs">
+          last {printedWhen(last.badge_printed_at!)}
+          {last.badge_printed_by ? ` by ${last.badge_printed_by}` : ''}
         </span>
-      ) : (
-        <span className="text-gray-500">None marked printed yet.</span>
       )}
       {left > 0 && printed.length > 0 && (
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <button type="button" onClick={onShowUnprinted} className="font-semibold text-amber-700 dark:text-amber-400 hover:underline">
-            See the {left} not printed yet
+            See the {left} not printed
           </button>
           <Link href={`/admin/certificates/${courseId}/badges/print`} className="font-semibold text-amber-700 dark:text-amber-400 hover:underline">
             Print them
@@ -1012,9 +1035,9 @@ function SponsorTentsCard({ course, onSaved }: { course: Course; onSaved: () => 
   }, [sponsors, syncFile]);
 
   return (
-    <section className={tone.violet + ' text-sm'}>
-      <h2 className="text-base font-bold mb-2 flex items-center gap-1.5">
-        Sponsor table tents
+    <div className="text-sm">
+      <div className="font-semibold mb-1.5 flex items-center gap-1.5">
+        Table tents
         <InfoTip>
           Tick this event&apos;s sponsors. Their tents (one folded tent per sponsor on letter paper, with their logo, the
           event name and dates) go into <strong>Files to print</strong> as one PDF, and it updates when you tick or untick
@@ -1024,7 +1047,7 @@ function SponsorTentsCard({ course, onSaved }: { course: Course; onSaved: () => 
           </Link>{' '}
           page.
         </InfoTip>
-      </h2>
+      </div>
       {!sponsors ? (
         <p className="text-gray-500">{err || 'Loading…'}</p>
       ) : !sponsors.length ? (
@@ -1040,7 +1063,7 @@ function SponsorTentsCard({ course, onSaved }: { course: Course; onSaved: () => 
           {sponsors.length > 8 && (
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sponsors" className={inputCls + ' w-full mb-2'} />
           )}
-          <ul className="max-h-64 overflow-y-auto grid sm:grid-cols-2 gap-1.5 pr-1">
+          <ul className="max-h-56 overflow-y-auto grid sm:grid-cols-2 gap-1.5 pr-1">
             {shown.map((x) => (
               <li key={x.id}>
                 <label className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 cursor-pointer">
@@ -1095,7 +1118,7 @@ function SponsorTentsCard({ course, onSaved }: { course: Course; onSaved: () => 
         </>
       )}
       {err && sponsors && <p className="text-red-600 mt-2">{err}</p>}
-    </section>
+    </div>
   );
 }
 
@@ -1202,8 +1225,8 @@ function PrintFileRow({
   };
 
   return (
-    <li className="px-3 py-2.5 space-y-2">
-      <div className="flex items-center gap-3">
+    <li className="px-3 py-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <input
           type="checkbox"
           checked={!!f.printed_at}
@@ -1212,7 +1235,7 @@ function PrintFileRow({
           title={f.printed_at ? `Printed ${printedWhen(f.printed_at)}${f.printed_by ? ` by ${f.printed_by}` : ''}` : 'Not printed yet'}
           aria-label={`Printed: ${f.file_name}`}
         />
-        <div className="flex-1 min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="flex-1 min-w-[12rem] flex flex-wrap items-center gap-x-2 gap-y-1">
           {f.download_url ? (
             <a href={f.download_url} className="font-medium hover:underline [overflow-wrap:anywhere]">
               {f.file_name}
@@ -1234,27 +1257,22 @@ function PrintFileRow({
             {fileSize(f.size_bytes)}
             {f.printed_at && <span className="text-green-700 dark:text-green-400 font-semibold"> · Printed {printedWhen(f.printed_at)}</span>}
           </span>
+          {f.generated && (
+            <span
+              className="text-xs text-gray-500"
+              title={f.generated === 'sponsor_tents' ? 'Updates when you tick sponsors in Sponsor table tents.' : 'Made from the walk-in sign-up QR code.'}
+            >
+              · made automatically
+            </span>
+          )}
         </div>
-        {f.generated && (
-          <span
-            className="text-[11px] font-semibold uppercase tracking-wide text-gray-500 flex-shrink-0"
-            title={f.generated === 'sponsor_tents' ? 'Updates when you tick sponsors in Sponsor table tents.' : 'Made from the walk-in sign-up QR code.'}
-          >
-            Made automatically
-          </span>
-        )}
-        <button type="button" onClick={onRemove} className="text-red-600 hover:text-red-700 flex-shrink-0" aria-label={`Remove ${f.file_name}`} title="Remove">
-          <Trash2 className="w-4 h-4" />
-        </button>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 pl-7">
         <input
           type="text"
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           onKeyDown={onEnter}
-          placeholder="Notes for the printer (e.g. color, staple)"
-          className={inputCls + ' w-64 max-w-full py-1.5'}
+          placeholder="Notes for the printer"
+          className={inputCls + ' w-48 max-w-full py-1.5'}
           aria-label={`Notes for ${f.file_name}`}
         />
         <label className="flex items-center gap-1.5">
@@ -1281,6 +1299,9 @@ function PrintFileRow({
         >
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : saved && !dirty ? <Check className="w-4 h-4" /> : null}
           {saving ? 'Saving…' : saved && !dirty ? 'Saved' : 'Save'}
+        </button>
+        <button type="button" onClick={onRemove} className="text-red-600 hover:text-red-700 flex-shrink-0" aria-label={`Remove ${f.file_name}`} title="Remove">
+          <Trash2 className="w-4 h-4" />
         </button>
       </div>
     </li>
@@ -2158,9 +2179,9 @@ function ScannerLink({ courseId, eventName, hasPin }: { courseId: string; eventN
       .catch(() => {});
   }, [courseId]);
   return (
-    <section className={tone.sky + ' text-sm space-y-3'}>
+    <section className={tone.sky + ' text-sm space-y-2.5'}>
       <h2 className="text-base font-bold flex items-center gap-1.5">
-        Event link for the team
+        Event links
         <InfoTip>
           One link for everyone working the event; no Township Tools login. It opens a page where they choose:{' '}
           <strong>Check-in desk</strong> (phone: scan badges, take payments, walk-ins), <strong>Self check-in tablet</strong>{' '}
@@ -2237,16 +2258,19 @@ function SignupLinkRow({ courseId, eventName }: { courseId: string; eventName: s
   if (!url) return null;
   return (
     <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
       <ShareLinkRow
         title="Walk-in sign-up"
         url={url}
         info="Walk-ins scan the QR code and sign up on their own phone; they show in the scanner's Pending Walk-in. A table sign with the QR code goes into Files to print by itself. The QR code is also on the team link page and the check-in desk."
       />
       {qr && (
-        <div className="mt-2 flex items-center gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={qr} alt="Sign-up QR code" className="w-20 h-20 border border-gray-200 bg-white" style={{ imageRendering: 'pixelated' }} />
-          <div className="flex flex-col items-start gap-1.5">
+        <div className="flex items-center gap-2">
+          <a href={qr} download="walk-in-sign-up-qr.png" title="Download the QR code">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={qr} alt="Sign-up QR code" className="w-12 h-12 border border-gray-200 bg-white" style={{ imageRendering: 'pixelated' }} />
+          </a>
+          <div className="flex flex-col items-start gap-1">
             {signStatus === 'error' ? (
               <button type="button" onClick={() => syncSign()} className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-600 hover:underline">
                 Couldn&apos;t add the table sign to Files to print. Try again
@@ -2259,12 +2283,13 @@ function SignupLinkRow({ courseId, eventName }: { courseId: string; eventName: s
                 </button>
               </span>
             ) : null}
-            <a href={qr} download="walk-in-sign-up-qr.png" className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline">
-              <Download className="w-3.5 h-3.5" /> Download QR code
+            <a href={qr} download="walk-in-sign-up-qr.png" className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 dark:text-sky-400 hover:underline">
+              <Download className="w-3.5 h-3.5" /> QR code
             </a>
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }
@@ -2274,7 +2299,7 @@ function ShareLinkRow({ title, url, info }: { title: string; url: string; info?:
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="font-semibold inline-flex items-center gap-1.5 mr-1">
+      <span className="font-semibold inline-flex items-center gap-1.5 sm:w-36">
         {title}
         {info && <InfoTip>{info}</InfoTip>}
       </span>

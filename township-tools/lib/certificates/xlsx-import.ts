@@ -57,7 +57,8 @@ const HEADER_ALIASES: Record<keyof ColumnIndex, string[]> = {
   attendee_id: ['attendeeid'],
   // AMO registration Status (Registered / Cancelled).
   status: ['status'],
-  // AMO custom question "Which county are you from?" (matched below, not by alias).
+  // Not matched by alias: any AMO custom question that mentions "county"
+  // (custom fields differ from event to event), found in findColumns.
   county_question: [],
 };
 
@@ -80,18 +81,25 @@ function valueToString(v: any): string {
   return String(v).trim();
 }
 
-function findColumns(headerCells: any[]): { index: ColumnIndex; missing: string[] } {
+function findColumns(headerCells: any[]): { index: ColumnIndex & { countyQuestions: number[] }; missing: string[] } {
   const idx: ColumnIndex = {
     first: -1, last: -1, email: -1, title: -1, registrant_type: -1, balance_due: -1, township: -1, county: -1, organization: -1,
     activities: -1, attendee_id: -1, status: -1, county_question: -1,
   };
+  // Custom questions about the county ("Which county are you from?", "County",
+  // "What county is your township in?", …). Each event's custom fields differ;
+  // other custom fields are ignored.
+  const countyQuestions: number[] = [];
   for (let c = 0; c < headerCells.length; c++) {
     const norm = normalizeHeader(valueToString(headerCells[c]));
     if (!norm) continue;
-    if (idx.county_question === -1 && norm.includes('whichcounty')) {
-      idx.county_question = c;
+    const isCustom = /^event\s*custom\b/i.test(valueToString(headerCells[c]));
+    if (norm.includes('county') && (isCustom || norm !== 'county')) {
+      countyQuestions.push(c);
       continue;
     }
+    // Other custom questions never stand in for the standard columns.
+    if (isCustom) continue;
     for (const key of Object.keys(HEADER_ALIASES) as (keyof ColumnIndex)[]) {
       if (idx[key] !== -1) continue;
       if (HEADER_ALIASES[key].includes(norm)) {
@@ -104,10 +112,11 @@ function findColumns(headerCells: any[]): { index: ColumnIndex; missing: string[
   if (idx.first === -1) missing.push('First Name');
   if (idx.last === -1) missing.push('Last Name');
   if (idx.email === -1) missing.push('Email');
-  return { index: idx, missing };
+  idx.county_question = countyQuestions[0] ?? -1;
+  return { index: { ...idx, countyQuestions }, missing };
 }
 
-function parseRows(rows: any[][]): { headerRow: number; index: ColumnIndex; rows: any[][] } {
+function parseRows(rows: any[][]): { headerRow: number; index: ColumnIndex & { countyQuestions: number[] }; rows: any[][] } {
   // Find the first non-empty row that contains First/Last/Email-ish headers.
   for (let r = 0; r < rows.length; r++) {
     if (!rows[r] || !rows[r].length) continue;
@@ -218,11 +227,10 @@ export async function parseAttendeeFile(buffer: Buffer, filename: string): Promi
       }
     }
 
-    // "Which county are you from?" when the Organization didn't say.
-    if (!county && index.county_question >= 0) {
-      const answer = valueToString(r[index.county_question]).replace(/\s+county\s*$/i, '').trim().toLowerCase().replace(/[^a-z]/g, '');
-      const match = INDIANA_COUNTY_NAMES.find((c) => c.toLowerCase().replace(/[^a-z]/g, '') === answer);
-      if (match) county = match;
+    // A custom county question ("Which county are you from?") when the Organization didn't say.
+    for (const c of index.countyQuestions) {
+      if (county) break;
+      county = countyFromAnswer(valueToString(r[c]));
     }
 
     // Skip wholly empty rows
@@ -300,6 +308,22 @@ export function mergeBalances(people: AttendeeRow[], report: AttendeeRow[]): { m
 
 // Indiana's 92 counties, to read the "Which county are you from?" answers.
 const INDIANA_COUNTY_NAMES = ['Adams', 'Allen', 'Bartholomew', 'Benton', 'Blackford', 'Boone', 'Brown', 'Carroll', 'Cass', 'Clark', 'Clay', 'Clinton', 'Crawford', 'Daviess', 'Dearborn', 'Decatur', 'DeKalb', 'Delaware', 'Dubois', 'Elkhart', 'Fayette', 'Floyd', 'Fountain', 'Franklin', 'Fulton', 'Gibson', 'Grant', 'Greene', 'Hamilton', 'Hancock', 'Harrison', 'Hendricks', 'Henry', 'Howard', 'Huntington', 'Jackson', 'Jasper', 'Jay', 'Jefferson', 'Jennings', 'Johnson', 'Knox', 'Kosciusko', 'LaGrange', 'Lake', 'LaPorte', 'Lawrence', 'Madison', 'Marion', 'Marshall', 'Martin', 'Miami', 'Monroe', 'Montgomery', 'Morgan', 'Newton', 'Noble', 'Ohio', 'Orange', 'Owen', 'Parke', 'Perry', 'Pike', 'Porter', 'Posey', 'Pulaski', 'Putnam', 'Randolph', 'Ripley', 'Rush', 'Scott', 'Shelby', 'Spencer', 'St. Joseph', 'Starke', 'Steuben', 'Sullivan', 'Switzerland', 'Tippecanoe', 'Tipton', 'Union', 'Vanderburgh', 'Vermillion', 'Vigo', 'Wabash', 'Warren', 'Warrick', 'Washington', 'Wayne', 'Wells', 'White', 'Whitley'];
+
+const letters = (v: string) => v.toLowerCase().replace(/[^a-z]/g, '');
+
+/** An Indiana county from a typed answer: "Hamilton", "Hamilton Co.", "St Joseph",
+ *  "Wayne Township, Starke County". Anything else gives ''. */
+export function countyFromAnswer(answer: string): string {
+  const a = letters(answer.replace(/\bindiana\b|\bin\s*$/gi, ''));
+  if (!a) return '';
+  let best = '';
+  for (const name of INDIANA_COUNTY_NAMES) {
+    const n = letters(name);
+    const hit = a === n || a === n + 'county' || a === n + 'co' || a === n + 'cnty' || a.includes(n + 'county');
+    if (hit && n.length > letters(best).length) best = name;
+  }
+  return best;
+}
 
 function stripCountySuffix(v: string): string {
   // "Hancock County" → "Hancock"; pass through if no trailing County

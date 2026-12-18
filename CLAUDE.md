@@ -142,6 +142,7 @@ Numbered files are sequential migrations applied to a single Supabase project. S
 
 ### Conventions
 
+- **Simple, minimal UI first.** Jen asked for this as a standing rule: before building any feature she requests, look for the simplest version (fewer buttons, screens, settings and words; reuse what's there; defaults over options; help text behind (i) icons). If a request would add clutter, propose the simpler version and say what you'd leave out.
 - Admin pages (`app/admin/**`) use the full window width: header and `<main>` wrappers are `w-full px-4 sm:px-6 lg:px-8`, no `max-w-* mx-auto` cap. Keep new admin pages the same.
 - Mixed `.tsx` / `.jsx` / `.js` is intentional — newer pages and `lib/` are TypeScript; many older components are plain JSX. Don't bulk-rewrite working JS to TS.
 - TS path alias: `@/*` resolves to `township-tools/` root, so `@/components/...` and `@/lib/...` work from anywhere.

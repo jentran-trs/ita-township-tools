@@ -67,7 +67,7 @@ export function EventHomeClient({ courseId }: { courseId: string }) {
       href: `/print/${courseId}`,
       icon: <Printer className="w-8 h-8" />,
       title: 'Print badges & files',
-      text: 'On a computer: print the name badges and the files ITA added.',
+      text: 'Print name badges and event files.',
     },
   ];
 

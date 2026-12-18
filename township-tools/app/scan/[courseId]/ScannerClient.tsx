@@ -819,16 +819,6 @@ function ScanScreen({
           Refresh
         </button>
         <div className="font-semibold leading-tight truncate pr-20">{event.name}</div>
-        <button
-          type="button"
-          onClick={() => {
-            if (window.confirm(`Scanning as ${state.deviceLabel}. Handing the phone to someone else? They'll type their name, and it's saved with each check-in and payment.`))
-              setState((s) => ({ ...s, deviceLabel: '' }));
-          }}
-          className="mt-0.5 block text-xs opacity-90 underline underline-offset-2 truncate max-w-[60%] text-left"
-        >
-          Scanning as {state.deviceLabel} · Change
-        </button>
         <button type="button" onClick={onSync} className="mt-1 inline-flex items-center gap-1.5 text-xs opacity-90">
           {syncing ? (
             <><RefreshCw className="w-3.5 h-3.5 animate-spin" /> Uploading…</>
@@ -850,7 +840,24 @@ function ScanScreen({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-1.5 p-3">
+      {/* Who is scanning: saved with each check-in and payment. Change it when the phone is handed over. */}
+      <div className="px-3 pt-3">
+        <button
+          type="button"
+          onClick={() => {
+            if (window.confirm(`Scanning as ${state.deviceLabel}. Handing the phone to someone else? They'll type their name, and it's saved with each check-in and payment.`))
+              setState((s) => ({ ...s, deviceLabel: '' }));
+          }}
+          className="w-full flex items-center justify-between gap-3 pl-4 pr-2 py-2 bg-white rounded-xl shadow-sm text-left"
+        >
+          <span className="min-w-0 truncate text-xl">
+            Scanning as <strong>{state.deviceLabel}</strong>
+          </span>
+          <span className="shrink-0 px-4 py-1.5 rounded-lg border-2 border-[#1B2E5B] text-[#1B2E5B] text-lg font-bold">Change</span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 gap-1.5 px-3 pt-2 pb-3">
         <ModeButton active={mode === 'in'} onClick={() => setMode('in')} icon={<LogIn className="w-6 h-6" />} label="Check IN" color="green" />
         <ModeButton active={mode === 'out'} onClick={() => setMode('out')} icon={<LogOut className="w-6 h-6" />} label="Check OUT" color="red" />
       </div>
@@ -2356,6 +2363,11 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
  * (to pull the badge from the box) and today's status. Typing records nothing;
  * "Check in"/"Check out" on a row is for someone without their badge.
  */
+/** "Clay Township, Boone County", else the organization. */
+function placeOf(p: RosterPerson): string | null {
+  return [townshipLabel(p.township), p.county ? `${p.county} County` : null].filter(Boolean).join(', ') || p.organization || null;
+}
+
 function NameLookup({
   roster,
   todays,
@@ -2390,8 +2402,11 @@ function NameLookup({
   const [q, setQ0] = useState('');
   // Opened from "Details / Edit" on a scan result: only that person is listed.
   const [only, setOnly] = useState<string | null>(null);
+  // Results are short (name, title, place); "View" opens one person's details and buttons.
+  const [openId, setOpenId] = useState<string | null>(null);
   const setQ = (v: string) => {
     setOnly(null);
+    setOpenId(null);
     setQ0(v);
   };
   const boxRef = useRef<HTMLDivElement>(null);
@@ -2489,15 +2504,41 @@ function NameLookup({
                 const groupDue = group.reduce((n, g) => n + (Number(g.balance_due) || 0), 0);
                 const owes = p.payment_status === 'due' || (p.prior_unpaid || []).length > 0 || covers.length > 0 || group.length > 0;
                 const action = 'w-full py-3.5 px-4 rounded-xl text-xl font-bold text-left border-2 bg-white border-[#1B2E5B] text-[#1B2E5B]';
+                // One match (or opened from Details / Edit): show everything straight away.
+                const onlyOne = matches.length === 1;
+                const open = onlyOne || openId === p.id;
                 return (
-                  <li key={p.id} className="py-4">
+                  <li key={p.id} className="py-3">
                     <div className="flex items-start gap-3">
                       <div className="flex-1 min-w-0">
-                        <div className="font-bold text-3xl leading-tight">
+                        <div className="font-bold text-2xl leading-tight">
                           {p.first_name} {p.last_name}
                         </div>
+                        {p.title && <div className="text-base text-gray-600 leading-snug">{p.title}</div>}
+                        {placeOf(p) && <div className="text-base text-gray-600 leading-snug">{placeOf(p)}</div>}
+                        {extraOrganization(p) && <div className="text-base text-gray-600 leading-snug">{extraOrganization(p)}</div>}
+                      </div>
+                      <div className="flex-shrink-0 flex flex-col items-end gap-2">
+                        {badgeNumberLabel(p) ? (
+                          <span className={`font-extrabold text-[#C1272D] text-right leading-none ${p.is_walk_in ? 'text-xl' : 'text-4xl'}`}>{badgeNumberLabel(p)}</span>
+                        ) : p.is_walk_in ? (
+                          <span className="text-xl font-extrabold text-[#1B2E5B] text-right">Walk-in</span>
+                        ) : null}
+                        {!onlyOne && (
+                          <button
+                            type="button"
+                            onClick={() => setOpenId(open ? null : p.id)}
+                            className={`px-5 py-2 rounded-xl text-lg font-bold border-2 border-[#1B2E5B] ${open ? 'bg-white text-[#1B2E5B]' : 'bg-[#1B2E5B] text-white'}`}
+                          >
+                            {open ? 'Hide' : 'View'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {open && (
+                      <>
                         {st && (
-                          <div className="mt-1 flex items-center gap-2 whitespace-nowrap">
+                          <div className="mt-2 flex items-center gap-2 whitespace-nowrap">
                             <span
                               className={`px-2.5 py-0.5 rounded-full text-base font-bold text-white ${st === 'in' ? 'bg-green-600' : 'bg-gray-500'}`}
                             >
@@ -2506,20 +2547,6 @@ function NameLookup({
                             {statusFor(p.id) && <span className="text-lg font-semibold text-gray-800">{statusFor(p.id)}</span>}
                           </div>
                         )}
-                      </div>
-                      {badgeNumberLabel(p) ? (
-                        <span className={`flex-shrink-0 font-extrabold text-[#C1272D] text-right leading-none ${p.is_walk_in ? 'text-2xl' : 'text-5xl'}`}>
-                          {badgeNumberLabel(p)}
-                        </span>
-                      ) : p.is_walk_in ? (
-                        <span className="flex-shrink-0 text-2xl font-extrabold text-[#1B2E5B] text-right">Walk-in</span>
-                      ) : null}
-                    </div>
-                    {p.title && <div className="mt-1 text-lg text-gray-600 leading-snug">{p.title}</div>}
-                    {(townshipLabel(p.township) || p.organization) && (
-                      <div className="text-lg text-gray-600 leading-snug">{townshipLabel(p.township) || p.organization}</div>
-                    )}
-                    {extraOrganization(p) && <div className="text-lg text-gray-600 leading-snug">{extraOrganization(p)}</div>}
                     {(p.cancelled || tracksPayment) && (
                       <div className="mt-2 flex flex-wrap gap-2">
                         {p.cancelled && <span className="px-3 py-1 rounded-full text-base font-bold bg-red-600 text-white">CANCELLED</span>}
@@ -2640,6 +2667,8 @@ function NameLookup({
                         {p.ask_note ? 'Asked? Add their answer' : 'Add question to ask'}
                       </button>
                     </div>
+                      </>
+                    )}
                   </li>
                 );
               })}

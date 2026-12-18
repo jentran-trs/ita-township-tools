@@ -275,6 +275,7 @@ export function BadgesClient({
     );
   }
 
+  const priorOwe = (att?.rows || []).filter((r) => (r.prior_unpaid || []).length).length;
   const goAttendance = (f: Filter) => {
     setAttFilter(f);
     setTab('attendance');
@@ -299,43 +300,8 @@ export function BadgesClient({
           </Link>
         </div>
       )}
-      {enabled && hasPeople && (att?.rows || []).some((r) => (r.prior_unpaid || []).length) && (
-        <div className="bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 text-red-800 dark:text-red-300 text-sm rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <span>
-            <strong>{(att?.rows || []).filter((r) => (r.prior_unpaid || []).length).length}</strong> registered
-            {(att?.rows || []).filter((r) => (r.prior_unpaid || []).length).length === 1 ? ' person still owes' : ' people still owe'} for a
-            previous event. The scanner asks the check-in team to collect it.
-          </span>
-          <button type="button" onClick={() => goAttendance('prior')} className={btn + ' bg-red-600 text-white hover:bg-red-700'}>
-            See who
-          </button>
-        </div>
-      )}
-      {enabled && hasPeople && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          <StatTile
-            label="Registered"
-            value={registrants.filter((r) => !r.cancelled_at).length}
-            sub={registrants.some((r) => r.cancelled_at) ? `${registrants.filter((r) => r.cancelled_at).length} cancelled` : undefined}
-            onClick={() => goAttendance('all')}
-          />
-          {eventToday ? (
-            <StatTile label="Checked in now" value={stats.inNow} sub={`${stats.outToday} checked out today`} tone="blue" onClick={() => goAttendance('all')} />
-          ) : (
-            <StatTile label={att?.eventOver ? 'No show' : 'Not checked in'} value={stats.no_show} onClick={() => goAttendance('no_show')} />
-          )}
-          <StatTile label="Attended" value={stats.attended} tone="green" onClick={() => goAttendance('attended')} />
-          <StatTile label="Needs review" value={stats.review} tone={stats.review ? 'amber' : undefined} onClick={() => goAttendance('review')} />
-          {stats.tracksPayment ? (
-            <StatTile label="Payment due" value={stats.payment} tone={stats.payment ? 'red' : undefined} onClick={() => goAttendance('payment')} />
-          ) : (
-            <StatTile label="Walk-ins" value={registrants.filter((r) => r.is_walk_in).length} onClick={() => goAttendance('walkin')} />
-          )}
-          <StatTile label="Certificates issued" value={stats.issued} onClick={() => setTab('certificates')} />
-        </div>
-      )}
-
-      <div className="border-b border-gray-200 dark:border-gray-800 flex gap-1 overflow-x-auto" role="tablist">
+      <div className="border-b border-gray-200 dark:border-gray-800 flex flex-wrap items-end justify-between gap-x-6">
+      <div className="flex gap-1 overflow-x-auto" role="tablist">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -356,6 +322,27 @@ export function BadgesClient({
             ) : null}
           </button>
         ))}
+      </div>
+      {/* The numbers at a glance; each opens that list. */}
+      {enabled && hasPeople && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pb-2.5 text-sm">
+          <StatTile
+            label="registered"
+            value={registrants.filter((r) => !r.cancelled_at).length}
+            sub={registrants.some((r) => r.cancelled_at) ? `${registrants.filter((r) => r.cancelled_at).length} cancelled` : undefined}
+            onClick={() => goAttendance('all')}
+          />
+          {eventToday ? (
+            <StatTile label="here now" value={stats.inNow} sub={`${stats.outToday} checked out today`} tone="blue" onClick={() => goAttendance('all')} />
+          ) : (
+            <StatTile label="attended" value={stats.attended} tone="green" onClick={() => goAttendance('attended')} />
+          )}
+          {stats.review > 0 && <StatTile label="need review" value={stats.review} tone="amber" onClick={() => goAttendance('review')} />}
+          {stats.payment > 0 && <StatTile label="owe" value={stats.payment} tone="red" onClick={() => goAttendance('payment')} />}
+          {priorOwe > 0 && <StatTile label="owe from a past event" value={priorOwe} tone="red" onClick={() => goAttendance('prior')} />}
+          <StatTile label="certificates" value={stats.issued} onClick={() => setTab('certificates')} />
+        </div>
+      )}
       </div>
 
       {tab === 'setup' && (
@@ -379,7 +366,7 @@ export function BadgesClient({
                   {' '}
                   To skip badges and issue certificates straight from a list, use{' '}
                   <Link href={manualHref} className="font-semibold underline">
-                    Manual import &amp; issued certificates
+                    Issued certificates
                   </Link>
                   .
                 </>
@@ -461,14 +448,8 @@ function StatTile({
             ? 'text-blue-700 dark:text-blue-400'
             : 'text-gray-900 dark:text-gray-100';
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="text-left bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl px-4 py-3 hover:border-amber-400 transition-colors"
-    >
-      <div className="text-xs text-gray-500">{label}</div>
-      <div className={`text-2xl font-bold ${color}`}>{value}</div>
-      {sub && <div className="text-xs text-gray-500">{sub}</div>}
+    <button type="button" onClick={onClick} title={sub} className="whitespace-nowrap text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white">
+      <span className={`font-bold ${color}`}>{value}</span> {label}
     </button>
   );
 }
@@ -559,6 +540,8 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
   const [lunch, setLunch] = useState(course.lunch_minutes ? String(course.lunch_minutes) : '');
   const [lunchStart, setLunchStart] = useState(hhmm(course.lunch_start_time ?? null));
   const [pin, setPin] = useState('');
+  // The PIN is optional: its box shows only once they choose to add or change one.
+  const [pinOpen, setPinOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pinMsg, setPinMsg] = useState<string | null>(null);
@@ -586,6 +569,7 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Save failed');
       setPin('');
+      if (newPin) setPinOpen(false);
       setMsg({ ok: true, text: 'Saved' });
       setPinMsg(newPin ? 'New PIN saved. Phones and the print page need to unlock again with it.' : null);
       onSaved();
@@ -637,8 +621,9 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
 
       <div className="grid sm:grid-cols-2 gap-x-4 gap-y-3">
         <label className="text-sm sm:col-span-2">
-          <span className="block font-medium mb-1">
-            Badge tagline <span className="font-normal text-xs text-gray-500">· gold line under the event name</span>
+          <span className="flex items-center gap-1 font-medium mb-1">
+            Badge tagline
+            <InfoTip>Optional. A gold line printed under the event name on the badges.</InfoTip>
           </span>
           <input
             type="text"
@@ -704,10 +689,12 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
               only). Setting, changing or removing it signs out every phone and tablet.
             </InfoTip>
           </span>
+          {pinOpen ? (
           <span className="flex gap-2">
             <input
               type="text"
               inputMode="numeric"
+              autoFocus
               autoComplete="off"
               pattern="[0-9]*"
               maxLength={8}
@@ -732,6 +719,18 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Save PIN
             </button>
           </span>
+          ) : (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                setPinOpen(true);
+              }}
+              className="py-2 text-sm font-semibold text-amber-700 dark:text-amber-400 hover:underline"
+            >
+              {course.has_pin ? 'Change PIN' : 'No PIN · Add one'}
+            </button>
+          )}
           {pinMsg && <span className="block text-xs font-semibold text-green-700 dark:text-green-400 mt-1">{pinMsg}</span>}
           {course.has_pin && <CurrentPin pin={course.pin ?? null} onRemove={removePin} />}
         </label>
@@ -1053,10 +1052,12 @@ function SponsorTentsCard({ course, onSaved }: { course: Course; onSaved: () => 
               </li>
             ))}
           </ul>
-          <div className="flex flex-wrap items-center gap-3 mt-3">
-            <span className="font-medium">
-              {chosen.length ? `${chosen.length} sponsor${chosen.length === 1 ? '' : 's'} ticked` : 'No sponsors ticked'}
-            </span>
+          <div className="flex flex-wrap items-center gap-3 mt-3 empty:hidden">
+            {chosen.length > 0 && (
+              <span className="font-medium">
+                {chosen.length} sponsor{chosen.length === 1 ? '' : 's'} ticked
+              </span>
+            )}
             {fileStatus === 'updating' ? (
               <span className="inline-flex items-center gap-1.5 text-violet-700 dark:text-violet-400">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" /> Updating the tents file…
@@ -1289,9 +1290,9 @@ function PrintFileRow({
 function PrintFilesCard({ courseId }: { courseId: string }) {
   const api = `/api/admin/certificates/courses/${courseId}/files`;
   const [files, setFiles] = useState<AdminPrintFile[] | null>(null);
-  const [copies, setCopies] = useState('1');
-  // Paper size for the next upload(s) (v50).
-  const [paper, setPaper] = useState<string | null>('Letter (8.5 × 11 in)');
+  // New uploads start at 1 copy on letter paper; each file's row changes them.
+  const copies = '1';
+  const paper = 'Letter (8.5 × 11 in)';
   const [uploading, setUploading] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -1372,30 +1373,16 @@ function PrintFilesCard({ courseId }: { courseId: string }) {
 
   return (
     <section className={tone.rose}>
-      <h2 className="text-base font-bold mb-3 flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+      <h2 className="text-base font-bold flex items-center gap-1.5">
         Files to print
         <InfoTip>
           Agendas, handouts, sign-in sheets… They show on the print page (Print badges &amp; files on the event link), where
-          the printer downloads each one and ticks <strong>Printed</strong>. Up to 50 MB each. Preview works for PDFs and
-          pictures; to check a Word or Excel file, click its name to download it.
+          the printer downloads each one and ticks <strong>Printed</strong>. Up to 50 MB each. New files start at 1 copy on
+          letter paper; change copies, paper and notes on each file and click its Save. Preview works for PDFs and pictures;
+          to check a Word or Excel file, click its name to download it.
         </InfoTip>
       </h2>
-      <div className="flex flex-wrap items-end gap-3 mb-3">
-        <label className="text-sm">
-          <span className="block font-medium mb-1">Copies of each</span>
-          <input
-            type="number"
-            min={1}
-            max={10000}
-            value={copies}
-            onChange={(e) => setCopies(e.target.value)}
-            className={inputCls + ' w-24'}
-          />
-        </label>
-        <div className="text-sm">
-          <span className="block font-medium mb-1">Paper size</span>
-          <PaperSizeSelect value={paper} onChange={setPaper} />
-        </div>
         <label className={btn + ' bg-amber-500 text-white hover:bg-amber-600 cursor-pointer'}>
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
           {uploading ? `Uploading ${uploading}…` : 'Upload files'}
@@ -2014,8 +2001,6 @@ function BadgeNumberNote({
   onError: (text: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
   const pre = registrants.filter((r) => !r.is_walk_in);
   const numbered = pre.filter((r) => r.badge_number != null).length;
   const highest = pre.reduce((m, r) => Math.max(m, r.badge_number || 0), 0);
@@ -2037,14 +2022,8 @@ function BadgeNumberNote({
       setBusy(false);
     }
   };
-  const run = async (mode: 'assign' | 'renumber') => {
-    if (
-      mode === 'renumber' &&
-      !window.confirm(
-        'Start the badge numbers over in last-name order?\n\nOnly do this if the badges have NOT been printed yet. Printed badges would show the wrong numbers.'
-      )
-    )
-      return;
+  const run = async () => {
+    const mode = 'assign';
     setBusy(true);
     try {
       const res = await fetch(`/api/admin/certificates/courses/${courseId}/registrants/renumber`, {
@@ -2053,22 +2032,18 @@ function BadgeNumberNote({
         body: JSON.stringify({ mode }),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Could not number badges');
-      onDone(mode === 'renumber' ? 'Badge numbers start over in last-name order.' : 'Badge numbers added.');
+      onDone('Badge numbers added.');
     } catch (e: any) {
       onError(e.message);
     } finally {
       setBusy(false);
     }
   };
+  // Nothing to do: show nothing. (How numbers work is behind the (i) on the # column.)
+  if (!fresh) return null;
   return (
     <div className="text-xs text-gray-500 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-      <span>
-        <strong className="text-gray-700 dark:text-gray-300">Badge #</strong> is printed big on the front. Numbers go in
-        last-name order and are set the first time badges are opened for printing; people added later get the next
-        numbers. Walk-ins are numbered separately (Walk-in #1, #2…).
-        {numbered > 0 && numbered < pre.length && ` ${pre.length - numbered} not numbered yet.`}
-      </span>
-      {fresh > 0 && numbered > 0 && (
+      {numbered > 0 ? (
         <button
           type="button"
           disabled={busy}
@@ -2078,28 +2053,9 @@ function BadgeNumberNote({
         >
           <Printer className="w-3.5 h-3.5" /> Number &amp; print the {fresh} new badge{fresh === 1 ? '' : 's'} (#{highest + 1}–#{highest + fresh})
         </button>
-      )}
-      {fresh > 0 && numbered === 0 && (
-        <button type="button" disabled={busy} onClick={() => run('assign')} className="font-semibold text-amber-700 dark:text-amber-400 hover:underline">
-          Number them now
-        </button>
-      )}
-      {numbered > 0 && (
-        <span className="inline-flex items-center gap-1">
-          Print only #
-          <input value={from} onChange={(e) => setFrom(e.target.value.replace(/\D/g, ''))} className={inputCls + ' w-16 py-1'} placeholder="from" aria-label="From badge number" />
-          to #
-          <input value={to} onChange={(e) => setTo(e.target.value.replace(/\D/g, ''))} className={inputCls + ' w-16 py-1'} placeholder="to" aria-label="To badge number" />
-          {from && (
-            <Link href={printHref(parseInt(from, 10), parseInt(to || String(highest), 10))} className="font-semibold text-amber-700 dark:text-amber-400 hover:underline">
-              Print
-            </Link>
-          )}
-        </span>
-      )}
-      {numbered > 0 && (
-        <button type="button" disabled={busy} onClick={() => run('renumber')} className="text-gray-600 dark:text-gray-300 hover:underline">
-          Start numbers over (before printing only)
+      ) : (
+        <button type="button" disabled={busy} onClick={() => run()} className="font-semibold text-amber-700 dark:text-amber-400 hover:underline">
+          Give everyone a badge number now
         </button>
       )}
     </div>
@@ -2110,9 +2066,14 @@ function BadgeNumberNote({
 function RowMenu({
   items,
   disabled,
+  trigger,
+  triggerClass,
 }: {
   items: { label: string; onClick: () => void; icon?: React.ReactNode; danger?: boolean }[];
   disabled?: boolean;
+  // A labelled button instead of the small "⋯" (e.g. "More" above the list).
+  trigger?: React.ReactNode;
+  triggerClass?: string;
 }) {
   const [open, setOpen] = useState(false);
   // Screen position of the menu: fixed, so the table's scroll box can't clip it.
@@ -2153,11 +2114,11 @@ function RowMenu({
         ref={btnRef}
         disabled={disabled}
         onClick={toggle}
-        className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 disabled:opacity-50"
+        className={triggerClass || 'p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 disabled:opacity-50'}
         aria-label="More actions"
         title="More actions"
       >
-        {disabled ? <Loader2 className="w-4 h-4 animate-spin" /> : <MoreHorizontal className="w-4 h-4" />}
+        {disabled ? <Loader2 className="w-4 h-4 animate-spin" /> : trigger || <MoreHorizontal className="w-4 h-4" />}
       </button>
       {open && (
         <div
@@ -2212,7 +2173,7 @@ function ScannerLink({ courseId, eventName, hasPin }: { courseId: string; eventN
         </InfoTip>
       </h2>
       {url ? (
-        <ShareLinkRow title="" url={url} note={hasPin ? 'They also need the event PIN.' : ''} />
+        <ShareLinkRow title="Team link" url={url} info={hasPin ? 'They also need the event PIN.' : undefined} />
       ) : (
         <p className="text-xs text-gray-500">Loading the link…</p>
       )}
@@ -2277,20 +2238,16 @@ function SignupLinkRow({ courseId, eventName }: { courseId: string; eventName: s
   return (
     <div>
       <ShareLinkRow
-        title="Walk-in sign-up (QR code)"
+        title="Walk-in sign-up"
         url={url}
-        note="Walk-ins scan it and sign up on their own phone; they show in the scanner's Pending Walk-in. Also on the event link page and the check-in desk."
+        info="Walk-ins scan the QR code and sign up on their own phone; they show in the scanner's Pending Walk-in. A table sign with the QR code goes into Files to print by itself. The QR code is also on the team link page and the check-in desk."
       />
       {qr && (
         <div className="mt-2 flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={qr} alt="Sign-up QR code" className="w-20 h-20 border border-gray-200 bg-white" style={{ imageRendering: 'pixelated' }} />
           <div className="flex flex-col items-start gap-1.5">
-            {signStatus === 'updating' ? (
-              <span className="inline-flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-400">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" /> Adding the table sign to Files to print…
-              </span>
-            ) : signStatus === 'error' ? (
+            {signStatus === 'error' ? (
               <button type="button" onClick={() => syncSign()} className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-600 hover:underline">
                 Couldn&apos;t add the table sign to Files to print. Try again
               </button>
@@ -2300,10 +2257,6 @@ function SignupLinkRow({ courseId, eventName }: { courseId: string; eventName: s
                 <button type="button" onClick={() => syncSign(true)} className="font-semibold text-amber-700 dark:text-amber-400 hover:underline">
                   Add it back
                 </button>
-              </span>
-            ) : signStatus === 'saved' ? (
-              <span className="inline-flex items-center gap-1.5 text-xs text-green-700 dark:text-green-400">
-                <Check className="w-3.5 h-3.5" /> Table sign is in Files to print
               </span>
             ) : null}
             <a href={qr} download="walk-in-sign-up-qr.png" className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline">
@@ -2316,33 +2269,33 @@ function SignupLinkRow({ courseId, eventName }: { courseId: string; eventName: s
   );
 }
 
-function ShareLinkRow({ title, url, note }: { title: string; url: string; note: string }) {
+/** A link as two buttons (Copy link, Open); the address itself isn't shown. */
+function ShareLinkRow({ title, url, info }: { title: string; url: string; info?: React.ReactNode }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-        {title && <span className="font-semibold">{title}</span>}
-        <code className="font-mono text-xs break-all text-gray-600 dark:text-gray-400">{url}</code>
-        <button
-          type="button"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(url);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 2000);
-            } catch {
-              window.prompt('Copy this link:', url);
-            }
-          }}
-          className="text-xs font-semibold text-amber-700 dark:text-amber-400 hover:underline"
-        >
-          {copied ? 'Copied' : 'Copy link'}
-        </button>
-        <a href={url} target="_blank" rel="noopener noreferrer" className="text-xs text-gray-600 dark:text-gray-300 hover:underline">
-          Open
-        </a>
-      </div>
-      {note && <p className="text-xs text-gray-500 mt-0.5">{note}</p>}
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="font-semibold inline-flex items-center gap-1.5 mr-1">
+        {title}
+        {info && <InfoTip>{info}</InfoTip>}
+      </span>
+      <button
+        type="button"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(url);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+          } catch {
+            window.prompt('Copy this link:', url);
+          }
+        }}
+        className={btn + ' py-1.5 bg-sky-600 text-white hover:bg-sky-700'}
+      >
+        {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />} {copied ? 'Copied' : 'Copy link'}
+      </button>
+      <a href={url} target="_blank" rel="noopener noreferrer" className={btn + ' py-1.5 bg-white dark:bg-gray-800 border border-sky-200 dark:border-sky-900 hover:bg-sky-100 dark:hover:bg-gray-700'}>
+        Open
+      </a>
     </div>
   );
 }
@@ -2568,6 +2521,26 @@ function AttendanceCard({
   const [payingId, setPayingId] = useState<string | null>(null);
   const [historyId, setHistoryId] = useState<string | null>(null);
   const [takersOpen, setTakersOpen] = useState(false);
+  // More menu: print a range of badge numbers, or start the numbers over (before printing only).
+  const printRange = () => {
+    const v = window.prompt('Print which badge numbers? For example 12-30, or one number.');
+    const m = (v || '').match(/(\d+)\s*(?:[-–to ]+\s*(\d+))?/);
+    if (!m) return;
+    const from = parseInt(m[1], 10);
+    const to = m[2] ? parseInt(m[2], 10) : from;
+    window.location.href = `/admin/certificates/${course.id}/badges/print?from=${Math.min(from, to)}&to=${Math.max(from, to)}`;
+  };
+  const renumber = async () => {
+    if (!window.confirm('Start the badge numbers over in last-name order?\n\nOnly do this if the badges have NOT been printed yet. Printed badges would show the wrong numbers.')) return;
+    const res = await fetch(`/api/admin/certificates/courses/${course.id}/registrants/renumber`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'renumber' }),
+    });
+    if (!res.ok) return setError((await res.json().catch(() => ({}))).error || 'Could not number badges');
+    setNotice('Badge numbers start over in last-name order.');
+    changed();
+  };
   const [page, setPage] = useState(0);
   const load = reload;
 
@@ -2880,22 +2853,32 @@ function AttendanceCard({
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href={`/admin/certificates/${course.id}/badges/print`} className={btn + ' bg-amber-500 text-white hover:bg-amber-600'}>
-            <Printer className="w-4 h-4" /> Print all badges
+            <Printer className="w-4 h-4" /> Print badges
           </Link>
-          <button type="button" onClick={load} className={btn + ' bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}>
-            <RotateCcw className="w-4 h-4" /> Refresh
-          </button>
           <a href={`/api/admin/certificates/courses/${course.id}/attendance/export`} className={btn + ' bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}>
             <Download className="w-4 h-4" /> Excel
           </a>
-          <Link href={`/admin/certificates/${course.id}/badges/amo-checklist`} className={btn + ' bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}>
-            <Printer className="w-4 h-4" /> AMO checklist
-          </Link>
-          {tracksPayment && (
-            <button type="button" onClick={() => setTakersOpen((v) => !v)} className={btn + ' bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}>
-              <CreditCard className="w-4 h-4" /> {takersOpen ? 'Hide who took payments' : 'Who took payments'}
-            </button>
-          )}
+          <RowMenu
+            trigger={
+              <>
+                <MoreHorizontal className="w-4 h-4" /> More
+              </>
+            }
+            triggerClass={btn + ' bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}
+            items={[
+              { label: 'Refresh the list', icon: <RotateCcw className="w-4 h-4" />, onClick: load },
+              { label: 'AMO checklist', icon: <Printer className="w-4 h-4" />, onClick: () => (window.location.href = `/admin/certificates/${course.id}/badges/amo-checklist`) },
+              ...(tracksPayment
+                ? [{ label: takersOpen ? 'Hide who took payments' : 'Who took payments', icon: <CreditCard className="w-4 h-4" />, onClick: () => setTakersOpen((v) => !v) }]
+                : []),
+              ...(registrants.some((r) => r.badge_number != null)
+                ? [
+                    { label: 'Print badges by number…', icon: <Printer className="w-4 h-4" />, onClick: printRange },
+                    { label: 'Start badge numbers over…', icon: <RotateCcw className="w-4 h-4" />, onClick: renumber },
+                  ]
+                : []),
+            ]}
+          />
         </div>
       </div>
       {takersOpen && <PaymentTakers rows={rows || []} />}
@@ -2962,7 +2945,10 @@ function AttendanceCard({
         onError={setError}
       />
       <div className="flex flex-wrap gap-1 mb-3">
-        {(['review', ...(tracksPayment ? ['payment', 'paid'] : []), ...(counts.prior ? ['prior'] : []), 'attended', 'no_show', ...(counts.not_out ? ['not_out'] : []), ...(counts.cancelled ? ['cancelled'] : []), ...(counts.walkin ? ['walkin'] : []), ...(counts.printed || filter === 'unprinted' ? ['unprinted'] : []), 'all'] as Filter[]).map((f) => (
+        {(['review', ...(tracksPayment ? ['payment', 'paid'] : []), 'prior', 'attended', 'no_show', 'not_out', 'cancelled', 'walkin', ...(counts.printed || filter === 'unprinted' ? ['unprinted'] : []), 'all'] as Filter[])
+          // Only filters with someone in them (plus the one picked, and Everyone).
+          .filter((f) => f === 'all' || f === filter || counts[f] > 0)
+          .map((f) => (
           <button
             key={f}
             type="button"
@@ -3026,7 +3012,7 @@ function AttendanceCard({
           type="button"
           onClick={copyEmails}
           disabled={!shownEmails.length}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-semibold rounded-lg bg-[#1B2E5B] text-white hover:bg-[#15244a] disabled:opacity-40"
+          className="inline-flex items-center gap-1.5 py-1.5 text-sm font-semibold text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white disabled:opacity-40"
           title="Tick people to copy just theirs; with none ticked, copies everyone shown (this filter and search). Separated by commas."
         >
           <Copy className="w-4 h-4" /> {pickedShown.length ? 'Copy selected emails' : 'Copy all emails'} ({shownEmails.length}
@@ -3150,7 +3136,16 @@ function AttendanceCard({
                     className="h-4 w-4 align-middle"
                   />
                 </th>
-                <th className="py-2 pr-2 whitespace-nowrap" title="Badge number, printed big on the front of the badge">#</th>
+                <th className="py-2 pr-2 whitespace-nowrap">
+                  <span className="inline-flex items-center gap-1">
+                    #
+                    <InfoTip label="About badge numbers">
+                      The badge number is printed big on the front. Numbers go in last-name order and are set the first time
+                      badges are opened for printing; people added later get the next numbers. Walk-ins are numbered separately
+                      (Walk-in #1, #2…). To print some numbers again or start the numbers over, use More.
+                    </InfoTip>
+                  </span>
+                </th>
                 <th className="py-2 pr-3">Name</th>
                 {days.map((d) => (
                   <th key={d} className="py-2 pr-3 whitespace-nowrap">{formatCourseDates(d, null, 'short').replace(/, \d{4}$/, '')}</th>
@@ -4020,6 +4015,15 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
               there{course.event_start_time && course.event_end_time ? '' : `, up to ${Number(course.hours)}`}. Anyone who still
               owes gets theirs on <strong>payment hold</strong>: they see it in the public lookup with a note to complete
               payment, and can download it once you mark them paid. Nobody gets two certificates.
+              {!!preview?.no_certificate && (
+                <>
+                  {' '}
+                  {preview.no_certificate} {preview.no_certificate === 1 ? 'person is' : 'people are'} left out because
+                  they&apos;re a sponsor, resource vendor, speaker, ITA staff or event support. To give one a certificate,
+                  change their type to Attendee on the Attendees tab.
+                </>
+              )}{' '}
+              To download, edit or revoke a certificate, click <strong>Issued</strong>.
             </InfoTip>
           </h2>
         </div>
@@ -4039,7 +4043,7 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
             <Link
               href={manualHref}
               className="rounded-lg border border-gray-200 dark:border-gray-800 px-2 py-2 text-center hover:border-amber-400"
-              title="See every issued certificate on the Manual import & issued certificates page"
+              title="See every issued certificate"
             >
               <div className="text-xl font-bold text-gray-600 dark:text-gray-300">{preview ? done.length : '–'}</div>
               <div className="text-xs text-gray-500">Issued →</div>
@@ -4051,12 +4055,6 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
             </div>
           )}
         </div>
-        {!!preview?.no_certificate && (
-          <p className="text-xs text-gray-500">
-            {preview.no_certificate} {preview.no_certificate === 1 ? 'person is' : 'people are'} left out because they&apos;re a sponsor, resource vendor, speaker, ITA
-            staff or event support, who don&apos;t get certificates. To give one a certificate, change their type to Attendee on the Attendees tab.
-          </p>
-        )}
         <div className="flex flex-col gap-2">
           <button type="button" onClick={() => issue()} disabled={busy || !ready.length} className={btn + ' justify-center bg-amber-500 text-white hover:bg-amber-600'}>
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Issue {ready.length} ready
@@ -4066,9 +4064,6 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
               <Check className="w-4 h-4" /> Issue {force.size} selected anyway
             </button>
           )}
-          <button type="button" onClick={() => check()} disabled={busy} className={btn + ' justify-center bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}>
-            <RotateCcw className="w-4 h-4" /> Refresh lists
-          </button>
         </div>
         {changed.length > 0 && (
           <div className="text-sm bg-amber-50 dark:bg-amber-950/30 rounded-lg px-4 py-3 space-y-2">
@@ -4095,48 +4090,21 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
             </button>
           </div>
         )}
-        {held.length > 0 && list !== 'held' && (
-          <p className="text-xs text-gray-500">
-            {held.length} {held.length === 1 ? 'person is' : 'people are'} not ready (missing a check-in or check-out, or
-            no email). Open <strong>Not ready</strong> to see why and what you can do.
-          </p>
-        )}
         {preview && list === 'held' && held.length > 0 && (
-          <div className="text-sm bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 text-blue-900 dark:text-blue-200 rounded-lg px-4 py-3 space-y-2">
-            <p>
-              <strong>These people aren&apos;t ready yet.</strong> The reason is next to each name on the right. You have two options:
-            </p>
-            <ol className="list-decimal pl-5 space-y-1">
-              <li>
-                <strong>Fix the record</strong> (best): add the missing check-in or check-out time on the Attendees tab,
-                or use Mark reviewed there. They then move to Ready.
-              </li>
-              <li>
-                <strong>Issue anyway:</strong> tick them and click <strong>Issue selected anyway</strong>. Use this only
-                after you&apos;ve confirmed they attended. What happens:
-                <ul className="list-disc pl-5 mt-1 space-y-0.5">
-                  <li>
-                    They get a certificate for the hours they were there; a day with no check-out adds nothing.
-                  </li>
-                  <li>Their check-in/out records aren&apos;t changed, so the gap still shows on the Attendees tab.</li>
-                  <li>If they still owe, the certificate is on payment hold until you mark them paid.</li>
-                  <li>They can look it up right away. You can revoke it later on the Manual import page.</li>
-                </ul>
-              </li>
-            </ol>
-            <p className="text-xs">People with no email can&apos;t be ticked. Add their email on the Attendees tab first.</p>
-          </div>
+          <p className="text-sm text-gray-700 dark:text-gray-300 flex items-start gap-1.5">
+            <span>
+              Fix their check-in or check-out on the Attendees tab (or Mark reviewed), or tick them and{' '}
+              <strong>Issue selected anyway</strong>.
+            </span>
+            <InfoTip label="Issue anyway: what happens">
+              Use Issue anyway only after you&apos;ve confirmed they attended. They get a certificate for the hours they were
+              there; a day with no check-out adds nothing. Their check-in/out records aren&apos;t changed. If they still owe,
+              the certificate is on payment hold until you mark them paid. You can revoke it later on the Issued page.
+              People with no email can&apos;t be ticked: add their email on the Attendees tab first.
+            </InfoTip>
+          </p>
         )}
         {msg && <p className={`text-sm ${msg.ok ? 'text-green-600' : 'text-red-600'}`}>{msg.text}</p>}
-        {manualHref && (
-          <p className="text-xs text-gray-500 border-t border-gray-200 dark:border-gray-800 pt-3">
-            To download, edit or revoke a certificate, or add someone by hand, open{' '}
-            <Link href={manualHref} className="font-semibold text-amber-700 dark:text-amber-400 hover:underline">
-              Manual import &amp; issued certificates
-            </Link>
-            .
-          </p>
-        )}
       </div>
 
       {/* Right: one list at a time, searchable, scrolls on its own. */}

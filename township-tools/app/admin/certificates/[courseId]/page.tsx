@@ -80,37 +80,27 @@ export default async function CourseDetailPage({ params }: Params) {
               <h1 className="text-lg sm:text-xl font-bold truncate">{course.name}</h1>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            {certificates && certificates.length > 0 ? (
+          <div className="flex items-center gap-4 text-sm">
+            {certificates && certificates.length > 0 && (
               <Link
                 href={`/certificates/verify/${encodeURIComponent(certificates[0].credential_id)}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium bg-gray-100 dark:bg-gray-800 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700"
-                title="See what an outsider sees when they scan the QR code on a certificate from this course"
+                className="inline-flex items-center gap-1.5 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white"
+                title="What someone sees when they scan the QR code on a certificate from this course"
               >
                 <ExternalLink className="w-4 h-4" />
-                Preview Course Summary Page
+                Public page
               </Link>
-            ) : (
-              <span
-                className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium bg-gray-100 dark:bg-gray-800 rounded-lg text-gray-400 cursor-not-allowed"
-                title="Import at least one attendee to preview the public page"
-              >
-                <ExternalLink className="w-4 h-4" />
-                Preview Course Summary Page
-              </span>
             )}
             <Link
               href={`/admin/certificates/${course.id}/manual`}
-              className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium bg-gray-100 dark:bg-gray-800 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700"
-              title="Issue certificates straight from a list (no badges), and see every issued certificate"
+              className="inline-flex items-center gap-1.5 px-3 py-2 font-medium bg-gray-100 dark:bg-gray-800 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700"
+              title="Every issued certificate (download, edit, revoke), and issuing straight from a list without badges"
             >
               <FileSpreadsheet className="w-4 h-4" />
-              Manual import &amp; issued certificates
-              {certificates && certificates.length > 0 && (
-                <span className="text-xs text-gray-500">({certificates.length})</span>
-              )}
+              Issued certificates
+              {certificates && certificates.length > 0 && <span className="text-xs text-gray-500">({certificates.length})</span>}
             </Link>
           </div>
         </div>

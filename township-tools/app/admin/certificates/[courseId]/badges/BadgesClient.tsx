@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Check, Eye, Pencil, Plus, UserPlus, ChevronLeft, ChevronRight, Download, FileUp, Loader2, MoreHorizontal, Printer, RotateCcw, Search, Tag, Trash2, Trophy, Upload, X, Copy, CreditCard } from 'lucide-react';
+import { AlertTriangle, Check, Eye, Pencil, Plus, UserPlus, ChevronLeft, ChevronRight, Download, FileUp, Loader2, MoreHorizontal, Printer, RotateCcw, Search, Tag, Trash2, Upload, X, Copy, CreditCard } from 'lucide-react';
 import { deliverLabel, renderNiimbotLabel } from '@/lib/badges/niimbot-label';
 import { badgeNumberLabel } from '@/lib/badges/badge-numbers';
 import { inPlaceOf } from '@/lib/badges/registrant-edit';
@@ -14,6 +14,7 @@ import { formatCourseDates } from '@/lib/certificates/date-range';
 import { easternDate, easternTime, easternToUtc, eventDays, formatEventTimes } from '@/lib/badges/attendance';
 import { buildSignupSignPdf } from '@/lib/badges/signup-sign';
 import { isAnyDayCredit } from '@/lib/certificates/day-hours';
+import { InfoTip } from '@/components/InfoTip';
 import { AdminCertificateDownload } from '@/components/certificates/AdminCertificateDownload';
 import { buildSponsorTentsPdf } from '@/lib/badges/sponsor-tent-pdf';
 import { dismissGeneratedFile, GeneratedKind, keyOf, PRINT_FILES_CHANGED, removeGeneratedFile, syncGeneratedFile } from '@/lib/badges/generated-files-client';
@@ -116,6 +117,8 @@ type Preview = {
     // AMO Financial Report: only balances of people already on the list update.
     balancesOnly?: boolean;
     notOnList?: number;
+    // Attendee list + Financial Report uploaded together.
+    merged?: { report: string; matched: number; unmatched: { first: string; last: string; email: string }[] } | null;
   };
 };
 
@@ -364,15 +367,7 @@ export function BadgesClient({
               {enabled && <BadgeSponsorField course={course} onSaved={load} />}
             </div>
             <div className="flex flex-col">
-            {enabled && course.has_pin ? (
-              <ScannerLink courseId={course.id} eventName={course.name} />
-            ) : enabled ? (
-              <section className={tone.sky + ' text-sm text-sky-900 dark:text-sky-200'}>
-                <h2 className="text-base font-bold mb-1">Links for the event team</h2>
-                Set a scanner PIN in Event settings and save. The links for the check-in team, the printer, the badge number
-                screen and walk-in sign-up then show here.
-              </section>
-            ) : null}
+            {enabled && <ScannerLink courseId={course.id} eventName={course.name} hasPin={course.has_pin} />}
             </div>
           </div>
           {!enabled && (
@@ -600,6 +595,26 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
       setSaving(false);
     }
   };
+  const removePin = async () => {
+    if (!window.confirm('Remove the event PIN? The event link alone will open the team’s pages.')) return;
+    setSaving(true);
+    setPinMsg(null);
+    try {
+      const res = await fetch(`/api/admin/certificates/courses/${course.id}/badges`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scanner_pin: null }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Save failed');
+      setPinMsg('PIN removed. The event link opens the pages without one.');
+      onSaved();
+    } catch (e: any) {
+      setMsg({ ok: false, text: e.message || 'Save failed' });
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const times = formatEventTimes(course.event_start_time, course.event_end_time);
 
@@ -617,7 +632,6 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="mt-0.5 h-4 w-4 accent-amber-500" />
         <span className="text-sm">
           <span className="font-semibold">Use badges and QR check-in for this course</span>
-          <span className="text-xs text-gray-500"> · doesn&apos;t change existing attendees or certificates</span>
         </span>
       </label>
 
@@ -644,7 +658,10 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
           <input type="time" value={end} onChange={(e) => setEnd(e.target.value)} className={inputCls + ' w-full'} />
         </label>
         <label className="text-sm">
-          <span className="block font-medium mb-1">Lunch break (minutes)</span>
+          <span className="flex items-center gap-1 font-medium mb-1">
+            Lunch break (minutes)
+            <InfoTip>Taken out of everyone&apos;s hours for the time they were there during lunch.</InfoTip>
+          </span>
           <input
             type="text"
             inputMode="numeric"
@@ -653,15 +670,19 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
             placeholder="e.g. 45"
             className={inputCls + ' w-full'}
           />
-          <span className="block text-xs text-gray-500 mt-1">Taken out of everyone&apos;s hours for the time they were there during lunch.</span>
         </label>
         <label className="text-sm">
-          <span className="block font-medium mb-1">Lunch starts</span>
+          <span className="flex items-center gap-1 font-medium mb-1">
+            Lunch starts
+            <InfoTip>Optional. Not set: lunch is counted in the middle of the day.</InfoTip>
+          </span>
           <input type="time" value={lunchStart} onChange={(e) => setLunchStart(e.target.value)} className={inputCls + ' w-full'} />
-          <span className="block text-xs text-gray-500 mt-1">Optional. Not set: lunch is counted in the middle of the day.</span>
         </label>
         <label className="text-sm">
-          <span className="block font-medium mb-1">Registration fee</span>
+          <span className="flex items-center gap-1 font-medium mb-1">
+            Registration fee
+            <InfoTip>What a walk-in owes. People imported from AMO keep their AMO balance.</InfoTip>
+          </span>
           <span className="flex items-center gap-1">
             <span className="text-gray-500">$</span>
             <input
@@ -673,11 +694,15 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
               className={inputCls + ' w-full'}
             />
           </span>
-          <span className="block text-xs text-gray-500 mt-1">What a walk-in owes. AMO registrants keep their AMO balance.</span>
         </label>
         <label className="text-sm">
-          <span className="block font-medium mb-1">
-            Scanner PIN {course.has_pin && <span className="text-green-600 font-normal">· set</span>}
+          <span className="flex items-center gap-1 font-medium mb-1">
+            Event PIN <span className="font-normal text-gray-500">(optional)</span>
+            {course.has_pin && <span className="text-green-600 font-normal">· set</span>}
+            <InfoTip>
+              Not needed: the event link alone opens the team&apos;s pages. Set a PIN if you want them to type it too (numbers
+              only). Setting, changing or removing it signs out every phone and tablet.
+            </InfoTip>
           </span>
           <span className="flex gap-2">
             <input
@@ -694,7 +719,7 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
                   save();
                 }
               }}
-              placeholder={course.has_pin ? 'New PIN to change it' : '4–8 numbers'}
+              placeholder={course.has_pin ? 'New PIN to change it' : 'No PIN (4–8 numbers)'}
               className={inputCls + ' w-full min-w-0'}
             />
             <button
@@ -708,8 +733,7 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
             </button>
           </span>
           {pinMsg && <span className="block text-xs font-semibold text-green-700 dark:text-green-400 mt-1">{pinMsg}</span>}
-          <span className="block text-xs text-gray-500 mt-1">Numbers only. Changing it signs out every phone.</span>
-          {course.has_pin && <CurrentPin pin={course.pin ?? null} />}
+          {course.has_pin && <CurrentPin pin={course.pin ?? null} onRemove={removePin} />}
         </label>
       </div>
 
@@ -794,11 +818,13 @@ function BadgeSponsorField({ course, onSaved }: { course: Course; onSaved: () =>
   const logo = course.badge_sponsor_logo_url;
   return (
     <section className={tone.violet + ' text-sm'}>
-      <h2 className="text-base font-bold mb-1">Name Badge sponsor <span className="text-sm font-normal text-gray-500">· optional</span></h2>
-      <p className="text-xs text-gray-600 dark:text-gray-400 mb-2">
-        Their logo prints on the front (&ldquo;Name badges sponsored by&rdquo;) and on the back of every badge. PNG, JPG or WebP up to 2 MB;
-        a transparent PNG looks best. Saves right away.
-      </p>
+      <h2 className="text-base font-bold mb-2 flex items-center gap-1.5">
+        Name Badge sponsor <span className="text-sm font-normal text-gray-500">· optional</span>
+        <InfoTip>
+          Their logo prints on the front (&ldquo;Name badges sponsored by&rdquo;) and on the back of every badge. PNG, JPG or WebP up
+          to 2 MB; a transparent PNG looks best. Saves right away.
+        </InfoTip>
+      </h2>
       {saved.length > 0 && (
         <label className="flex flex-wrap items-center gap-2 mb-2">
           <span className="font-medium">Choose a saved sponsor</span>
@@ -988,16 +1014,18 @@ function SponsorTentsCard({ course, onSaved }: { course: Course; onSaved: () => 
 
   return (
     <section className={tone.violet + ' text-sm'}>
-      <h2 className="text-base font-bold mb-1">Sponsor table tents</h2>
-      <p className="text-xs text-gray-600 dark:text-gray-400 mb-2">
-        Tick this event&apos;s sponsors. Their tents (one folded tent per sponsor on letter paper, with their logo, the
-        event name and dates) go into <strong>Files to print</strong> below as one PDF, and it updates when you tick or
-        untick sponsors. Add or change logos on the{' '}
-        <Link href="/admin/certificates/sponsors" className="font-semibold underline">
-          Sponsors
-        </Link>{' '}
-        page.
-      </p>
+      <h2 className="text-base font-bold mb-2 flex items-center gap-1.5">
+        Sponsor table tents
+        <InfoTip>
+          Tick this event&apos;s sponsors. Their tents (one folded tent per sponsor on letter paper, with their logo, the
+          event name and dates) go into <strong>Files to print</strong> as one PDF, and it updates when you tick or untick
+          sponsors. Add or change logos on the{' '}
+          <Link href="/admin/certificates/sponsors" className="font-semibold underline">
+            Sponsors
+          </Link>{' '}
+          page.
+        </InfoTip>
+      </h2>
       {!sponsors ? (
         <p className="text-gray-500">{err || 'Loading…'}</p>
       ) : !sponsors.length ? (
@@ -1071,14 +1099,19 @@ function SponsorTentsCard({ course, onSaved }: { course: Course; onSaved: () => 
 }
 
 /** The event PIN, hidden until "Show", so it isn't forgotten. */
-function CurrentPin({ pin }: { pin: string | null }) {
+function CurrentPin({ pin, onRemove }: { pin: string | null; onRemove: () => void }) {
   const [show, setShow] = useState(false);
   const [copied, setCopied] = useState(false);
+  const remove = (
+    <button type="button" onClick={onRemove} className="text-xs text-red-600 hover:underline">
+      Remove PIN
+    </button>
+  );
   if (!pin) {
     return (
       <span className="block text-xs text-amber-700 dark:text-amber-400 mt-1">
         This PIN was set before PINs were saved, so it can&apos;t be shown. Enter it again (or a new one) and save to
-        see it here.
+        see it here. {remove}
       </span>
     );
   }
@@ -1104,6 +1137,7 @@ function CurrentPin({ pin }: { pin: string | null }) {
       >
         {copied ? 'Copied' : 'Copy'}
       </button>
+      {remove}
     </span>
   );
 }
@@ -1321,7 +1355,7 @@ function PrintFilesCard({ courseId }: { courseId: string }) {
   };
   const remove = async (f: AdminPrintFile) => {
     if (f.generated) {
-      const where = f.generated === 'sponsor_tents' ? 'Sponsor table tents' : 'Links for the event team';
+      const where = f.generated === 'sponsor_tents' ? 'Sponsor table tents' : 'Event link for the team';
       if (!window.confirm(`Remove "${f.file_name}" from Files to print? It disappears from the print page too, and won't be made again unless something in it changes. You can add it back in ${where}.`)) return;
       try {
         await dismissGeneratedFile(courseId, f.generated as GeneratedKind);
@@ -1338,11 +1372,14 @@ function PrintFilesCard({ courseId }: { courseId: string }) {
 
   return (
     <section className={tone.rose}>
-      <h2 className="text-base font-bold mb-1">Files to print</h2>
-      <p className="text-xs text-gray-600 dark:text-gray-400 mb-3">
-        Agendas, handouts, sign-in sheets… They show on the badge print page, where the printer downloads each one and ticks{' '}
-        <strong>Printed</strong>. Up to 50 MB each.
-      </p>
+      <h2 className="text-base font-bold mb-3 flex items-center gap-1.5">
+        Files to print
+        <InfoTip>
+          Agendas, handouts, sign-in sheets… They show on the print page (Print badges &amp; files on the event link), where
+          the printer downloads each one and ticks <strong>Printed</strong>. Up to 50 MB each. Preview works for PDFs and
+          pictures; to check a Word or Excel file, click its name to download it.
+        </InfoTip>
+      </h2>
       <div className="flex flex-wrap items-end gap-3 mb-3">
         <label className="text-sm">
           <span className="block font-medium mb-1">Copies of each</span>
@@ -1376,9 +1413,6 @@ function PrintFilesCard({ courseId }: { courseId: string }) {
             <PrintFileRow key={f.id} f={f} patch={patch} onPreview={() => setPreviewing(f)} onRemove={() => remove(f)} />
           ))}
         </ul>
-      )}
-      {files && files.some((f) => !printKind(f.file_name)) && (
-        <p className="text-xs text-gray-500 mt-2">Preview works for PDFs and pictures. To check a Word or Excel file, click its name to download it.</p>
       )}
       {previewing && <FilePreview file={previewing} onClose={() => setPreviewing(null)} />}
     </section>
@@ -1510,19 +1544,19 @@ function ImportSection({
 
 function ImportCard({ courseId, onImported }: { courseId: string; onImported: () => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const submit = async (mode: 'preview' | 'commit', f: File | null = file) => {
-    if (!f) return;
+  const submit = async (mode: 'preview' | 'commit', fs: File[] = files) => {
+    if (!fs.length) return;
     setLoading(true);
     setError(null);
     try {
       const fd = new FormData();
-      fd.set('file', f);
+      fs.forEach((f) => fd.append('file', f));
       fd.set('mode', mode);
       const res = await fetch(`/api/admin/certificates/courses/${courseId}/registrants/import`, { method: 'POST', body: fd });
       const json = await res.json();
@@ -1540,7 +1574,7 @@ function ImportCard({ courseId, onImported }: { courseId: string; onImported: ()
             : `Added ${w.inserted_count}, updated ${w.updated_count}` + (w.skipped_count ? `, skipped ${w.skipped_count}` : '') + '.'
         );
         setPreview(null);
-        setFile(null);
+        setFiles([]);
         if (inputRef.current) inputRef.current.value = '';
         onImported();
       }
@@ -1552,32 +1586,39 @@ function ImportCard({ courseId, onImported }: { courseId: string; onImported: ()
   };
 
   const reset = () => {
-    setFile(null);
+    setFiles([]);
     setPreview(null);
     setError(null);
     if (inputRef.current) inputRef.current.value = '';
   };
 
+  const merged = preview?.summary.merged;
   return (
     <section className={tone.emerald}>
-      <h2 className="text-base font-bold mb-1">Import registrants</h2>
-      <p className="text-xs text-gray-600 dark:text-gray-400 mb-3">
-        The AMO Excel export (First Name, Last Name, Email, Title, Registrant Type, Balance Due, Township/County or Organization).
-        Re-uploading updates people already on the list and keeps their QR codes. For payments only, upload the event&apos;s{' '}
-        <strong>Financial Report</strong> from AMO as it is: only balances change, nobody is added.
-      </p>
+      <h2 className="text-base font-bold mb-1 flex items-center gap-1.5">
+        Import registrants
+        <InfoTip>
+          Choose both files from AMO as they are, together: the event&apos;s <strong>Attendee List</strong> and its{' '}
+          <strong>Financial Report</strong>. You get everyone with their type (from what they registered for) and what they
+          still owe. Re-uploading updates people already on the list and keeps their badges and QR codes; people you edited
+          by hand keep your changes (only payments update). The Financial Report on its own only updates payments. Payments
+          taken at the door or marked by you stay paid.
+        </InfoTip>
+      </h2>
+      <p className="text-xs text-gray-600 dark:text-gray-400 mb-3">AMO Attendee List + Financial Report (choose both at once).</p>
 
       <div className="flex flex-wrap items-center gap-3">
         <input
           ref={inputRef}
           type="file"
+          multiple
           accept=".xlsx,.csv"
           onChange={(e) => {
-            const f = e.target.files?.[0] || null;
-            setFile(f);
+            const fs = Array.from(e.target.files || []).slice(0, 2);
+            setFiles(fs);
             setPreview(null);
             setDone(null);
-            if (f) submit('preview', f);
+            if (fs.length) submit('preview', fs);
           }}
           className="text-sm"
         />
@@ -1594,9 +1635,22 @@ function ImportCard({ courseId, onImported }: { courseId: string; onImported: ()
         <div className="mt-5 space-y-3">
           {preview.summary.balancesOnly && (
             <div className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 px-4 py-3 text-sm text-blue-900 dark:text-blue-200">
-              <strong>AMO Financial Report: balances only.</strong> Only payment balances are updated for people already on
-              this list. Nobody is added, and names, titles, types and townships stay as they are. Payments taken at the door
-              or marked by you stay paid.
+              <strong>Financial Report only: payments only.</strong> Balances update for people already on this list. Nobody is
+              added and no details change. To add people too, choose the Attendee List with it.
+            </div>
+          )}
+          {merged && (
+            <div className="text-sm">
+              <span className="text-green-700 dark:text-green-400">
+                Payments from the Financial Report matched for <strong>{merged.matched}</strong> of {preview.summary.total}.
+              </span>
+              {merged.unmatched.length > 0 && (
+                <span className="text-amber-700 dark:text-amber-400">
+                  {' '}
+                  Not in the report (payment left as it is):{' '}
+                  {merged.unmatched.map((u) => `${u.first} ${u.last}`).join(', ')}.
+                </span>
+              )}
             </div>
           )}
           <div className="flex flex-wrap gap-4 text-sm">
@@ -1691,9 +1745,9 @@ function ImportCard({ courseId, onImported }: { courseId: string; onImported: ()
           </div>
         </div>
       )}
-      {!preview && !file && !done && (
+      {!preview && !files.length && !done && (
         <p className="mt-3 inline-flex items-center gap-1 text-xs text-gray-500">
-          <FileUp className="w-3.5 h-3.5" /> Choosing a file shows a preview first; nothing is saved until you confirm.
+          <FileUp className="w-3.5 h-3.5" /> You see a preview first; nothing is saved until you confirm.
         </p>
       )}
     </section>
@@ -2134,34 +2188,34 @@ function RowMenu({
 
 const dayLabel = (d: string) => formatCourseDates(d, null, 'short').replace(/, \d{4}$/, '');
 
-function ScannerLink({ courseId, eventName }: { courseId: string; eventName: string }) {
-  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+function ScannerLink({ courseId, eventName, hasPin }: { courseId: string; eventName: string; hasPin: boolean }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    fetch(`/api/admin/certificates/courses/${courseId}/event-link`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => j?.url && setUrl(j.url))
+      .catch(() => {});
+  }, [courseId]);
   return (
     <section className={tone.sky + ' text-sm space-y-3'}>
-      <div>
-        <h2 className="text-base font-bold">Links for the event team</h2>
-        <p className="text-xs text-gray-600 dark:text-gray-400">No Township Tools login needed. Send the PIN separately from the link.</p>
-      </div>
-      <ShareLinkRow
-        title="Scanner (check-in team)"
-        url={`${origin}/scan/${courseId}`}
-        note="Open on their phone and unlock with the PIN once while online, before the event; then it works without signal."
-      />
-      <ShareLinkRow
-        title="Print badges (e.g. Lydia)"
-        url={`${origin}/print/${courseId}`}
-        note="Open on a computer, enter the same PIN; printing instructions are on the page."
-      />
-      <ShareLinkRow
-        title="“Find my badge number” tablet"
-        url={`${origin}/scan/${courseId}/find`}
-        note="Touchscreen at check-in, same PIN once. Attendees type their last name to see their number; clears after 7 seconds and records nothing."
-      />
-      <ShareLinkRow
-        title="Raffle screen (projector)"
-        url={`${origin}/scan/${courseId}/raffle`}
-        note="Open on the computer that's projecting, same PIN. People are entered from the scanner's Raffle mode (scan the badge or type the badge number)."
-      />
+      <h2 className="text-base font-bold flex items-center gap-1.5">
+        Event link for the team
+        <InfoTip>
+          One link for everyone working the event; no Township Tools login. It opens a page where they choose:{' '}
+          <strong>Check-in desk</strong> (phone: scan badges, take payments, walk-ins), <strong>Self check-in tablet</strong>{' '}
+          (attendees type their name or badge number to check in and out), <strong>Print badges &amp; files</strong>, or the{' '}
+          <strong>walk-in sign-up QR code</strong>. Open the check-in desk once while online before the event; after that it
+          works without signal.{' '}
+          {hasPin
+            ? 'This event has a PIN, so they also need the PIN (send it separately).'
+            : 'Anyone with the link can open it, so send it only to the team. To ask for a PIN too, set one in Event settings.'}
+        </InfoTip>
+      </h2>
+      {url ? (
+        <ShareLinkRow title="" url={url} note={hasPin ? 'They also need the event PIN.' : ''} />
+      ) : (
+        <p className="text-xs text-gray-500">Loading the link…</p>
+      )}
       <SignupLinkRow courseId={courseId} eventName={eventName} />
     </section>
   );
@@ -2225,7 +2279,7 @@ function SignupLinkRow({ courseId, eventName }: { courseId: string; eventName: s
       <ShareLinkRow
         title="Walk-in sign-up (QR code)"
         url={url}
-        note="Walk-ins scan it and sign up on their own phone; they show in the scanner's Pending Walk-in. Also on the badge number screen and the scanner."
+        note="Walk-ins scan it and sign up on their own phone; they show in the scanner's Pending Walk-in. Also on the event link page and the check-in desk."
       />
       {qr && (
         <div className="mt-2 flex items-center gap-3">
@@ -2267,7 +2321,7 @@ function ShareLinkRow({ title, url, note }: { title: string; url: string; note: 
   return (
     <div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-        <span className="font-semibold">{title}</span>
+        {title && <span className="font-semibold">{title}</span>}
         <code className="font-mono text-xs break-all text-gray-600 dark:text-gray-400">{url}</code>
         <button
           type="button"
@@ -2288,7 +2342,7 @@ function ShareLinkRow({ title, url, note }: { title: string; url: string; note: 
           Open
         </a>
       </div>
-      <p className="text-xs text-gray-500 mt-0.5">{note}</p>
+      {note && <p className="text-xs text-gray-500 mt-0.5">{note}</p>}
     </div>
   );
 }
@@ -2299,7 +2353,7 @@ type LogEntry = {
   date: string;
   direction: 'in' | 'out';
   at: string;
-  source: 'scan' | 'name_search' | 'manual';
+  source: 'scan' | 'name_search' | 'manual' | 'self';
   by: string | null;
   device?: string | null;
   note: string | null;
@@ -2308,7 +2362,7 @@ type LogEntry = {
   void_note: string | null;
 };
 type PayLogEntry = { id: string; method: string; recorded_by: string | null; recorded_at: string; device: string | null; voided_at: string | null };
-const SOURCE_LABEL: Record<LogEntry['source'], string> = { scan: 'Badge scan', name_search: 'Name search', manual: 'Entered by hand' };
+const SOURCE_LABEL: Record<LogEntry['source'], string> = { scan: 'Badge scan', name_search: 'Name search', manual: 'Entered by hand', self: 'Self check-in tablet' };
 type Payment = {
   id: string;
   method: 'check' | 'card' | 'admin';
@@ -2811,11 +2865,18 @@ function AttendanceCard({
     <section className={card}>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <div>
-          <h2 className="text-base font-bold">Attendees ({registrants.length})</h2>
-          <p className="text-sm text-gray-500">
-            Attended = checked in and checked out on every day{tracksPayment ? ', with payment recorded' : ''}. Times are
-            Eastern.{live ? ' Updates every minute during the event.' : ''}
-          </p>
+          <h2 className="text-base font-bold flex items-center gap-1.5">
+            Attendees ({registrants.length})
+            <InfoTip label="How attendance and credit work">
+              Attended = checked in and checked out on every day{tracksPayment ? ', with payment recorded' : ''}. Times are
+              Eastern.{live ? ' The list updates every minute during the event.' : ''}{' '}
+              Credit is the time each person was actually there: from the event start (or their check-in, if later) to their
+        check-out (or the event end, if earlier){course.lunch_minutes ? ', less the lunch break' : ''}
+        {multiDay ? (isAnyDayCredit(course.day_hours, course.hours) ? '; their best day counts (the same session each day)' : ', added up over the days') : ''}
+        {course.event_start_time && course.event_end_time ? '.' : `, up to ${Number(course.hours)} hours.`}
+        {isNewTrusteeCourse(course.name) && <> New trustees need at least {NEW_TRUSTEE_MIN_HOURS} hours before taking office.</>}
+            </InfoTip>
+          </h2>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href={`/admin/certificates/${course.id}/badges/print`} className={btn + ' bg-amber-500 text-white hover:bg-amber-600'}>
@@ -2829,9 +2890,6 @@ function AttendanceCard({
           </a>
           <Link href={`/admin/certificates/${course.id}/badges/amo-checklist`} className={btn + ' bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}>
             <Printer className="w-4 h-4" /> AMO checklist
-          </Link>
-          <Link href={`/admin/certificates/${course.id}/raffle`} className={btn + ' bg-violet-600 text-white hover:bg-violet-700'}>
-            <Trophy className="w-4 h-4" /> Raffle
           </Link>
           {tracksPayment && (
             <button type="button" onClick={() => setTakersOpen((v) => !v)} className={btn + ' bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}>
@@ -2894,13 +2952,6 @@ function AttendanceCard({
           {shown.length} {shown.length === 1 ? 'person has' : 'people have'} a note with &ldquo;{noteQuery.trim()}&rdquo;.
         </p>
       )}
-      <p className="text-sm text-gray-500 mb-3">
-        Credit is the time each person was actually there: from the event start (or their check-in, if later) to their
-        check-out (or the event end, if earlier){course.lunch_minutes ? ', less the lunch break' : ''}
-        {multiDay ? (isAnyDayCredit(course.day_hours, course.hours) ? '; their best day counts (the same session each day)' : ', added up over the days') : ''}
-        {course.event_start_time && course.event_end_time ? '.' : `, up to ${Number(course.hours)} hours.`}
-        {isNewTrusteeCourse(course.name) && <> New trustees need at least {NEW_TRUSTEE_MIN_HOURS} hours before taking office.</>}
-      </p>
       <BadgeNumberNote
         courseId={course.id}
         registrants={registrants}
@@ -3639,10 +3690,10 @@ function PaymentTakers({ rows }: { rows: AttRow[] }) {
   const list = Array.from(groups.entries()).sort((a, b) => a[1].by.localeCompare(b[1].by));
   return (
     <div className="mb-4 rounded-lg border border-gray-200 dark:border-gray-700 p-3">
-      <div className="text-sm font-semibold mb-1">Who took payments at the door</div>
-      <p className="text-xs text-gray-500 mb-2">
-        By the name typed on the scanner{list.some(([, g]) => g.device) ? ' and the phone' : ''}. Payments from before phones were recorded show the name only.
-      </p>
+      <div className="text-sm font-semibold mb-2 flex items-center gap-1.5">
+        Who took payments at the door
+        <InfoTip>By the name typed on the scanner and the phone. Payments from before phones were recorded show the name only.</InfoTip>
+      </div>
       {!list.length && <p className="text-sm text-gray-500">No check or card payments recorded on the scanner.</p>}
       <ul className="space-y-1">
         {list.map(([key, g]) => {
@@ -3962,13 +4013,15 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
       {/* Left: what happens + the buttons. Stays in view while the list scrolls. */}
       <div className="lg:w-1/3 lg:min-w-[18rem] lg:sticky lg:top-4 space-y-4 mb-5 lg:mb-0">
         <div>
-          <h2 className="text-base font-bold mb-1">Issue certificates</h2>
-          <p className="text-sm text-gray-500">
-            <strong>Ready</strong> ={' '}
-            checked in and out, with no day left half-done; each gets the hours they were actually there
-            {course.event_start_time && course.event_end_time ? '' : `, up to ${Number(course.hours)}`}. Anyone who still owes gets theirs on <strong>payment hold</strong>: they see it in the public lookup
-            with a note to complete payment, and can download it once you mark them paid. Nobody gets two certificates.
-          </p>
+          <h2 className="text-base font-bold flex items-center gap-1.5">
+            Issue certificates
+            <InfoTip>
+              <strong>Ready</strong> = checked in and out, with no day left half-done; each gets the hours they were actually
+              there{course.event_start_time && course.event_end_time ? '' : `, up to ${Number(course.hours)}`}. Anyone who still
+              owes gets theirs on <strong>payment hold</strong>: they see it in the public lookup with a note to complete
+              payment, and can download it once you mark them paid. Nobody gets two certificates.
+            </InfoTip>
+          </h2>
         </div>
         <div className="grid grid-cols-3 gap-2">
           {LISTS.map((l) => (
@@ -4019,12 +4072,10 @@ function IssueCard({ course, onIssued, manualHref }: { course: Course; onIssued:
         </div>
         {changed.length > 0 && (
           <div className="text-sm bg-amber-50 dark:bg-amber-950/30 rounded-lg px-4 py-3 space-y-2">
-            <div className="font-semibold">
+            <div className="font-semibold flex items-center gap-1.5">
               {changed.length} issued certificate{changed.length === 1 ? ' has' : 's have'} changed since
+              <InfoTip>Their check-in/out times or payment changed after the certificate was issued. Updating keeps the same credential ID.</InfoTip>
             </div>
-            <p className="text-xs text-gray-600 dark:text-gray-400">
-              Their check-in/out times or payment changed after the certificate was issued. Updating keeps the same credential ID.
-            </p>
             <ul className="text-xs space-y-0.5 max-h-48 overflow-y-auto">
               {changed.map((r) => (
                 <li key={r.id}>

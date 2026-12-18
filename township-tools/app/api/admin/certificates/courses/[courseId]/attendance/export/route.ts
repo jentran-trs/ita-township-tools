@@ -32,7 +32,7 @@ export async function GET(_req: Request, { params }: { params: { courseId: strin
     ...days.flatMap((d) => [`${dayLabel(d)} In`, `${dayLabel(d)} Out`]),
     'Status', 'Needs review because', 'Payment', 'Owes from past event', 'Credit Hours', 'Hours Attended', 'Notes',
   ];
-  const SOURCE: Record<string, string> = { scan: 'Badge scan', name_search: 'Name search', manual: 'Entered by hand' };
+  const SOURCE: Record<string, string> = { scan: 'Badge scan', name_search: 'Name search', manual: 'Entered by hand', self: 'Self check-in tablet' };
   const shortDay = (d: string) => formatCourseDates(d, null, 'short').replace(/, \d{4}$/, '');
   // Every note on someone's record: hand-entered times and removed times.
   const notesFor = (r: (typeof rows)[number]) =>

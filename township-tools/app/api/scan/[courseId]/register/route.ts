@@ -28,7 +28,7 @@ export async function GET(req: Request, { params }: { params: { courseId: string
 }
 
 // POST — a walk-in registers themselves, either on the check-in tablet (the
-// Find My Badge Number screen, unlocked with the event PIN) or on their own
+// self check-in tablet, unlocked from the event link) or on their own
 // phone from the sign-up QR code (body.k, the link's key). No payment here:
 // they wait in the scanner's "Pending Walk-in" until the desk
 // records payment, checks them in and prints their label.

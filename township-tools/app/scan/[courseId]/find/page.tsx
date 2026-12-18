@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { FindBadgeClient } from './FindBadgeClient';
 
 export const metadata: Metadata = {
-  title: 'Find my badge number',
+  title: 'Check in · Check out',
   robots: { index: false, follow: false },
 };
 
@@ -14,9 +14,9 @@ export const viewport: Viewport = {
   themeColor: '#1B2E5B',
 };
 
-// Self-serve screen at check-in (touchscreen tablet): attendees type their last
-// name to see their badge number. Unlocked once with the event PIN by staff.
-// Shows nothing else and records nothing; badges are still scanned at the table.
+// Self check-in tablet: attendees type their last name or badge number and
+// check themselves in or out. Opened once from the event link (or the PIN).
+// Anyone who owes is sent to the Registration Table.
 export default function FindBadgePage({ params }: { params: { courseId: string } }) {
   return (
     <>

@@ -5,8 +5,8 @@ import { ArrowUp, CheckCircle2, ChevronRight, Delete } from 'lucide-react';
 import { REGISTRANT_TYPES } from '@/lib/badges/badge-type';
 
 const NAVY = '#1B2E5B';
-const IDLE_MS = 30_000; // walked away mid-form: back to Find my badge number 30 s after the last touch
-const THANKS_MS = 5_000; // thank-you, then straight back to Find My Badge Number
+const IDLE_MS = 30_000; // walked away mid-form: back to the check-in screen 30 s after the last touch
+const THANKS_MS = 5_000; // thank-you, then straight back to the check-in screen
 const TYPES = REGISTRANT_TYPES;
 
 type FieldKey = 'first_name' | 'last_name' | 'title' | 'township' | 'county' | 'organization' | 'email';
@@ -33,7 +33,7 @@ export function RegisterForm({ courseId, onDone }: { courseId: string; eventName
 
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
-  // After submitting: thank-you, then back to Find My Badge Number after 5 s,
+  // After submitting: thank-you, then back to the check-in screen after 5 s,
   // whatever is tapped meanwhile.
   useEffect(() => {
     if (!thanks) return;

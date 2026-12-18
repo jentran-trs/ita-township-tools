@@ -11,7 +11,7 @@ export type ScanLogEntry = {
   date: string;
   direction: 'in' | 'out';
   at: string;
-  source: 'scan' | 'name_search' | 'manual';
+  source: 'scan' | 'name_search' | 'manual' | 'self';
   // Scanner phone label, or the admin who entered it by hand.
   by: string | null;
   note: string | null;

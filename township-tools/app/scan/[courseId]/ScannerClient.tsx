@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import QRCode from 'qrcode';
-import { Camera, Flashlight, SwitchCamera, Ticket, Check, CheckCircle2, CloudOff, Copy, LogIn, LogOut, QrCode, RefreshCw, RotateCw, Search, StickyNote, Tablet, UserPlus, X, XCircle, AlertTriangle } from 'lucide-react';
+import { Camera, Flashlight, SwitchCamera, Check, CheckCircle2, CloudOff, Copy, LogIn, LogOut, QrCode, RefreshCw, RotateCw, Search, StickyNote, Tablet, UserPlus, X, XCircle, AlertTriangle } from 'lucide-react';
 import { easternDate, easternTime } from '@/lib/badges/attendance';
 import { isBadgeToken } from '@/lib/badges/token';
 import { extraOrganization, townshipLabel } from '@/lib/certificates/township';
@@ -28,9 +28,10 @@ import {
   thisDevice,
 } from '@/lib/badges/scanner-store';
 import { REGISTRANT_TYPES } from '@/lib/badges/badge-type';
+import { eventKeyFromPage, unlockEvent } from '@/lib/badges/event-access-client';
 
-type Info = { id: string; name: string; dates: string; times: string | null; scanning_open: boolean };
-type Phase = 'loading' | 'notfound' | 'closed' | 'pin' | 'scan';
+type Info = { id: string; name: string; dates: string; times: string | null; scanning_open: boolean; has_pin?: boolean };
+type Phase = 'loading' | 'notfound' | 'closed' | 'pin' | 'link' | 'scan';
 type Mode = 'in' | 'out';
 // out: a check-out confirmation (blue instead of green, like the Check OUT button).
 type Result = { kind: 'ok' | 'warn' | 'error'; title: string; detail?: string; at: number; undoScanId?: string; out?: boolean; ask?: RosterPerson; person?: RosterPerson };
@@ -184,6 +185,22 @@ export function ScannerClient({ courseId }: { courseId: string }) {
     }
   }, [courseId, fetchRoster, setState, syncPayments]);
 
+  // Signed out while scanning (cookie expired or the PIN changed): with no PIN,
+  // the event link's key saved on this phone signs it straight back in.
+  useEffect(() => {
+    if (phase !== 'pin' || !info || info.has_pin) return;
+    let stop = false;
+    unlockEvent(courseId).then(async (u) => {
+      if (stop) return;
+      if (u === 'ok' && (await fetchRoster()) === 'ok') setPhase('scan');
+      else if (u === 'pin') setInfo((x) => (x ? { ...x, has_pin: true } : x));
+      else if (u !== 'offline') setPhase('link');
+    });
+    return () => {
+      stop = true;
+    };
+  }, [phase, info, courseId, fetchRoster]);
+
   // Let the scanner page itself open with no signal after the first visit.
   useEffect(() => {
     if ('serviceWorker' in navigator) {
@@ -196,6 +213,8 @@ export function ScannerClient({ courseId }: { courseId: string }) {
     const saved = loadState(courseId);
     stateRef.current = saved;
     setStateRaw(saved);
+    // Opened from the event link: keep its key on this phone, out of the address bar.
+    eventKeyFromPage(courseId);
     (async () => {
       let i: Info | null = null;
       try {
@@ -207,14 +226,19 @@ export function ScannerClient({ courseId }: { courseId: string }) {
         setInfo(i);
         if (!i.scanning_open) return setPhase('closed');
       }
-      if (!saved.event) {
-        if (!i) setOnline(false);
-        return setPhase('pin');
+      let r = await fetchRoster();
+      // Not unlocked yet (or the PIN changed): the event link's key unlocks it when there's no PIN.
+      if (r === 'pin' && i) {
+        const u = await unlockEvent(courseId);
+        if (u === 'ok') r = await fetchRoster();
       }
-      const r = await fetchRoster();
-      if (r === 'pin') setPhase('pin');
-      else if (r === 'closed') setPhase('closed');
-      else setPhase('scan');
+      if (r === 'ok') return setPhase('scan');
+      if (r === 'closed') return setPhase('closed');
+      if (r === 'pin') return setPhase(i && !i.has_pin ? 'link' : 'pin');
+      // No signal: scan with the saved list if this phone has one.
+      if (saved.event) return setPhase('scan');
+      setOnline(false);
+      setPhase(i && !i.has_pin ? 'link' : 'pin');
     })();
   }, [courseId, fetchRoster]);
 
@@ -245,7 +269,20 @@ export function ScannerClient({ courseId }: { courseId: string }) {
   if (phase === 'closed')
     return (
       <Shell title={info?.name}>
-        <Notice title="Scanning is off for this event" body="The organizer hasn't turned on check-in or set a PIN yet." />
+        <Notice title="Scanning is off for this event" body="The organizer hasn't turned on check-in yet." />
+      </Shell>
+    );
+  if (phase === 'link')
+    return (
+      <Shell title={info?.name}>
+        <Notice
+          title={online ? 'Open the event link' : 'No internet connection'}
+          body={
+            online
+              ? 'Open this page from the event link ITA sent you. After that it works on this phone, even without signal.'
+              : 'Connect to the internet and open the event link from ITA once. After that it works without signal.'
+          }
+        />
       </Shell>
     );
   if (phase === 'pin')
@@ -394,10 +431,6 @@ function ScanScreen({
   });
   const [result, setResult] = useState<Result | null>(null);
   const [sheet, setSheet] = useState<null | 'walkin'>(null);
-  // Raffle mode: scanning a badge (or searching a name or badge #) enters them
-  // in the prize drawing instead of checking them in or out. Needs signal.
-  const [raffle, setRaffle] = useState(false);
-  const [raffleIn, setRaffleIn] = useState<Set<string>>(() => new Set());
   // Last walk-in added, or someone whose details were just fixed: offer their NIIMBOT label.
   const [lastWalkIn, setLastWalkIn] = useState<RosterPerson | null>(null);
   const [fixFor, setFixFor] = useState<RosterPerson | null>(null);
@@ -536,7 +569,7 @@ function ScanScreen({
         client_id: randomId(),
         registrant_id: a.person?.id,
         person_name: a.person ? `${a.person.first_name} ${a.person.last_name}` : undefined,
-        mode: raffle ? 'raffle' : mode,
+        mode,
         kind: a.kind,
         title: a.title,
         detail: a.detail,
@@ -547,7 +580,7 @@ function ScanScreen({
       };
       setState((s) => ({ ...s, pendingAttempts: [...(s.pendingAttempts || []), rec].slice(-2000) }));
     },
-    [mode, raffle, setState, state.deviceLabel]
+    [mode, setState, state.deviceLabel]
   );
   const show = useCallback(
     (r: Omit<Result, 'at'>) => {
@@ -710,54 +743,6 @@ function ScanScreen({
     [setState, state]
   );
 
-  const raffleApi = `/api/scan/${event.id}/raffle`;
-  // Who's already entered, so search can say so.
-  useEffect(() => {
-    if (!raffle) return;
-    fetch(raffleApi, { cache: 'no-store', credentials: 'same-origin' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => j && setRaffleIn(new Set(j.entries.map((e: { registrant_id: string }) => e.registrant_id))))
-      .catch(() => {});
-  }, [raffle, raffleApi]);
-  // remove = take them back out (entered by mistake, or a test).
-  const enterRaffle = useCallback(
-    async (person: RosterPerson, remove = false) => {
-      const name = `${person.first_name} ${person.last_name}`;
-      const badge = badgeNumberLabel(person) ? `Badge ${badgeNumberLabel(person)}` : null;
-      try {
-        const res = await fetch(raffleApi, {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: remove ? 'unenter' : 'enter', registrant_id: person.id, by: state.deviceLabel || 'Scanner' }),
-        });
-        const json = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(json.error || 'Could not save the raffle entry');
-        if (remove) {
-          setRaffleIn((prev) => {
-            const next = new Set(prev);
-            next.delete(person.id);
-            return next;
-          });
-          return show({ kind: 'ok', title: `${name} taken out of the raffle`, detail: `${json.entries} in the raffle now` });
-        }
-        setRaffleIn((prev) => new Set(prev).add(person.id));
-        show(
-          json.already
-            ? { kind: 'warn', title: `${name} is already in the raffle`, detail: [badge, 'Nothing changed.'].filter(Boolean).join(' · ') }
-            : { kind: 'ok', title: `${name} entered in the raffle`, detail: [badge, `${json.entries} in the raffle so far`].filter(Boolean).join(' · ') }
-        );
-      } catch (e: any) {
-        show({
-          kind: 'error',
-          title: remove ? 'Not taken out of the raffle' : 'Not entered in the raffle',
-          detail: e.message === 'Failed to fetch' || !navigator.onLine ? 'No signal. Raffle entries need signal; try again in a moment.' : e.message,
-        });
-      }
-    },
-    [raffleApi, show, state.deviceLabel]
-  );
-
   const lastCode = useRef<{ code: string; at: number } | null>(null);
   const onCode = useCallback(
     (code: string) => {
@@ -770,10 +755,9 @@ function ScanScreen({
       const person = byToken.get(token);
       if (!person)
         return show({ kind: 'error', title: 'Badge not recognized', detail: 'It may be cancelled or from another event. Look them up by name below.' });
-      if (raffle) return void enterRaffle(person);
       record(person, 'scan');
     },
-    [byToken, record, show, raffle, enterRaffle]
+    [byToken, record, show]
   );
 
   const pending = state.pendingScans.length + state.pendingWalkIns.length;
@@ -850,16 +834,10 @@ function ScanScreen({
         </div>
       )}
 
-      <div className="grid grid-cols-3 gap-1.5 p-3">
-        <ModeButton active={!raffle && mode === 'in'} onClick={() => { setRaffle(false); setMode('in'); }} icon={<LogIn className="w-5 h-5" />} label="Check IN" color="green" />
-        <ModeButton active={!raffle && mode === 'out'} onClick={() => { setRaffle(false); setMode('out'); }} icon={<LogOut className="w-5 h-5" />} label="Check OUT" color="blue" />
-        <ModeButton active={raffle} onClick={() => setRaffle(true)} icon={<Ticket className="w-5 h-5" />} label="Raffle" color="violet" />
+      <div className="grid grid-cols-2 gap-1.5 p-3">
+        <ModeButton active={mode === 'in'} onClick={() => setMode('in')} icon={<LogIn className="w-5 h-5" />} label="Check IN" color="green" />
+        <ModeButton active={mode === 'out'} onClick={() => setMode('out')} icon={<LogOut className="w-5 h-5" />} label="Check OUT" color="blue" />
       </div>
-      {raffle && (
-        <div className="mx-3 -mt-1 mb-2 px-3 py-2 rounded-xl bg-violet-100 text-violet-900 text-base font-semibold">
-          Raffle mode: scan a badge, or search a name or badge #, to enter them in the prize drawing. Tap Check IN to go back.
-        </div>
-      )}
 
       <div className="px-3">
         <CameraView paused={sheet !== null} onCode={onCode} onStart={() => {
@@ -870,7 +848,7 @@ function ScanScreen({
             } catch {}
           }
           audio.current?.resume?.();
-        }} mode={mode} ring={raffle ? 'ring-violet-500' : undefined} />
+        }} mode={mode} />
       </div>
 
       {/* Search sits right under the camera: look up the badge #, then scan it. */}
@@ -895,7 +873,6 @@ function ScanScreen({
           payingFor={payingFor}
           groupOf={groupOf}
           nameOf={nameOf}
-          raffle={raffle ? { entered: raffleIn, onEnter: enterRaffle, onRemove: (p) => void enterRaffle(p, true) } : undefined}
           focus={focus}
         />
       </div>
@@ -1838,18 +1815,25 @@ function ShareScannerSheet({ courseId, eventName, onClose }: { courseId: string;
   const [src, setSrc] = useState<string | null>(null);
   // The event PIN (needs internet); undefined while loading, null if unavailable.
   const [pin, setPin] = useState<string | null | undefined>(undefined);
+  // The event link's key: with no PIN, the QR code alone opens the scanner on their phone.
+  const [key, setKey] = useState<string | null>(null);
   useEffect(() => {
     fetch(`/api/scan/${courseId}/pin`, { credentials: 'same-origin', cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : { pin: null }))
-      .then((j) => setPin(j.pin || null))
+      .then((j) => {
+        setPin(j.pin || null);
+        setKey(j.key || null);
+      })
       .catch(() => setPin(null));
   }, [courseId]);
-  const url = typeof window !== 'undefined' ? window.location.origin + window.location.pathname : '';
+  const base = typeof window !== 'undefined' ? window.location.origin + window.location.pathname : '';
+  const url = key ? `${base}?k=${key}` : base;
   useEffect(() => {
+    if (pin === undefined) return;
     QRCode.toDataURL(url, { margin: 1, width: 600, errorCorrectionLevel: 'M' })
       .then(setSrc)
       .catch(() => setSrc(null));
-  }, [url]);
+  }, [url, pin]);
   return (
     <Sheet title="Help scan" onClose={onClose}>
       <div className="text-center space-y-3">
@@ -1875,12 +1859,12 @@ function ShareScannerSheet({ courseId, eventName, onClose }: { courseId: string;
           <div className="text-5xl font-extrabold text-[#1B2E5B]">
             PIN: <span className="tracking-[0.15em]">{pin}</span>
           </div>
-        ) : (
-          <div className="text-lg text-gray-600">
-            {pin === undefined ? 'Loading PIN…' : "Couldn't show the PIN (no connection?). It's on the course page's Setup tab."}
-          </div>
-        )}
-        <p className="text-sm text-gray-500 break-all">{url}</p>
+        ) : pin === undefined ? (
+          <div className="text-lg text-gray-600">Loading…</div>
+        ) : !key ? (
+          <div className="text-lg text-gray-600">No connection. Use the event link from the course page&apos;s Setup tab.</div>
+        ) : null}
+        <p className="text-sm text-gray-500 break-all">{base}</p>
       </div>
     </Sheet>
   );
@@ -2295,11 +2279,9 @@ function NameLookup({
   payingFor,
   groupOf,
   nameOf,
-  raffle,
   focus,
 }: {
   focus?: { id: string; at: number } | null;
-  raffle?: { entered: Set<string>; onEnter: (p: RosterPerson) => void; onRemove: (p: RosterPerson) => void };
   payingFor: (id: string) => RosterPerson[];
   groupOf: (p: RosterPerson) => RosterPerson[];
   nameOf: (id?: string | null) => string | null;
@@ -2393,7 +2375,7 @@ function NameLookup({
           {!matches.length ? (
             <div className="py-4 flex flex-col gap-3">
               <p className="text-lg text-gray-700">
-                {raffle ? 'No one by that name or badge number.' : <>No one by that name, so they&apos;re a walk-in.</>}
+                No one by that name, so they&apos;re a walk-in.
               </p>
               <button
                 type="button"
@@ -2409,48 +2391,6 @@ function NameLookup({
           ) : (
             <ul className="divide-y-2 divide-gray-200">
               {matches.map((p) => {
-                if (raffle) {
-                  const inIt = raffle.entered.has(p.id);
-                  return (
-                    <li key={p.id} className="py-4">
-                      <div className="font-bold text-3xl leading-tight">
-                        {p.first_name} {p.last_name}
-                      </div>
-                      <div className="text-lg text-gray-600">
-                        {[badgeNumberLabel(p) ? `Badge ${badgeNumberLabel(p)}` : null, townshipLabel(p.township) || p.organization].filter(Boolean).join(' · ')}
-                      </div>
-                      {inIt ? (
-                        <div className="mt-3 flex items-center gap-2">
-                          <span className="flex-1 flex items-center gap-2 text-xl font-bold text-violet-700">
-                            <Check className="w-6 h-6" /> In the raffle
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (!window.confirm(`Take ${p.first_name} ${p.last_name} out of the raffle?`)) return;
-                              raffle.onRemove(p);
-                              setQ('');
-                            }}
-                            className="flex items-center gap-1 px-3 py-2 rounded-lg border-2 border-gray-300 text-base font-bold text-gray-700"
-                          >
-                            <X className="w-5 h-5" /> Take out
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            raffle.onEnter(p);
-                            setQ('');
-                          }}
-                          className="mt-3 w-full flex items-center justify-center gap-2 py-3.5 rounded-xl text-xl font-bold bg-violet-600 text-white"
-                        >
-                          <Ticket className="w-6 h-6" /> Enter in raffle
-                        </button>
-                      )}
-                    </li>
-                  );
-                }
                 const st = stateFor(p.id);
                 const covers = payingFor(p.id);
                 const payer = p.payment_status === 'due' ? nameOf(p.paid_by_id) : null;

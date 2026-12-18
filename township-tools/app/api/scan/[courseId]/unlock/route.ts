@@ -1,16 +1,20 @@
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase';
 import { pinMatches } from '@/lib/badges/pin';
-import { setSessionCookie } from '@/lib/badges/scan-session';
+import { isEventKey, setSessionCookie } from '@/lib/badges/scan-session';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-// POST { pin } — unlock the scanner for this event on this phone.
+// POST { key?, pin? } — unlock this event's staff screens on this device.
+// With no PIN set, the event link's key is enough. With a PIN, the PIN is needed.
 export async function POST(req: Request, { params }: { params: { courseId: string } }) {
   let pin = '';
+  let key = '';
   try {
-    pin = String((await req.json()).pin || '').trim();
+    const body = await req.json();
+    pin = String(body.pin || '').trim();
+    key = String(body.key || '').trim();
   } catch {}
 
   const supabase = createServerSupabaseClient();
@@ -20,13 +24,19 @@ export async function POST(req: Request, { params }: { params: { courseId: strin
     .eq('id', params.courseId)
     .maybeSingle();
   if (!course) return NextResponse.json({ error: 'Event not found' }, { status: 404 });
-  if (!course.badge_checkin_enabled || !course.scanner_pin_hash) {
-    return NextResponse.json({ error: 'Scanning is turned off for this event' }, { status: 409 });
+  if (!course.badge_checkin_enabled) {
+    return NextResponse.json({ error: 'Check-in is turned off for this event' }, { status: 409 });
   }
-  if (!pin || !pinMatches(course.id, pin, course.scanner_pin_hash)) {
-    // Slow down guessing.
-    await new Promise((r) => setTimeout(r, 800));
-    return NextResponse.json({ error: 'Wrong PIN' }, { status: 401 });
+  if (course.scanner_pin_hash) {
+    if (!pin) return NextResponse.json({ error: 'Enter the event PIN', code: 'pin' }, { status: 401 });
+    if (!pinMatches(course.id, pin, course.scanner_pin_hash)) {
+      // Slow down guessing.
+      await new Promise((r) => setTimeout(r, 800));
+      return NextResponse.json({ error: 'Wrong PIN', code: 'pin' }, { status: 401 });
+    }
+  } else if (!isEventKey(course.id, key)) {
+    await new Promise((r) => setTimeout(r, 400));
+    return NextResponse.json({ error: 'Open the event link from ITA to use this page.', code: 'link' }, { status: 401 });
   }
 
   const res = NextResponse.json({ ok: true });

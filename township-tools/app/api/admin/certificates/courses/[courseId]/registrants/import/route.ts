@@ -6,6 +6,7 @@ import {
   AttendeeRow,
   findInFileDuplicates,
   parseAttendeeFile,
+  mergeBalances,
   recipientKey,
 } from '@/lib/certificates/xlsx-import';
 import { generateBadgeToken } from '@/lib/badges/token';
@@ -35,9 +36,10 @@ export async function POST(req: Request, { params }: RouteParams) {
   if (sErr) return sErr;
 
   const form = await req.formData();
-  const file = form.get('file') as File | null;
+  // One file, or the AMO attendee list and the Financial Report together.
+  const files = form.getAll('file').filter((f): f is File => typeof f === 'object' && !!f && 'arrayBuffer' in f).slice(0, 2);
   const mode = (form.get('mode') as string | null) || 'preview';
-  if (!file) return NextResponse.json({ error: 'file is required' }, { status: 400 });
+  if (!files.length) return NextResponse.json({ error: 'file is required' }, { status: 400 });
   if (!['preview', 'commit'].includes(mode)) {
     return NextResponse.json({ error: 'mode must be preview or commit' }, { status: 400 });
   }
@@ -53,8 +55,33 @@ export async function POST(req: Request, { params }: RouteParams) {
 
   let parsed: AttendeeRow[];
   let info: AttendeeFileInfo;
+  // Both AMO files: the attendee list adds/updates people, the Financial
+  // Report gives each of them their balance (matched by Attendee ID).
+  let merged: { report: string; matched: number; unmatched: { first: string; last: string; email: string }[] } | null = null;
   try {
-    ({ rows: parsed, info } = await parseAttendeeFile(Buffer.from(await file.arrayBuffer()), file.name));
+    const read = await Promise.all(
+      files.map(async (f) => ({ name: f.name, ...(await parseAttendeeFile(Buffer.from(await f.arrayBuffer()), f.name)) }))
+    );
+    if (read.length === 2) {
+      const report = read.find((x) => x.info.financialReport);
+      const list = read.find((x) => x !== report);
+      if (!report || !list || list.info.financialReport) {
+        return NextResponse.json(
+          { error: 'Choose two files: the AMO attendee list and the event Financial Report.' },
+          { status: 400 }
+        );
+      }
+      const m = mergeBalances(list.rows, report.rows);
+      parsed = list.rows;
+      info = { ...list.info, hasBalance: true, financialReport: false };
+      merged = {
+        report: report.name,
+        matched: m.matched,
+        unmatched: m.unmatched.map((r) => ({ first: r.first, last: r.last, email: r.email })),
+      };
+    } else {
+      ({ rows: parsed, info } = read[0]);
+    }
   } catch (e: any) {
     return NextResponse.json({ error: e.message || 'Failed to parse file' }, { status: 400 });
   }
@@ -91,6 +118,8 @@ export async function POST(req: Request, { params }: RouteParams) {
     // Financial Report: balances only. People in it who aren't on this list.
     balancesOnly: info.financialReport,
     notOnList: info.financialReport ? rows.filter((r) => !r.issues.length && !r.inFileDuplicate && !r.alreadyRegistered).length : 0,
+    // Attendee list + Financial Report together: how many balances matched.
+    merged,
   };
 
   if (mode === 'preview') {

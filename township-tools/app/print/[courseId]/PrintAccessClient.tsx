@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BadgePrintClient } from '@/app/admin/certificates/[courseId]/badges/print/BadgePrintClient';
 import type { BadgeData, BadgeEvent } from '@/components/badges/Badge';
+import { eventKeyFromPage, unlockEvent } from '@/lib/badges/event-access-client';
 
 type Info = { name: string; dates: string; times: string | null; scanning_open: boolean };
 // Loading a long list: first the list itself, then the QR codes, drawn here a few at a time.
@@ -11,7 +12,7 @@ type Progress = { step: 'list' | 'qr'; done: number; total: number };
 export function PrintAccessClient({ courseId }: { courseId: string }) {
   const [info, setInfo] = useState<Info | null>(null);
   const [data, setData] = useState<{ event: BadgeEvent; badges: BadgeData[] } | null>(null);
-  const [phase, setPhase] = useState<'loading' | 'pin' | 'ready' | 'closed' | 'notfound'>('loading');
+  const [phase, setPhase] = useState<'loading' | 'pin' | 'link' | 'ready' | 'closed' | 'notfound'>('loading');
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +62,8 @@ export function PrintAccessClient({ courseId }: { courseId: string }) {
   }, [courseId, rangeQuery]);
 
   useEffect(() => {
+    // Opened from the event link: keep its key on this computer, out of the address bar.
+    eventKeyFromPage(courseId);
     (async () => {
       try {
         const res = await fetch(`/api/scan/${courseId}`, { cache: 'no-store' });
@@ -68,7 +71,11 @@ export function PrintAccessClient({ courseId }: { courseId: string }) {
         const i: Info = await res.json();
         setInfo(i);
         if (!i.scanning_open) return setPhase('closed');
-        if (!(await loadBadges())) setPhase('pin');
+        if (await loadBadges()) return;
+        // Not unlocked yet: the event link's key opens it when there's no PIN.
+        const u = await unlockEvent(courseId);
+        if (u === 'ok' && (await loadBadges())) return;
+        setPhase(u === 'link' ? 'link' : 'pin');
       } catch {
         setPhase('pin');
         setError('No internet connection');
@@ -114,6 +121,7 @@ export function PrintAccessClient({ courseId }: { courseId: string }) {
         )}
         {phase === 'notfound' && <p className="text-center">Event not found. Check the link with ITA.</p>}
         {phase === 'closed' && <p className="text-center">Badges aren&apos;t available for this event yet. Please check with ITA.</p>}
+        {phase === 'link' && <p className="text-center">Open this page from the event link ITA sent you.</p>}
         {phase === 'pin' && !progress && (
           <form onSubmit={unlock} className="space-y-4">
             <p className="text-gray-700">Enter the event PIN from ITA to print the badges.</p>

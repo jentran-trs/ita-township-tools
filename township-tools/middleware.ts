@@ -25,6 +25,9 @@ const isPublicRoute = createRouteMatcher([
   '/scan(.*)',
   // Badge print page for whoever prints the badges; same event PIN.
   '/print(.*)',
+  // The one link per event for ITA staff (choose check-in desk, self check-in
+  // tablet or printing); its key or the optional PIN is checked in /api/scan.
+  '/event(.*)',
   '/api/scan(.*)',
   '/api/merger-map(.*)',
   '/',
@@ -44,8 +47,8 @@ export const config = {
     // Exclude scoring tool entirely from middleware — no Clerk overhead for public tool.
     // `/certificates` (public lookup + verify) is also excluded so signed-out users
     // don't get redirected. The /admin/certificates routes still go through Clerk.
-    // `/scan` (badge scanner, PIN-gated) is excluded for the same reason.
-    "/((?!_next|tools/scoring-tool|certificates|qa|scan|print|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|pdf|zip|webmanifest)).*)",
+    // `/scan`, `/print` and `/event/` (event staff pages, gated in /api/scan) are excluded for the same reason.
+    "/((?!_next|tools/scoring-tool|certificates|qa|scan|print|event/|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|pdf|zip|webmanifest)).*)",
     "/(api|trpc)(.*)",
   ],
 };

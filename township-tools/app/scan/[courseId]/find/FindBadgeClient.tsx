@@ -1,26 +1,38 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronUp, Delete, Maximize, Minimize, Search, UserPlus, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronUp, Delete, Loader2, LogIn, LogOut, Maximize, Minimize, Search, UserPlus, X } from 'lucide-react';
 import { RegisterForm } from './RegisterForm';
+import { eventKeyFromPage, unlockEvent } from '@/lib/badges/event-access-client';
 
-type Person = { first: string; last: string; place: string; number: number };
+type Person = { id: string; first: string; last: string; place: string; number: number | null; walkin?: number | null };
+// Where they are today, from the server (needs signal).
+type Status = { id: string; name: string; in_at: string | null; out_at: string | null; see_table: string | null };
+type Outcome =
+  | { kind: 'in' | 'out'; name: string; at: string; noCheckIn?: boolean; already?: boolean }
+  | { kind: 'table'; name: string; why: string | null }
+  | { kind: 'error'; text: string };
 type Data = { event: { name: string }; people: Person[]; savedAt: number };
 
 const CLEAR_AFTER_MS = 7_000; // after the last touch or key press
+const CLEAR_PERSON_AFTER_MS = 20_000; // a name picked, waiting for Check in / Check out
+const CLEAR_DONE_AFTER_MS = 6_000; // the "You're checked in" screen
 const REFRESH_EVERY_MS = 3 * 60_000; // pick up late additions
 const MIN_LETTERS = 2;
 const MAX_SHOWN = 6;
 const NAVY = '#1B2E5B';
 // Badge numbers are red, matching the number printed on the badge.
 const RED = '#C1272D';
+const GREEN = '#15803D';
 
-const storeKey = (courseId: string) => `tt_find_${courseId}`;
+const storeKey = (courseId: string) => `tt_find_v2_${courseId}`;
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' });
+const numberLabel = (p: Person) => (p.number != null ? `#${p.number}` : p.walkin != null ? `Walk-in #${p.walkin}` : '');
 
 export function FindBadgeClient({ courseId }: { courseId: string }) {
   const [data, setData] = useState<Data | null>(null);
   const [eventName, setEventName] = useState('');
-  const [phase, setPhase] = useState<'loading' | 'pin' | 'ready' | 'closed' | 'notfound'>('loading');
+  const [phase, setPhase] = useState<'loading' | 'pin' | 'link' | 'ready' | 'closed' | 'notfound'>('loading');
   const [pin, setPin] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -29,6 +41,12 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
   const [kbOpen, setKbOpen] = useState(true);
   // Walk-in self-registration form (instead of the search).
   const [registering, setRegistering] = useState(false);
+  // The person they tapped, their status today, and what happened.
+  const [picked, setPicked] = useState<Person | null>(null);
+  const [status, setStatus] = useState<Status | null>(null);
+  const [statusError, setStatusError] = useState(false);
+  const [acting, setActing] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
 
   // ---------- data ----------
   const fetchList = useCallback(async (): Promise<'ok' | 'pin' | 'offline'> => {
@@ -50,6 +68,8 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
 
   useEffect(() => {
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/scan-sw.js', { scope: '/scan/' }).catch(() => {});
+    // Opened from the event link: keep its key on this tablet, out of the address bar.
+    eventKeyFromPage(courseId);
     (async () => {
       // Last saved list first, so the screen works with no internet.
       try {
@@ -66,7 +86,13 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
         setEventName(info.name || '');
         if (!info.scanning_open) return setPhase('closed');
       } catch {}
-      const r = await fetchList();
+      let r = await fetchList();
+      if (r === 'pin') {
+        // The event link's key opens it when there's no PIN.
+        const u = await unlockEvent(courseId);
+        if (u === 'ok') r = await fetchList();
+        else if (u === 'link') return setPhase('link');
+      }
       if (r === 'ok') setPhase('ready');
       else if (r === 'pin') setPhase('pin');
       else setPhase((p) => (p === 'loading' ? 'pin' : p));
@@ -75,25 +101,21 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
 
   useEffect(() => {
     if (phase !== 'ready') return;
-    const t = setInterval(() => {
-      fetchList().then((r) => r === 'pin' && setPhase('pin'));
+    const t = setInterval(async () => {
+      if ((await fetchList()) !== 'pin') return;
+      if ((await unlockEvent(courseId)) === 'ok') fetchList();
+      else setPhase('pin');
     }, REFRESH_EVERY_MS);
     return () => clearInterval(t);
-  }, [phase, fetchList]);
+  }, [phase, fetchList, courseId]);
 
   const unlock = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setPinError(null);
     try {
-      const res = await fetch(`/api/scan/${courseId}/unlock`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'Could not unlock');
+      const u = await unlockEvent(courseId, pin);
+      if (u !== 'ok') throw new Error(typeof u === 'object' ? u.error : u === 'offline' ? 'No internet connection' : 'Could not unlock');
       setPin('');
       const r = await fetchList();
       if (r !== 'ok') throw new Error('Could not load the list. Check the internet connection.');
@@ -110,9 +132,16 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
   const clearName = useCallback(() => {
     setQ('');
     setKbOpen(true);
+    setPicked(null);
+    setStatus(null);
+    setStatusError(false);
+    setOutcome(null);
   }, []);
   const press = useCallback((key: string) => {
     setKbOpen(true);
+    setPicked(null);
+    setStatus(null);
+    setOutcome(null);
     setQ((cur) => (key === 'back' ? cur.slice(0, -1) : (cur + key).slice(0, 30)));
   }, []);
   // A real keyboard works too (handy for a laptop, and for testing).
@@ -122,17 +151,22 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'Backspace') press('back');
       else if (e.key === 'Escape') clearName();
-      else if (/^[a-zA-Z' -]$/.test(e.key)) press(e.key.toUpperCase());
+      else if (/^[a-zA-Z0-9' -]$/.test(e.key)) press(e.key.toUpperCase());
       else return;
       e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [phase, registering, press, clearName]);
+  const waitMs = outcome ? CLEAR_DONE_AFTER_MS : picked ? CLEAR_PERSON_AFTER_MS : CLEAR_AFTER_MS;
   const poke = useCallback(() => {
     if (clearTimer.current) clearTimeout(clearTimer.current);
-    clearTimer.current = setTimeout(clearName, CLEAR_AFTER_MS);
-  }, [clearName]);
+    clearTimer.current = setTimeout(clearName, waitMs);
+  }, [clearName, waitMs]);
+  // Start the countdown when the screen changes too (e.g. right after checking in).
+  useEffect(() => {
+    if (phase === 'ready' && !registering && (picked || outcome)) poke();
+  }, [phase, registering, picked, outcome, poke]);
   useEffect(() => {
     if (phase !== 'ready' || registering) return;
     const events = ['pointerdown', 'keydown', 'input', 'touchstart'] as const;
@@ -146,7 +180,10 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
   // ---------- search ----------
   const term = q.trim().toLowerCase().replace(/\s+/g, ' ');
   const matches = useMemo(() => {
-    if (!data || term.replace(/[^a-z]/g, '').length < MIN_LETTERS) return [];
+    if (!data) return [];
+    // Their badge number.
+    if (/^\d+$/.test(term)) return data.people.filter((p) => p.number === Number(term));
+    if (term.replace(/[^a-z]/g, '').length < MIN_LETTERS) return [];
     const hits = data.people.filter((p) => {
       const first = p.first.toLowerCase();
       const last = p.last.toLowerCase();
@@ -164,6 +201,47 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
     const t = setTimeout(() => setKbOpen(false), matches.length === 1 ? 1200 : 2000);
     return () => clearTimeout(t);
   }, [matches.length, term]);
+
+  // One match: that's them.
+  const only = matches.length === 1 ? matches[0] : null;
+  const current = picked || only;
+  // Their status today (check in or check out?).
+  useEffect(() => {
+    if (!current || outcome) return;
+    let stop = false;
+    setStatus(null);
+    setStatusError(false);
+    fetch(`/api/scan/${courseId}/self?id=${encodeURIComponent(current.id)}`, { cache: 'no-store', credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((j: Status) => !stop && setStatus(j))
+      .catch(() => !stop && setStatusError(true));
+    return () => {
+      stop = true;
+    };
+  }, [current, outcome, courseId]);
+
+  const act = async (direction: 'in' | 'out') => {
+    if (!current || acting) return;
+    setActing(true);
+    try {
+      const res = await fetch(`/api/scan/${courseId}/self`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: current.id, direction }),
+      });
+      const j = await res.json().catch(() => ({}));
+      const name = current.first;
+      if (!res.ok) setOutcome({ kind: 'error', text: j.error || 'That didn’t work. Please see the Registration Table.' });
+      else if (j.see_table) setOutcome({ kind: 'table', name, why: j.see_table });
+      else setOutcome({ kind: direction, name, at: j.at, noCheckIn: !!j.no_check_in, already: !!j.already });
+      setKbOpen(false);
+    } catch {
+      setOutcome({ kind: 'error', text: 'No internet connection. Please see the Registration Table.' });
+    } finally {
+      setActing(false);
+    }
+  };
 
   // Full screen on the tablet, and a clear way back out of it.
   const [isFull, setIsFull] = useState(false);
@@ -194,7 +272,14 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
   if (phase === 'closed') {
     return (
       <Frame>
-        <p className="text-3xl text-center py-24">Badge lookup isn&apos;t open for this event.</p>
+        <p className="text-3xl text-center py-24">Check-in isn&apos;t open for this event.</p>
+      </Frame>
+    );
+  }
+  if (phase === 'link') {
+    return (
+      <Frame>
+        <p className="text-3xl text-center py-24">Staff: open this screen from the event link ITA sent you.</p>
       </Frame>
     );
   }
@@ -203,10 +288,10 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
       <Frame>
         <form onSubmit={unlock} className="max-w-md mx-auto py-16 space-y-4">
           <h1 className="text-2xl font-bold" style={{ color: NAVY }}>
-            Set up the badge lookup screen
+            Set up the self check-in screen
           </h1>
           <p className="text-gray-600">{eventName}</p>
-          <p className="text-gray-600">Staff: enter the event PIN (the same one the scanners use).</p>
+          <p className="text-gray-600">Staff: enter the event PIN.</p>
           <input
             type="password"
             inputMode="numeric"
@@ -218,7 +303,7 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
           />
           {pinError && <p className="text-red-600">{pinError}</p>}
           <button type="submit" disabled={busy || pin.length < 4} className="w-full py-4 text-xl font-bold text-white rounded-xl disabled:opacity-50" style={{ background: NAVY }}>
-            {busy ? 'Opening…' : 'Open lookup screen'}
+            {busy ? 'Opening…' : 'Open check-in screen'}
           </button>
         </form>
       </Frame>
@@ -226,6 +311,7 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
   }
 
   const name = data?.event.name || eventName;
+  const typed = term.replace(/[^a-z0-9]/g, '').length >= (/^\d+$/.test(term) ? 1 : MIN_LETTERS);
   return (
     <div className="h-[100dvh] flex flex-col bg-gray-50 text-gray-900 overflow-hidden">
       {/* Compact header so the search and results stay above the on-screen keyboard. */}
@@ -250,7 +336,7 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
             className="absolute left-4 top-1/2 -translate-y-1/2 flex items-center gap-2 px-5 py-3.5 rounded-2xl bg-white text-xl font-bold shadow-lg active:scale-95 transition-transform"
             style={{ color: NAVY }}
           >
-            <ArrowLeft className="w-7 h-7" /> Back to find badge number
+            <ArrowLeft className="w-7 h-7" /> Back to check-in
           </button>
         )}
         {/* Logo, title and event name together in the middle of the banner. */}
@@ -259,7 +345,7 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
           <img src="/badges/ita-logo.png" alt="ITA" className="h-12 w-12 flex-shrink-0 rounded-full bg-white object-contain" />
           <div className="min-w-0">
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-wide leading-none whitespace-nowrap">
-              {registering ? 'REGISTER' : 'FIND MY BADGE NUMBER'}
+              {registering ? 'REGISTER' : 'CHECK IN · CHECK OUT'}
             </h1>
             {name && <div className="text-base opacity-80 truncate mt-1">{name}</div>}
           </div>
@@ -292,7 +378,7 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
           {/* Looks like a search box but isn't a text field, so the tablet's keyboard never opens. */}
           <div
             role="textbox"
-            aria-label="Your last name"
+            aria-label="Your last name or badge number"
             onClick={() => setKbOpen(true)}
             className="relative flex-1 flex items-center pl-20 pr-4 py-4 bg-white border-4 rounded-2xl cursor-text"
             style={{ borderColor: NAVY }}
@@ -301,7 +387,7 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
             {q ? (
               <span className="text-4xl font-semibold tracking-wide whitespace-pre">{q}</span>
             ) : (
-              <span className="text-4xl font-semibold text-gray-400">Type your last name</span>
+              <span className="text-3xl sm:text-4xl font-semibold text-gray-400">Last name or badge number</span>
             )}
             {kbOpen && <span className="ml-0.5 w-[3px] h-10 animate-pulse" style={{ background: NAVY }} />}
           </div>
@@ -309,46 +395,67 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
             type="button"
             onClick={clearName}
             className="flex items-center gap-2 px-7 text-2xl font-bold text-white rounded-2xl active:scale-95 transition-transform"
-            style={{ background: '#C1272D' }}
+            style={{ background: RED }}
           >
-            <X className="w-8 h-8" /> Clear Name
+            <X className="w-8 h-8" /> Clear
           </button>
         </div>
       </div>
 
       <main className="flex-1 min-h-0 overflow-y-auto px-6 py-4">
-        {term.replace(/[^a-z]/g, '').length < MIN_LETTERS ? null : matches.length === 0 ? (
-          <NotFound />
-        ) : matches.length === 1 ? (
-          <BigResult p={matches[0]} />
+        {outcome ? (
+          <Done outcome={outcome} onClose={clearName} />
+        ) : current ? (
+          <PersonCard
+            p={current}
+            status={status}
+            statusError={statusError}
+            acting={acting}
+            onAct={act}
+            onBack={matches.length > 1 ? () => setPicked(null) : undefined}
+          />
+        ) : !typed ? (
+          <Welcome />
+        ) : matches.length === 0 ? (
+          <NotFound byNumber={/^\d+$/.test(term)} />
         ) : (
           <>
+            <p className="text-3xl font-bold text-center mb-4" style={{ color: NAVY }}>
+              Tap your name
+            </p>
             <div className={`grid gap-4 ${matches.length <= 4 ? 'grid-cols-2' : 'grid-cols-2 lg:grid-cols-3'}`}>
-              {matches.slice(0, MAX_SHOWN).map((p, i) => (
-                <div key={`${p.number}-${i}`} className="bg-white rounded-2xl border-2 border-gray-200 p-5 flex items-center gap-4">
+              {matches.slice(0, MAX_SHOWN).map((p) => (
+                <button
+                  type="button"
+                  key={p.id}
+                  onClick={() => {
+                    setPicked(p);
+                    setKbOpen(false);
+                  }}
+                  className="text-left bg-white rounded-2xl border-2 border-gray-200 p-5 flex items-center gap-4 active:scale-[0.98] active:border-[#1B2E5B] transition"
+                >
                   <div className="flex-1 min-w-0">
                     <div className={`font-bold leading-tight ${matches.length <= 4 ? 'text-3xl' : 'text-2xl'}`}>
                       {p.first} {p.last}
                     </div>
                     {p.place && <div className={`text-gray-600 leading-snug ${matches.length <= 4 ? 'text-xl' : 'text-lg'}`}>{p.place}</div>}
                   </div>
-                  <div className={`font-extrabold leading-none flex-shrink-0 ${matches.length <= 4 ? 'text-7xl' : 'text-6xl'}`} style={{ color: RED }}>
-                    #{p.number}
+                  <div className={`font-extrabold leading-none flex-shrink-0 ${p.number != null ? (matches.length <= 4 ? 'text-6xl' : 'text-5xl') : 'text-2xl'}`} style={{ color: RED }}>
+                    {numberLabel(p)}
                   </div>
-                </div>
+                </button>
               ))}
             </div>
             {matches.length > MAX_SHOWN && (
               <p className="text-xl text-gray-500 text-center mt-4">More names match. Keep typing your last name.</p>
             )}
-            <Instruction />
           </>
         )}
       </main>
 
-      {kbOpen ? (
+      {kbOpen && !outcome ? (
         <LetterKeyboard onKey={press} />
-      ) : (
+      ) : !outcome ? (
         <button
           type="button"
           onClick={() => setKbOpen(true)}
@@ -357,14 +464,14 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
         >
           <ChevronUp className="w-7 h-7" /> Show keyboard
         </button>
-      )}
+      ) : null}
       </>
       )}
     </div>
   );
 }
 
-const ROWS = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
+const ROWS = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
 
 /** Big letters-only keyboard. Keys react on touch-down so fast typing works. */
 function LetterKeyboard({ onKey }: { onKey: (key: string) => void }) {
@@ -374,17 +481,17 @@ function LetterKeyboard({ onKey }: { onKey: (key: string) => void }) {
   };
   const keyCls =
     'flex items-center justify-center rounded-xl bg-white border-b-4 border-gray-300 font-bold text-gray-900 shadow-sm active:bg-gray-200 active:border-b-2 active:translate-y-[2px] select-none';
-  const h = 'h-[clamp(3.25rem,8.5vh,5rem)]';
+  const h = 'h-[clamp(2.75rem,7vh,4.5rem)]';
   return (
     <div className="flex-shrink-0 bg-gray-200 px-3 pt-3 pb-4 space-y-2" style={{ touchAction: 'manipulation' }}>
       {ROWS.map((row, i) => (
-        <div key={row} className="flex gap-2 justify-center" style={{ paddingLeft: `${i * 3}%`, paddingRight: `${i * 3}%` }}>
+        <div key={row} className="flex gap-2 justify-center" style={{ paddingLeft: `${Math.max(0, i - 1) * 3}%`, paddingRight: `${Math.max(0, i - 1) * 3}%` }}>
           {row.split('').map((k) => (
             <button key={k} type="button" onPointerDown={tap(k)} className={`${keyCls} ${h} flex-1 max-w-[7rem] text-[clamp(1.5rem,3.6vh,2.25rem)]`}>
               {k}
             </button>
           ))}
-          {i === 2 && (
+          {i === 3 && (
             <button type="button" onPointerDown={tap('back')} aria-label="Delete" className={`${keyCls} ${h} flex-[2.2] max-w-[14rem] bg-gray-100 gap-2 text-[clamp(1.25rem,3vh,1.875rem)]`}>
               <Delete className="w-8 h-8 flex-shrink-0" /> Delete
             </button>
@@ -406,7 +513,24 @@ function LetterKeyboard({ onKey }: { onKey: (key: string) => void }) {
   );
 }
 
-function BigResult({ p }: { p: Person }) {
+/** The person they picked: their badge number and one big Check in / Check out button. */
+function PersonCard({
+  p,
+  status,
+  statusError,
+  acting,
+  onAct,
+  onBack,
+}: {
+  p: Person;
+  status: Status | null;
+  statusError: boolean;
+  acting: boolean;
+  onAct: (direction: 'in' | 'out') => void;
+  onBack?: () => void;
+}) {
+  const isIn = !!status?.in_at && !status?.out_at;
+  const bigBtn = 'w-full flex items-center justify-center gap-4 py-7 rounded-3xl text-5xl font-extrabold text-white shadow-lg active:scale-[0.98] transition-transform disabled:opacity-60';
   return (
     <div className="bg-white rounded-3xl border-4 p-6 sm:p-8" style={{ borderColor: NAVY }}>
       <div className="flex flex-col sm:flex-row items-center gap-6">
@@ -417,34 +541,114 @@ function BigResult({ p }: { p: Person }) {
           {p.place && <div className="text-3xl text-gray-600 mt-2">{p.place}</div>}
         </div>
         <div className="text-center flex-shrink-0">
-          <div className="text-2xl font-bold tracking-widest text-gray-500">YOUR BADGE</div>
-          <div className="font-extrabold leading-none" style={{ color: RED, fontSize: 'clamp(6rem, 18vw, 13rem)' }}>
-            #{p.number}
+          <div className="text-2xl font-bold tracking-widest text-gray-500">{p.number != null ? 'YOUR BADGE' : 'WALK-IN'}</div>
+          <div className="font-extrabold leading-none" style={{ color: RED, fontSize: 'clamp(5rem, 14vw, 10rem)' }}>
+            #{p.number ?? p.walkin}
           </div>
         </div>
       </div>
-      <Instruction />
+
+      <div className="mt-6">
+        {statusError ? (
+          <p className="text-3xl text-center font-bold text-amber-700">No internet connection. Please see the Registration Table.</p>
+        ) : !status ? (
+          <p className="text-3xl text-center text-gray-500 flex items-center justify-center gap-3 py-7">
+            <Loader2 className="w-9 h-9 animate-spin" /> One moment…
+          </p>
+        ) : isIn ? (
+          <>
+            <p className="text-2xl text-center text-gray-600 mb-3">Checked in today at {timeOf(status.in_at!)}</p>
+            <button type="button" disabled={acting} onClick={() => onAct('out')} className={bigBtn} style={{ background: RED }}>
+              {acting ? <Loader2 className="w-12 h-12 animate-spin" /> : <LogOut className="w-12 h-12" />} Check out
+            </button>
+          </>
+        ) : status.see_table ? (
+          <TableNotice why={status.see_table} />
+        ) : (
+          <>
+            {status.out_at && <p className="text-2xl text-center text-gray-600 mb-3">Checked out today at {timeOf(status.out_at)}</p>}
+            <button type="button" disabled={acting} onClick={() => onAct('in')} className={bigBtn} style={{ background: GREEN }}>
+              {acting ? <Loader2 className="w-12 h-12 animate-spin" /> : <LogIn className="w-12 h-12" />} {status.out_at ? 'Check in again' : 'Check in'}
+            </button>
+          </>
+        )}
+      </div>
+      {onBack && (
+        <button type="button" onClick={onBack} className="mt-5 mx-auto flex items-center gap-2 text-2xl font-semibold text-gray-500">
+          <ArrowLeft className="w-7 h-7" /> Not me
+        </button>
+      )}
+    </div>
+  );
+}
+
+function TableNotice({ why }: { why: string | null }) {
+  return (
+    <div className="rounded-3xl bg-amber-50 border-4 border-amber-300 p-6 text-center">
+      <AlertTriangle className="w-14 h-14 mx-auto text-amber-600" />
+      <p className="text-4xl font-extrabold mt-2" style={{ color: NAVY }}>
+        Please see the Registration Table
+      </p>
+      <p className="text-2xl text-gray-700 mt-2">
+        {why === 'payment' ? 'to finish checking in. There is a payment to take care of.' : 'to finish checking in.'}
+      </p>
+    </div>
+  );
+}
+
+/** After Check in / Check out. Clears by itself after a few seconds. */
+function Done({ outcome, onClose }: { outcome: Outcome; onClose: () => void }) {
+  if (outcome.kind === 'table') return <TableNotice why={outcome.why} />;
+  if (outcome.kind === 'error') {
+    return (
+      <div className="rounded-3xl bg-amber-50 border-4 border-amber-300 p-8 text-center">
+        <AlertTriangle className="w-14 h-14 mx-auto text-amber-600" />
+        <p className="text-3xl font-bold mt-2">{outcome.text}</p>
+      </div>
+    );
+  }
+  const isIn = outcome.kind === 'in';
+  return (
+    <button type="button" onClick={onClose} className="w-full rounded-3xl border-4 p-8 text-center bg-white" style={{ borderColor: isIn ? GREEN : NAVY }}>
+      <CheckCircle2 className="w-24 h-24 mx-auto" style={{ color: isIn ? GREEN : NAVY }} />
+      <p className="text-5xl font-extrabold mt-3" style={{ color: NAVY }}>
+        {isIn ? (outcome.already ? `You're already checked in, ${outcome.name}` : `You're checked in, ${outcome.name}!`) : `You're checked out, ${outcome.name}.`}
+      </p>
+      <p className="text-4xl text-gray-700 mt-3">
+        {isIn ? (outcome.already ? `Since ${timeOf(outcome.at)}` : timeOf(outcome.at)) : `${timeOf(outcome.at)}. Thank you for coming!`}
+      </p>
+      {outcome.noCheckIn && (
+        <p className="text-2xl font-semibold text-amber-700 mt-4">
+          We don&apos;t have your check-in today. Please stop by the Registration Table so your hours count.
+        </p>
+      )}
+      {isIn && !outcome.already && <p className="text-3xl font-bold mt-4" style={{ color: NAVY }}>Pick up your badge and remember to check out when you leave.</p>}
+    </button>
+  );
+}
+
+function Welcome() {
+  return (
+    <div className="text-center pt-4">
+      <p className="text-4xl font-extrabold" style={{ color: NAVY }}>
+        Type your last name or badge number
+      </p>
+      <p className="text-3xl text-gray-600 mt-3">to check in or check out.</p>
     </div>
   );
 }
 
 /** No match: send them to the desk to sign up. */
-function NotFound() {
+function NotFound({ byNumber }: { byNumber?: boolean }) {
   return (
     <div className="text-center pt-6">
       <p className="text-4xl font-bold" style={{ color: NAVY }}>
-        Can&apos;t find your name?
+        {byNumber ? 'No badge with that number.' : <>Can&apos;t find your name?</>}
       </p>
-      <p className="text-3xl text-gray-700 mt-3">Please go to the Registration Table to sign up.</p>
+      <p className="text-3xl text-gray-700 mt-3">
+        {byNumber ? 'Try your last name, or ' : 'Please '}go to the Registration Table{byNumber ? '.' : ' to sign up.'}
+      </p>
     </div>
-  );
-}
-
-function Instruction() {
-  return (
-    <p className="text-4xl sm:text-5xl mt-6 font-extrabold text-center" style={{ color: NAVY }}>
-      Get your badge &amp; scan to check in
-    </p>
   );
 }
 
@@ -452,7 +656,7 @@ function Frame({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-[100dvh] bg-gray-50 text-gray-900">
       <header className="px-6 py-4 text-white" style={{ background: NAVY }}>
-        <h1 className="text-3xl font-extrabold tracking-wide">FIND MY BADGE NUMBER</h1>
+        <h1 className="text-3xl font-extrabold tracking-wide">CHECK IN · CHECK OUT</h1>
       </header>
       <div className="px-6">{children}</div>
     </div>

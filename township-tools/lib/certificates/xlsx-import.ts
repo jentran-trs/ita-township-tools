@@ -13,6 +13,8 @@ export type AttendeeRow = {
   balance_due: number | null;
   township: string | null;
   county: string | null;
+  // AMO "Attendee ID": links a person in the attendee list to the Financial Report.
+  attendee_id: string | null;
   // Diagnostic
   row_number: number;
   issues: string[];
@@ -28,6 +30,10 @@ type ColumnIndex = {
   township: number;
   county: number;
   organization: number;
+  activities: number;
+  attendee_id: number;
+  status: number;
+  county_question: number;
 };
 
 const HEADER_ALIASES: Record<keyof ColumnIndex, string[]> = {
@@ -46,6 +52,13 @@ const HEADER_ALIASES: Record<keyof ColumnIndex, string[]> = {
   // e.g. "Pleasant Township, Steuben County". Used only when there are no
   // dedicated township/county columns.
   organization: ['organization', 'org'],
+  // Raw AMO attendee list: what they registered for gives the registrant type.
+  activities: ['activities', 'activity'],
+  attendee_id: ['attendeeid'],
+  // AMO registration Status (Registered / Cancelled).
+  status: ['status'],
+  // AMO custom question "Which county are you from?" (matched below, not by alias).
+  county_question: [],
 };
 
 function normalizeHeader(h: string): string {
@@ -68,10 +81,17 @@ function valueToString(v: any): string {
 }
 
 function findColumns(headerCells: any[]): { index: ColumnIndex; missing: string[] } {
-  const idx: ColumnIndex = { first: -1, last: -1, email: -1, title: -1, registrant_type: -1, balance_due: -1, township: -1, county: -1, organization: -1 };
+  const idx: ColumnIndex = {
+    first: -1, last: -1, email: -1, title: -1, registrant_type: -1, balance_due: -1, township: -1, county: -1, organization: -1,
+    activities: -1, attendee_id: -1, status: -1, county_question: -1,
+  };
   for (let c = 0; c < headerCells.length; c++) {
     const norm = normalizeHeader(valueToString(headerCells[c]));
     if (!norm) continue;
+    if (idx.county_question === -1 && norm.includes('whichcounty')) {
+      idx.county_question = c;
+      continue;
+    }
     for (const key of Object.keys(HEADER_ALIASES) as (keyof ColumnIndex)[]) {
       if (idx[key] !== -1) continue;
       if (HEADER_ALIASES[key].includes(norm)) {
@@ -148,7 +168,7 @@ export async function parseAttendeeFile(buffer: Buffer, filename: string): Promi
   const headers = new Set((raw[headerRow] || []).map((c) => normalizeHeader(valueToString(c))));
   const info: AttendeeFileInfo = {
     hasTitle: index.title >= 0,
-    hasRegistrantType: index.registrant_type >= 0,
+    hasRegistrantType: index.registrant_type >= 0 || index.activities >= 0,
     hasPlace: index.township >= 0 || index.county >= 0 || index.organization >= 0,
     hasBalance: index.balance_due >= 0,
     financialReport: headers.has('paid') && (headers.has('netcost') || headers.has('fees')) && index.balance_due >= 0,
@@ -170,8 +190,10 @@ export async function parseAttendeeFile(buffer: Buffer, filename: string): Promi
     const email = valueToString(r[index.email]);
     const title = index.title >= 0 ? valueToString(r[index.title]) : '';
     const rawType = index.registrant_type >= 0 ? valueToString(r[index.registrant_type]) : '';
-    // A plain "Staff" in the AMO file is township staff (ITA's own staff are "ITA Staff").
-    const registrantType = rawType;
+    // No Registrant Type column (the AMO attendee list as exported): use what they registered for.
+    const registrantType = rawType || (index.activities >= 0 ? typeFromActivities(valueToString(r[index.activities])) : '');
+    const attendeeId = index.attendee_id >= 0 ? valueToString(r[index.attendee_id]).replace(/\.0+$/, '') : '';
+    const amoStatus = index.status >= 0 ? valueToString(r[index.status]) : '';
     const balanceDue = index.balance_due >= 0 ? parseMoney(r[index.balance_due]) : null;
     let township = index.township >= 0 ? valueToString(r[index.township]) : '';
     let county = index.county >= 0 ? valueToString(r[index.county]) : '';
@@ -180,7 +202,11 @@ export async function parseAttendeeFile(buffer: Buffer, filename: string): Promi
     // "Organization" column like "Pleasant Township, Steuben County".
     let organization = '';
     if (!township && !county && index.organization >= 0) {
-      const org = valueToString(r[index.organization]);
+      // AMO's free-text Organization often ends with the office: "Otter Creek Township Trustee",
+      // "Veale Township Trustee Office". Drop that so the township is found.
+      const org = valueToString(r[index.organization])
+        .replace(/\s+(trustee'?s?\s*(office|elect)?|trustee\s*-\s*elect|elect|office)\s*$/i, '')
+        .trim();
       // Only "X Township" / "Y County" parts are a place; anything else
       // ("Indiana Township Association", "Township Software Co.") is an organization.
       const isPlace = org.split(',').some((part) => /\b(township|twp\.?|county)\s*$/i.test(part.trim()));
@@ -192,6 +218,13 @@ export async function parseAttendeeFile(buffer: Buffer, filename: string): Promi
       }
     }
 
+    // "Which county are you from?" when the Organization didn't say.
+    if (!county && index.county_question >= 0) {
+      const answer = valueToString(r[index.county_question]).replace(/\s+county\s*$/i, '').trim().toLowerCase().replace(/[^a-z]/g, '');
+      const match = INDIANA_COUNTY_NAMES.find((c) => c.toLowerCase().replace(/[^a-z]/g, '') === answer);
+      if (match) county = match;
+    }
+
     // Skip wholly empty rows
     if (!first && !last && !email) continue;
 
@@ -200,6 +233,7 @@ export async function parseAttendeeFile(buffer: Buffer, filename: string): Promi
     if (!last) issues.push('Missing last name');
     if (!email) issues.push('Missing email');
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) issues.push('Invalid email format');
+    if (/cancel/i.test(amoStatus)) issues.push('Cancelled in AMO');
 
     out.push({
       first,
@@ -213,6 +247,7 @@ export async function parseAttendeeFile(buffer: Buffer, filename: string): Promi
       // word "Township" when displaying.
       township: stripTownshipSuffix(township) || null,
       county: stripCountySuffix(county) || null,
+      attendee_id: attendeeId || null,
       row_number: rowNumber,
       issues,
     });
@@ -220,6 +255,51 @@ export async function parseAttendeeFile(buffer: Buffer, filename: string): Promi
 
   return { rows: out, info };
 }
+
+/**
+ * Registrant type from AMO's Activities column (everything they signed up for,
+ * comma-separated). Speaker wins over sponsor/vendor (a sponsor who also
+ * presents is a speaker).
+ */
+export function typeFromActivities(activities: string): string {
+  const a = activities.toLowerCase();
+  if (!a) return '';
+  if (/speaker|presenter/.test(a)) return 'Speaker';
+  if (/resource vendor|exhibitor/.test(a)) return 'Resource Vendor';
+  if (/event support|volunteer/.test(a)) return 'Event Support';
+  if (/ita staff/.test(a)) return 'ITA Staff';
+  if (/sponsor|booth/.test(a)) return 'Sponsor';
+  return 'Attendee';
+}
+
+/**
+ * Put the AMO Financial Report's balances on the attendee list's rows: by
+ * Attendee ID, else by email + first + last. Returns how many matched.
+ */
+export function mergeBalances(people: AttendeeRow[], report: AttendeeRow[]): { matched: number; unmatched: AttendeeRow[] } {
+  const byId = new Map<string, number | null>();
+  const byKey = new Map<string, number | null>();
+  for (const f of report) {
+    if (f.attendee_id) byId.set(f.attendee_id, f.balance_due);
+    byKey.set(recipientKey(f.email, f.first, f.last), f.balance_due);
+  }
+  let matched = 0;
+  const unmatched: AttendeeRow[] = [];
+  for (const p of people) {
+    const key = recipientKey(p.email, p.first, p.last);
+    const hit = p.attendee_id && byId.has(p.attendee_id) ? byId.get(p.attendee_id)! : byKey.has(key) ? byKey.get(key)! : undefined;
+    if (hit === undefined) {
+      unmatched.push(p);
+      continue;
+    }
+    p.balance_due = hit;
+    matched += 1;
+  }
+  return { matched, unmatched };
+}
+
+// Indiana's 92 counties, to read the "Which county are you from?" answers.
+const INDIANA_COUNTY_NAMES = ['Adams', 'Allen', 'Bartholomew', 'Benton', 'Blackford', 'Boone', 'Brown', 'Carroll', 'Cass', 'Clark', 'Clay', 'Clinton', 'Crawford', 'Daviess', 'Dearborn', 'Decatur', 'DeKalb', 'Delaware', 'Dubois', 'Elkhart', 'Fayette', 'Floyd', 'Fountain', 'Franklin', 'Fulton', 'Gibson', 'Grant', 'Greene', 'Hamilton', 'Hancock', 'Harrison', 'Hendricks', 'Henry', 'Howard', 'Huntington', 'Jackson', 'Jasper', 'Jay', 'Jefferson', 'Jennings', 'Johnson', 'Knox', 'Kosciusko', 'LaGrange', 'Lake', 'LaPorte', 'Lawrence', 'Madison', 'Marion', 'Marshall', 'Martin', 'Miami', 'Monroe', 'Montgomery', 'Morgan', 'Newton', 'Noble', 'Ohio', 'Orange', 'Owen', 'Parke', 'Perry', 'Pike', 'Porter', 'Posey', 'Pulaski', 'Putnam', 'Randolph', 'Ripley', 'Rush', 'Scott', 'Shelby', 'Spencer', 'St. Joseph', 'Starke', 'Steuben', 'Sullivan', 'Switzerland', 'Tippecanoe', 'Tipton', 'Union', 'Vanderburgh', 'Vermillion', 'Vigo', 'Wabash', 'Warren', 'Warrick', 'Washington', 'Wayne', 'Wells', 'White', 'Whitley'];
 
 function stripCountySuffix(v: string): string {
   // "Hancock County" → "Hancock"; pass through if no trailing County

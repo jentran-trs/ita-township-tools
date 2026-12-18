@@ -46,7 +46,7 @@ export function setSessionCookie(res: NextResponse, courseId: string, pinVersion
  */
 type CourseResult = { course: any; error?: never } | { course?: never; error: NextResponse };
 
-/** The event, if it exists and has badge check-in turned on with a PIN. */
+/** The event, if it exists and has badge check-in turned on. (The PIN is optional.) */
 export async function loadScanCourse(courseId: string): Promise<CourseResult> {
   const supabase = createServerSupabaseClient();
   const { data: course } = await supabase
@@ -55,8 +55,8 @@ export async function loadScanCourse(courseId: string): Promise<CourseResult> {
     .eq('id', courseId)
     .maybeSingle();
   if (!course) return { error: NextResponse.json({ error: 'Event not found' }, { status: 404 }) };
-  if (!course.badge_checkin_enabled || !course.scanner_pin_hash) {
-    return { error: NextResponse.json({ error: 'Scanning is turned off for this event' }, { status: 409 }) };
+  if (!course.badge_checkin_enabled) {
+    return { error: NextResponse.json({ error: 'Check-in is turned off for this event' }, { status: 409 }) };
   }
   return { course };
 }
@@ -74,6 +74,25 @@ export function isRegisterKey(courseId: string, key: unknown): boolean {
   const a = Buffer.from(key);
   const b = Buffer.from(registerKey(courseId));
   return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+// The one link per event for ITA staff (check-in desk, self check-in tablet,
+// printing). Like the sign-up key it's an HMAC of the course id, so it
+// can't be guessed and doesn't change. With no PIN set, the link alone unlocks
+// the event on that device; with a PIN, the PIN is needed too.
+export function eventKey(courseId: string): string {
+  return sign(`event.${courseId}`).slice(0, 24);
+}
+
+export function isEventKey(courseId: string, key: unknown): boolean {
+  if (typeof key !== 'string' || !key) return false;
+  const a = Buffer.from(key);
+  const b = Buffer.from(eventKey(courseId));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+export function eventUrl(origin: string, courseId: string): string {
+  return `${origin}/event/${courseId}?k=${eventKey(courseId)}`;
 }
 
 export function registerUrl(origin: string, courseId: string): string {

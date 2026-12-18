@@ -5,7 +5,7 @@ import QRCode from 'qrcode';
 
 /**
  * The walk-in sign-up link as a QR code image, for a device unlocked with the
- * event PIN (scanner or Find My Badge Number tablet). The link is kept on the
+ * event link or PIN (check-in desk, self check-in tablet or event page). The link is kept on the
  * device so the QR still shows without signal.
  */
 export function useSignupQr(courseId: string) {

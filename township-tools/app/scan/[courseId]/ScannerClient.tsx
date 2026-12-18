@@ -2509,32 +2509,31 @@ function NameLookup({
                 const open = onlyOne || openId === p.id;
                 return (
                   <li key={p.id} className="py-3">
-                    <div className="flex items-start gap-3">
+                    <div className="flex items-center gap-3">
                       <div className="flex-1 min-w-0">
                         <div className="font-bold text-2xl leading-tight">
                           {p.first_name} {p.last_name}
                         </div>
-                        {p.title && <div className="text-base text-gray-600 leading-snug">{p.title}</div>}
-                        {placeOf(p) && <div className="text-base text-gray-600 leading-snug">{placeOf(p)}</div>}
-                        {extraOrganization(p) && <div className="text-base text-gray-600 leading-snug">{extraOrganization(p)}</div>}
                       </div>
-                      <div className="flex-shrink-0 flex flex-col items-end gap-2">
+                      <div className="flex-shrink-0 flex items-center gap-3">
                         {badgeNumberLabel(p) ? (
-                          <span className={`font-extrabold text-[#C1272D] text-right leading-none ${p.is_walk_in ? 'text-xl' : 'text-4xl'}`}>{badgeNumberLabel(p)}</span>
+                          <span className={`font-extrabold text-[#C1272D] text-right leading-none ${p.is_walk_in ? 'text-lg' : 'text-3xl'}`}>{badgeNumberLabel(p)}</span>
                         ) : p.is_walk_in ? (
-                          <span className="text-xl font-extrabold text-[#1B2E5B] text-right">Walk-in</span>
+                          <span className="text-lg font-extrabold text-[#1B2E5B] text-right">Walk-in</span>
                         ) : null}
                         {!onlyOne && (
                           <button
                             type="button"
                             onClick={() => setOpenId(open ? null : p.id)}
-                            className={`px-5 py-2 rounded-xl text-lg font-bold border-2 border-[#1B2E5B] ${open ? 'bg-white text-[#1B2E5B]' : 'bg-[#1B2E5B] text-white'}`}
+                            className={`px-4 py-2 rounded-xl text-lg font-bold border-2 border-[#1B2E5B] ${open ? 'bg-white text-[#1B2E5B]' : 'bg-[#1B2E5B] text-white'}`}
                           >
                             {open ? 'Hide' : 'View'}
                           </button>
                         )}
                       </div>
                     </div>
+                    {/* Place on one line under the name, full width: township, county (else organization), plus any other organization. */}
+                    {placeOf(p) && <div className="-mt-0.5 text-sm text-gray-600 leading-snug truncate">{[placeOf(p), extraOrganization(p)].filter(Boolean).join(' · ')}</div>}
                     {open && (
                       <>
                         {st && (

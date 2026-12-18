@@ -841,24 +841,7 @@ function ScanScreen({
         </div>
       )}
 
-      {/* Who is scanning: saved with each check-in and payment. Change it when the phone is handed over. */}
-      <div className="px-3 pt-3">
-        <button
-          type="button"
-          onClick={() => {
-            if (window.confirm(`Scanning as ${state.deviceLabel}. Handing the phone to someone else? They'll type their name, and it's saved with each check-in and payment.`))
-              setState((s) => ({ ...s, deviceLabel: '' }));
-          }}
-          className="w-full flex items-center justify-between gap-3 pl-4 pr-2 py-2 bg-white rounded-xl shadow-sm text-left"
-        >
-          <span className="min-w-0 truncate text-xl">
-            Scanning as <strong>{state.deviceLabel}</strong>
-          </span>
-          <span className="shrink-0 px-4 py-1.5 rounded-lg border-2 border-[#1B2E5B] text-[#1B2E5B] text-lg font-bold">Change</span>
-        </button>
-      </div>
-
-      <div className="grid grid-cols-2 gap-1.5 px-3 pt-2 pb-3">
+      <div className="grid grid-cols-2 gap-1.5 p-3">
         <ModeButton active={mode === 'in'} onClick={() => setMode('in')} icon={<LogIn className="w-6 h-6" />} label="Check IN" color="green" />
         <ModeButton active={mode === 'out'} onClick={() => setMode('out')} icon={<LogOut className="w-6 h-6" />} label="Check OUT" color="red" />
       </div>

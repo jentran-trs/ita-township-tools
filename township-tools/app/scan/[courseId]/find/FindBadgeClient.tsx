@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronUp, Delete, Loader2, LogIn, LogOut, Maximize, Minimize, Search, UserPlus, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronRight, ChevronUp, Delete, Loader2, LogIn, LogOut, Maximize, Minimize, Search, UserPlus, X } from 'lucide-react';
 import { RegisterForm } from './RegisterForm';
 import { useSignupQr } from '../signup-qr';
 import { eventKeyFromPage, unlockEvent } from '@/lib/badges/event-access-client';
@@ -447,6 +447,7 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
                   <div className={`font-extrabold leading-none flex-shrink-0 ${p.number != null ? (matches.length <= 4 ? 'text-6xl' : 'text-5xl') : 'text-2xl'}`} style={{ color: RED }}>
                     {numberLabel(p)}
                   </div>
+                  <ChevronRight className={`flex-shrink-0 -mr-2 text-gray-400 ${matches.length <= 4 ? 'w-12 h-12' : 'w-10 h-10'}`} strokeWidth={2.5} />
                 </button>
               ))}
             </div>

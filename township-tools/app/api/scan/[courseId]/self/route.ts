@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase';
 import { requireScanSession } from '@/lib/badges/scan-session';
-import { easternDate, easternTime } from '@/lib/badges/attendance';
+import { easternDate, easternMinutes, easternTime } from '@/lib/badges/attendance';
 import { loadPriorUnpaid } from '@/lib/badges/prior-unpaid';
 
 export const runtime = 'nodejs';
@@ -21,7 +21,21 @@ type Status = {
   in_at: string | null; // first check-in today
   out_at: string | null; // latest check-out today (after the latest check-in)
   see_table: string | null; // why they can't check themselves in
+  checkout_opens: string | null; // e.g. "12:00 PM" while check-out isn't open yet today
 };
+
+// Check-out on the tablet opens this long after the event start time.
+const CHECKOUT_OPENS_AFTER_MIN = 3 * 60;
+
+/** "12:00 PM" while self check-out isn't open yet today; null once it is (or no start time). */
+function checkoutOpens(course: any, now = new Date()): string | null {
+  const m = /^(\d{1,2}):(\d{2})/.exec(course.event_start_time || '');
+  if (!m) return null;
+  const opens = Number(m[1]) * 60 + Number(m[2]) + CHECKOUT_OPENS_AFTER_MIN;
+  if (easternMinutes(now) >= opens) return null;
+  const h = Math.floor(opens / 60) % 24;
+  return `${h % 12 || 12}:${String(opens % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
 
 async function loadPerson(supabase: any, course: any, id: string) {
   const { data: r } = await supabase
@@ -62,6 +76,7 @@ async function statusOf(supabase: any, course: any, r: any): Promise<Status> {
     // Checked out after their latest check-in (back from lunch = checked in again).
     out_at: lastOut && (!lastIn || lastOut > lastIn) ? lastOut : null,
     see_table: seeTable,
+    checkout_opens: checkoutOpens(course),
   };
 }
 
@@ -121,6 +136,14 @@ export async function POST(req: Request, { params }: { params: { courseId: strin
     if (before.in_at && !before.out_at) {
       return NextResponse.json({ ok: true, already: true, at: before.in_at, status: before });
     }
+  }
+
+  if (direction === 'out' && before.checkout_opens) {
+    await logAttempt(supabase, s.course, r, 'out', `${before.name} tried to check out before ${before.checkout_opens}`, 'Self check-in tablet. Nothing saved.', false);
+    return NextResponse.json(
+      { error: `Check-out opens at ${before.checkout_opens}. If you need to leave early, please see the Registration Table.` },
+      { status: 409 }
+    );
   }
 
   const now = new Date();

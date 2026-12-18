@@ -28,6 +28,7 @@ import {
   thisDevice,
 } from '@/lib/badges/scanner-store';
 import { REGISTRANT_TYPES } from '@/lib/badges/badge-type';
+import Overlay from './Overlay';
 import { eventKeyFromPage, unlockEvent } from '@/lib/badges/event-access-client';
 
 type Info = { id: string; name: string; dates: string; times: string | null; scanning_open: boolean; has_pin?: boolean };
@@ -2344,8 +2345,8 @@ function PayerSheet({
 
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
-    <div className="fixed inset-0 z-40 bg-black/40 flex items-end sm:items-center justify-center" onClick={onClose}>
-      <div className="bg-white w-full sm:max-w-md max-h-[90dvh] rounded-t-2xl sm:rounded-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
+    <Overlay onClose={onClose}>
+      <div className="bg-white w-full sm:max-w-md max-h-[92%] rounded-t-2xl sm:rounded-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-4 py-3 border-b">
           <h2 className="font-bold text-lg">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="p-1">
@@ -2354,7 +2355,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
         </div>
         <div className="overflow-y-auto p-4">{children}</div>
       </div>
-    </div>
+    </Overlay>
   );
 }
 

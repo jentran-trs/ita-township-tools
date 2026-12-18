@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from 'react';
+import Overlay from './Overlay';
 import { AlertTriangle, Check, Copy, CreditCard, FileCheck2, Globe, StickyNote, UserCheck, Users, X } from 'lucide-react';
 
 // How someone paid at the door. Only the method is recorded — no check
@@ -72,8 +73,8 @@ export function PaymentSheet({
   const [checkInToo, setCheckInToo] = useState(!!canCheckIn);
   const done = (p: DoorPayment | null) => onDone(p, p ? picked : [], paymentOnly ? !!canCheckIn && checkInToo : undefined);
   return (
-    <div className="fixed inset-0 z-40 bg-black/40 flex items-end sm:items-center justify-center" onClick={onCancel}>
-      <div className="bg-white w-full sm:max-w-md max-h-[92dvh] rounded-t-2xl sm:rounded-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
+    <Overlay onClose={onCancel}>
+      <div className="bg-white w-full sm:max-w-md max-h-[92%] rounded-t-2xl sm:rounded-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between px-4 py-3 border-b">
           <div>
             <div className="text-xs font-bold uppercase tracking-wide text-red-600">
@@ -187,7 +188,7 @@ export function PaymentSheet({
           )}
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }
 
@@ -237,8 +238,8 @@ export function PriorDebtSheet({
 }) {
   const total = debts.reduce((sum, d) => sum + (d.balance_due || 0), 0);
   return (
-    <div className="fixed inset-0 z-40 bg-black/40 flex items-end sm:items-center justify-center" onClick={onCancel}>
-      <div className="bg-white w-full sm:max-w-md max-h-[92dvh] rounded-t-2xl sm:rounded-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
+    <Overlay onClose={onCancel}>
+      <div className="bg-white w-full sm:max-w-md max-h-[92%] rounded-t-2xl sm:rounded-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between px-4 py-3 border-b">
           <div>
             <div className="text-xs font-bold uppercase tracking-wide text-red-600">
@@ -282,7 +283,7 @@ export function PriorDebtSheet({
           )}
         </div>
       </div>
-    </div>
+    </Overlay>
   );
 }
 

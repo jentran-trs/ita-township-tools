@@ -819,6 +819,7 @@ function ScanScreen({
           Refresh
         </button>
         <div className="font-semibold leading-tight truncate pr-20">{event.name}</div>
+        {event.days.length > 0 && <div className="text-sm opacity-80 truncate pr-20">{eventDatesLabel(event.days)}</div>}
         <button type="button" onClick={onSync} className="mt-1 inline-flex items-center gap-1.5 text-xs opacity-90">
           {syncing ? (
             <><RefreshCw className="w-3.5 h-3.5 animate-spin" /> Uploading…</>
@@ -835,8 +836,7 @@ function ScanScreen({
 
       {!isEventDay && (
         <div className="bg-amber-100 text-amber-900 text-sm px-4 py-2">
-          Today isn&apos;t one of this event&apos;s days ({event.days.map((d) => formatCourseDates(d, null, 'short')).join(', ')}). Scans
-          still save, but won&apos;t count toward attendance.
+          Not an event day. Scans won&apos;t count toward attendance.
         </div>
       )}
 
@@ -2363,6 +2363,15 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
  * (to pull the badge from the box) and today's status. Typing records nothing;
  * "Check in"/"Check out" on a row is for someone without their badge.
  */
+/** The event's days for the scanner header: "December 9, 2026", "December 9 – 10, 2026", or "Dec 9, Dec 11, 2026" when not back to back. */
+function eventDatesLabel(days: string[]): string {
+  const d = [...days].sort();
+  const oneDay = 86_400_000;
+  const back2back = d.every((x, i) => i === 0 || Date.parse(x) - Date.parse(d[i - 1]) === oneDay);
+  if (back2back) return formatCourseDates(d[0], d.length > 1 ? d[d.length - 1] : null);
+  return d.map((x) => formatCourseDates(x, null, 'short')).join(', ');
+}
+
 /** "Clay Township, Boone County", else the organization. */
 function placeOf(p: RosterPerson): string | null {
   return [townshipLabel(p.township), p.county ? `${p.county} County` : null].filter(Boolean).join(', ') || p.organization || null;

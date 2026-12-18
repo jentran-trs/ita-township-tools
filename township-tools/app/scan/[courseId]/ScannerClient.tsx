@@ -2496,6 +2496,18 @@ function NameLookup({
                       >
                         {mode === 'in' ? 'Check in without badge' : 'Check out without badge'}
                       </button>
+                      {!p.is_walk_in && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSubstitute(p);
+                            setQ('');
+                          }}
+                          className={action}
+                        >
+                          Someone else is attending
+                        </button>
+                      )}
                       {owes && (
                         <button type="button" onClick={() => onPay(p)} className={action}>
                           Record payment
@@ -2533,18 +2545,6 @@ function NameLookup({
                         <AlertTriangle className="w-5 h-5" />
                         {p.ask_note ? 'Asked? Add their answer' : 'Add question to ask'}
                       </button>
-                      {!p.is_walk_in && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSubstitute(p);
-                            setQ('');
-                          }}
-                          className={action}
-                        >
-                          Someone else is attending
-                        </button>
-                      )}
                     </div>
                   </li>
                 );

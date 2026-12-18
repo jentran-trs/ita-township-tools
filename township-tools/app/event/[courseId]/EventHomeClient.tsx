@@ -55,7 +55,7 @@ export function EventHomeClient({ courseId }: { courseId: string }) {
       href: `/scan/${courseId}/find`,
       icon: <Tablet className="w-8 h-8" />,
       title: 'Self check-in kiosk',
-      text: 'On a tablet at the door: attendees check themselves in and out, or register.',
+      text: 'Attendees check themselves in and out, or register.',
     },
     {
       href: `/scan/${courseId}`,

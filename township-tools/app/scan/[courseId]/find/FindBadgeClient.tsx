@@ -440,18 +440,22 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
                     setPicked(p);
                     setKbOpen(false);
                   }}
-                  className="text-left bg-white rounded-2xl border-2 border-gray-200 p-5 flex items-center gap-4 active:scale-[0.98] active:border-[#1B2E5B] transition"
+                  className="text-left bg-white rounded-2xl border-2 border-gray-200 p-5 flex flex-col gap-4 active:scale-[0.98] active:border-[#1B2E5B] transition"
                 >
-                  <div className="flex-1 min-w-0">
+                  <div className="min-w-0">
                     <div className={`font-bold leading-tight ${matches.length <= 4 ? 'text-3xl' : 'text-2xl'}`}>
                       {p.first} {p.last}
                     </div>
                     {p.place && <div className={`text-gray-600 leading-snug ${matches.length <= 4 ? 'text-xl' : 'text-lg'}`}>{p.place}</div>}
                   </div>
-                  <div className={`font-extrabold leading-none flex-shrink-0 ${p.number != null ? (matches.length <= 4 ? 'text-6xl' : 'text-5xl') : 'text-2xl'}`} style={{ color: RED }}>
-                    {numberLabel(p)}
-                  </div>
-                  <ChevronRight className={`flex-shrink-0 -mr-2 text-gray-400 ${matches.length <= 4 ? 'w-12 h-12' : 'w-10 h-10'}`} strokeWidth={2.5} />
+                  {/* Looks like a button so it's clear the card is tapped. The badge number
+                      only shows once they've checked in, so the desk knows they did. */}
+                  <span
+                    className={`mt-auto flex items-center justify-center gap-2 rounded-xl py-3 px-3 font-bold text-white text-center ${matches.length <= 4 ? 'text-2xl' : 'text-xl'}`}
+                    style={{ background: NAVY }}
+                  >
+                    View badge number &amp; check in <ChevronRight className="w-7 h-7 flex-shrink-0" strokeWidth={2.5} />
+                  </span>
                 </button>
               ))}
             </div>
@@ -522,7 +526,8 @@ function LetterKeyboard({ onKey }: { onKey: (key: string) => void }) {
   );
 }
 
-/** The person they picked: their badge number and one big Check in / Check out button. */
+/** The person they picked and one big Check in / Check out button. Their badge number
+ *  shows after they check in (Done), so nobody gets a number without checking in. */
 function PersonCard({
   p,
   status,
@@ -548,12 +553,6 @@ function PersonCard({
             {p.first} {p.last}
           </div>
           {p.place && <div className="text-3xl text-gray-600 mt-2">{p.place}</div>}
-        </div>
-        <div className="text-center flex-shrink-0">
-          <div className="text-2xl font-bold tracking-widest text-gray-500">{p.number != null ? 'YOUR BADGE' : 'WALK-IN'}</div>
-          <div className="font-extrabold leading-none" style={{ color: RED, fontSize: 'clamp(5rem, 14vw, 10rem)' }}>
-            #{p.number ?? p.walkin}
-          </div>
         </div>
       </div>
 

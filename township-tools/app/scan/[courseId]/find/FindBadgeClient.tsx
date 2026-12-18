@@ -537,7 +537,7 @@ function PersonCard({
   const isIn = !!status?.in_at && !status?.out_at;
   const bigBtn = 'w-full flex items-center justify-center gap-4 py-7 rounded-3xl text-5xl font-extrabold text-white shadow-lg active:scale-[0.98] transition-transform disabled:opacity-60';
   return (
-    <div className="bg-white rounded-3xl border-4 p-6 sm:p-8" style={{ borderColor: NAVY }}>
+    <div className="bg-white rounded-3xl border-4 p-6 sm:p-7" style={{ borderColor: NAVY }}>
       <div className="flex flex-col sm:flex-row items-center gap-6">
         <div className="flex-1 min-w-0 text-center sm:text-left">
           <div className="text-5xl font-extrabold leading-tight">
@@ -553,7 +553,7 @@ function PersonCard({
         </div>
       </div>
 
-      <div className="mt-6">
+      <div className="mt-4">
         {statusError ? (
           <p className="text-3xl text-center font-bold text-amber-700">No internet connection. Please see the Registration Table.</p>
         ) : !status ? (
@@ -579,8 +579,13 @@ function PersonCard({
         )}
       </div>
       {onBack && (
-        <button type="button" onClick={onBack} className="mt-5 mx-auto flex items-center gap-2 text-2xl font-semibold text-gray-500">
-          <ArrowLeft className="w-7 h-7" /> Not me
+        <button
+          type="button"
+          onClick={onBack}
+          className="mt-4 mx-auto flex items-center gap-2 px-8 py-3 rounded-2xl border-[3px] bg-white text-2xl font-bold active:scale-95 transition-transform"
+          style={{ borderColor: NAVY, color: NAVY }}
+        >
+          <ArrowLeft className="w-7 h-7" /> Not me? Pick another name
         </button>
       )}
     </div>

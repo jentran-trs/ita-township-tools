@@ -348,13 +348,17 @@ export function BadgesClient({
 
       {tab === 'setup' && (
         <div className="space-y-4">
-          <div className="grid lg:grid-cols-2 gap-4 items-start">
-            <SettingsCard course={course} onSaved={load} />
+          {/* Left: settings, links, badges printed. Right: Sponsors, as tall as the
+              left column on wide screens (its sponsor list scrolls inside). */}
+          <div className="grid lg:grid-cols-2 gap-4 items-start lg:items-stretch">
             <div className="flex flex-col gap-4">
+              <SettingsCard course={course} onSaved={load} />
               {enabled && <ScannerLink courseId={course.id} eventName={course.name} hasPin={course.has_pin} />}
               {enabled && hasPeople && (
                 <BadgesPrintedLine courseId={courseId} registrants={registrants} onShowUnprinted={() => goAttendance('unprinted')} />
               )}
+            </div>
+            <div className="lg:relative">
               {enabled && <SponsorsCard course={course} onSaved={load} />}
               {!enabled && (
                 <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 text-blue-900 dark:text-blue-200 text-sm rounded-lg px-4 py-3">
@@ -748,7 +752,7 @@ function SettingsCard({ course, onSaved }: { course: Course; onSaved: () => void
 /** One Sponsors box on the Setup tab: the Name Badge sponsor and the table tents. */
 function SponsorsCard({ course, onSaved }: { course: Course; onSaved: () => void }) {
   return (
-    <section className={tone.violet + ' space-y-4'}>
+    <section className={tone.violet + ' space-y-4 lg:absolute lg:inset-0 lg:flex lg:flex-col'}>
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-base font-bold">Sponsors</h2>
         <Link href="/admin/certificates/sponsors" className="text-sm font-semibold text-violet-700 dark:text-violet-400 hover:underline">
@@ -1036,7 +1040,7 @@ function SponsorTentsCard({ course, onSaved }: { course: Course; onSaved: () => 
   }, [sponsors, syncFile]);
 
   return (
-    <div className="text-sm">
+    <div className="text-sm lg:flex-1 lg:min-h-0 lg:flex lg:flex-col">
       <div className="font-semibold mb-1.5 flex items-center gap-1.5">
         Table tents
         <InfoTip>
@@ -1064,7 +1068,7 @@ function SponsorTentsCard({ course, onSaved }: { course: Course; onSaved: () => 
           {sponsors.length > 8 && (
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search sponsors" className={inputCls + ' w-full mb-2'} />
           )}
-          <ul className="max-h-56 overflow-y-auto grid sm:grid-cols-2 gap-1.5 pr-1">
+          <ul className="max-h-56 lg:max-h-none lg:flex-1 lg:min-h-[8rem] overflow-y-auto grid content-start sm:grid-cols-2 gap-1.5 pr-1">
             {shown.map((x) => (
               <li key={x.id}>
                 <label className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 cursor-pointer">

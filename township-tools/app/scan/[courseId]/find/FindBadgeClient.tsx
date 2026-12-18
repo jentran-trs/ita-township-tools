@@ -10,7 +10,7 @@ type Person = { id: string; first: string; last: string; place: string; number: 
 // Where they are today, from the server (needs signal).
 type Status = { id: string; name: string; in_at: string | null; out_at: string | null; see_table: string | null };
 type Outcome =
-  | { kind: 'in' | 'out'; name: string; at: string; noCheckIn?: boolean; already?: boolean }
+  | { kind: 'in' | 'out'; name: string; at: string; noCheckIn?: boolean; already?: boolean; badge?: string }
   | { kind: 'table'; name: string; why: string | null }
   | { kind: 'error'; text: string };
 type Data = { event: { name: string }; people: Person[]; savedAt: number };
@@ -235,7 +235,7 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
       const name = current.first;
       if (!res.ok) setOutcome({ kind: 'error', text: j.error || 'That didn’t work. Please see the Registration Table.' });
       else if (j.see_table) setOutcome({ kind: 'table', name, why: j.see_table });
-      else setOutcome({ kind: direction, name, at: j.at, noCheckIn: !!j.no_check_in, already: !!j.already });
+      else setOutcome({ kind: direction, name, at: j.at, noCheckIn: !!j.no_check_in, already: !!j.already, badge: numberLabel(current) });
       setKbOpen(false);
     } catch {
       setOutcome({ kind: 'error', text: 'No internet connection. Please see the Registration Table.' });
@@ -627,6 +627,14 @@ function Done({ outcome, onClose }: { outcome: Outcome; onClose: () => void }) {
         </p>
       )}
       {isIn && !outcome.already && <p className="text-3xl font-bold mt-4" style={{ color: NAVY }}>Pick up your badge and remember to check out when you leave.</p>}
+      {outcome.badge && (
+        <div className="mt-5">
+          <div className="text-2xl font-bold tracking-widest text-gray-500">{outcome.badge.startsWith('#') ? 'YOUR BADGE' : 'WALK-IN'}</div>
+          <div className="font-extrabold leading-none" style={{ color: RED, fontSize: 'clamp(4.5rem, 11vw, 8rem)' }}>
+            {outcome.badge.replace(/^Walk-in /, '')}
+          </div>
+        </div>
+      )}
     </button>
   );
 }

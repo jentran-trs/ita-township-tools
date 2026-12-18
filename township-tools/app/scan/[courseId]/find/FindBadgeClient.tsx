@@ -16,7 +16,7 @@ type Outcome =
 type Data = { event: { name: string }; people: Person[]; savedAt: number };
 
 const CLEAR_AFTER_MS = 7_000; // after the last touch or key press
-const CLEAR_PERSON_AFTER_MS = 20_000; // a person on screen (tapped or the only match), waiting for Check in / Check out
+const CLEAR_PERSON_AFTER_MS = 6_000; // a person on screen (tapped or the only match), waiting for Check in / Check out
 const CLEAR_DONE_AFTER_MS = 6_000; // the "You're checked in" screen
 const REFRESH_EVERY_MS = 3 * 60_000; // pick up late additions
 const MIN_LETTERS = 2;

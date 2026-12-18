@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ChevronRight, Download, Printer, QrCode, ScanLine, Tablet, X } from 'lucide-react';
+import { ChevronRight, Printer, ScanLine, Tablet } from 'lucide-react';
 import { eventKeyFromPage, unlockEvent, withEventKey } from '@/lib/badges/event-access-client';
-import { useSignupQr } from '@/app/scan/[courseId]/signup-qr';
 
 type Info = { name: string; dates: string; times: string | null; scanning_open: boolean; has_pin?: boolean };
 const NAVY = '#1B2E5B';
@@ -15,7 +14,6 @@ export function EventHomeClient({ courseId }: { courseId: string }) {
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [qrOpen, setQrOpen] = useState(false);
 
   // Unlocked on this device already? (Any staff API answers once it is.)
   const unlocked = useCallback(async () => {
@@ -54,16 +52,16 @@ export function EventHomeClient({ courseId }: { courseId: string }) {
 
   const tiles = [
     {
-      href: `/scan/${courseId}`,
-      icon: <ScanLine className="w-8 h-8" />,
-      title: 'Check-in desk',
-      text: 'On a phone: scan badges in and out, take payments, sign up walk-ins.',
-    },
-    {
       href: `/scan/${courseId}/find`,
       icon: <Tablet className="w-8 h-8" />,
-      title: 'Self check-in tablet',
-      text: 'On a tablet at the door: attendees type their name or badge number to check in and out.',
+      title: 'Self check-in kiosk',
+      text: 'On a tablet at the door: attendees check themselves in and out, or register.',
+    },
+    {
+      href: `/scan/${courseId}`,
+      icon: <ScanLine className="w-8 h-8" />,
+      title: 'Badge scanner on phone',
+      text: 'Scan badges in and out, take payments, sign up walk-ins.',
     },
     {
       href: `/print/${courseId}`,
@@ -113,7 +111,6 @@ export function EventHomeClient({ courseId }: { courseId: string }) {
         )}
         {phase === 'ready' && (
           <>
-            <h2 className="text-lg font-semibold mb-3">What do you need to do?</h2>
             <div className="space-y-3">
               {tiles.map((t) => (
                 <Link
@@ -131,20 +128,6 @@ export function EventHomeClient({ courseId }: { courseId: string }) {
                   <ChevronRight className="w-6 h-6 text-gray-400 flex-shrink-0" />
                 </Link>
               ))}
-              <button
-                type="button"
-                onClick={() => setQrOpen(true)}
-                className="w-full text-left flex items-center gap-4 bg-white border border-gray-200 rounded-2xl p-4 hover:border-[#1B2E5B] hover:shadow-sm active:scale-[0.99] transition"
-              >
-                <span className="flex-shrink-0 w-14 h-14 rounded-xl flex items-center justify-center text-white" style={{ background: NAVY }}>
-                  <QrCode className="w-8 h-8" />
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-lg font-bold">Walk-in sign-up QR code</span>
-                  <span className="block text-sm text-gray-600">Walk-ins scan it and sign up on their own phone.</span>
-                </span>
-                <ChevronRight className="w-6 h-6 text-gray-400 flex-shrink-0" />
-              </button>
             </div>
             <p className="text-xs text-gray-500 mt-6">
               This link is for ITA staff and the event team. Please don&apos;t share it with attendees.
@@ -152,35 +135,6 @@ export function EventHomeClient({ courseId }: { courseId: string }) {
           </>
         )}
       </main>
-      {qrOpen && <SignupQr courseId={courseId} eventName={info?.name || ''} onClose={() => setQrOpen(false)} />}
-    </div>
-  );
-}
-
-function SignupQr({ courseId, eventName, onClose }: { courseId: string; eventName: string; onClose: () => void }) {
-  const { src, error } = useSignupQr(courseId);
-  return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-white rounded-2xl p-6 w-full max-w-sm text-center space-y-3" onClick={(e) => e.stopPropagation()}>
-        <div className="flex justify-end -mt-2 -mr-2">
-          <button type="button" onClick={onClose} aria-label="Close" className="p-2 rounded-lg hover:bg-gray-100">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-        <p className="text-xl font-bold">Walk-in sign-up</p>
-        <p className="text-gray-600">{eventName}</p>
-        {src ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={src} alt="Sign-up QR code" className="w-64 h-64 mx-auto" style={{ imageRendering: 'pixelated' }} />
-        ) : (
-          <div className="w-64 h-64 mx-auto bg-gray-100 rounded-xl flex items-center justify-center text-sm text-gray-500 p-4">{error || 'Loading…'}</div>
-        )}
-        {src && (
-          <a href={src} download="walk-in-sign-up-qr.png" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1B2E5B] hover:underline">
-            <Download className="w-4 h-4" /> Download QR code
-          </a>
-        )}
-      </div>
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronUp, Delete, Loader2, LogIn, LogOut, Maximize, Minimize, Search, UserPlus, X } from 'lucide-react';
 import { RegisterForm } from './RegisterForm';
+import { useSignupQr } from '../signup-qr';
 import { eventKeyFromPage, unlockEvent } from '@/lib/badges/event-access-client';
 
 type Person = { id: string; first: string; last: string; place: string; number: number | null; walkin?: number | null };
@@ -315,32 +316,35 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
   return (
     <div className="h-[100dvh] flex flex-col bg-gray-50 text-gray-900 overflow-hidden">
       {/* Compact header so the search and results stay above the on-screen keyboard. */}
-      <header className="relative flex items-center justify-center px-60 py-4 text-white flex-shrink-0" style={{ background: NAVY }}>
+      <header className="flex items-center gap-4 px-4 py-3 text-white flex-shrink-0" style={{ background: NAVY }}>
         {!registering && (
+          <div className="flex items-center gap-3 flex-shrink-0">
           <button
             type="button"
             onClick={() => {
               clearName();
               setRegistering(true);
             }}
-            className="absolute left-4 top-1/2 -translate-y-1/2 flex items-center gap-3 px-7 py-4 rounded-2xl bg-white text-3xl font-extrabold shadow-lg active:scale-95 transition-transform"
+            className="flex items-center gap-3 px-7 py-4 rounded-2xl bg-white text-3xl font-extrabold shadow-lg active:scale-95 transition-transform"
             style={{ color: NAVY }}
           >
             <UserPlus className="w-9 h-9" /> Register
           </button>
+          <SignupQr courseId={courseId} />
+          </div>
         )}
         {registering && (
           <button
             type="button"
             onClick={() => setRegistering(false)}
-            className="absolute left-4 top-1/2 -translate-y-1/2 flex items-center gap-2 px-5 py-3.5 rounded-2xl bg-white text-xl font-bold shadow-lg active:scale-95 transition-transform"
+            className="flex-shrink-0 flex items-center gap-2 px-5 py-3.5 rounded-2xl bg-white text-xl font-bold shadow-lg active:scale-95 transition-transform"
             style={{ color: NAVY }}
           >
             <ArrowLeft className="w-7 h-7" /> Back to check-in
           </button>
         )}
         {/* Logo, title and event name together in the middle of the banner. */}
-        <div className="flex items-center gap-4 min-w-0">
+        <div className="flex-1 flex items-center justify-center gap-4 min-w-0">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/badges/ita-logo.png" alt="ITA" className="h-12 w-12 flex-shrink-0 rounded-full bg-white object-contain" />
           <div className="min-w-0">
@@ -353,7 +357,7 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
         <button
           type="button"
           onClick={fullscreen}
-          className={`absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2 rounded-lg ${
+          className={`flex-shrink-0 flex items-center gap-2 rounded-lg ${
             isFull ? 'px-3 py-2 bg-white/15 hover:bg-white/25 text-base font-semibold' : 'p-2 hover:bg-white/10'
           }`}
           aria-label={isFull ? 'Exit full screen' : 'Full screen'}
@@ -659,6 +663,25 @@ function Frame({ children }: { children: React.ReactNode }) {
         <h1 className="text-3xl font-extrabold tracking-wide">CHECK IN · CHECK OUT</h1>
       </header>
       <div className="px-6">{children}</div>
+    </div>
+  );
+}
+
+/** The walk-in sign-up QR code, next to Register, so walk-ins can sign up on their own phone. */
+function SignupQr({ courseId }: { courseId: string }) {
+  const { src } = useSignupQr(courseId);
+  if (!src) return null;
+  return (
+    <div className="flex items-center gap-2">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="Sign-up QR code" className="w-[76px] h-[76px] rounded-lg bg-white p-1" />
+      <span className="text-sm font-semibold leading-tight">
+        Or scan to
+        <br />
+        register on
+        <br />
+        your phone
+      </span>
     </div>
   );
 }

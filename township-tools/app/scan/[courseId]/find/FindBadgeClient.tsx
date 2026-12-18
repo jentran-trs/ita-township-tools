@@ -8,7 +8,7 @@ import { eventKeyFromPage, unlockEvent } from '@/lib/badges/event-access-client'
 
 type Person = { id: string; first: string; last: string; place: string; number: number | null; walkin?: number | null };
 // Where they are today, from the server (needs signal).
-type Status = { id: string; name: string; in_at: string | null; out_at: string | null; see_table: string | null; checkout_opens?: string | null };
+type Status = { id: string; name: string; in_at: string | null; out_at: string | null; see_table: string | null };
 type Outcome =
   | { kind: 'in' | 'out'; name: string; at: string; noCheckIn?: boolean; already?: boolean; badge?: string }
   | { kind: 'table'; name: string; why: string | null }
@@ -570,22 +570,6 @@ function PersonCard({
           <p className="text-3xl text-center text-gray-500 flex items-center justify-center gap-3 py-7">
             <Loader2 className="w-9 h-9 animate-spin" /> One moment…
           </p>
-        ) : isIn && status.checkout_opens ? (
-          // Already in, and check-out isn't open yet (3 hours after the start): their number, no button.
-          <div className="text-center">
-            <p className="text-3xl font-bold" style={{ color: GREEN }}>
-              You&apos;re checked in (since {timeOf(status.in_at!)})
-            </p>
-            {numberLabel(p) && (
-              <div className="mt-2">
-                <div className="text-2xl font-bold tracking-widest text-gray-500">{p.number != null ? 'YOUR BADGE' : 'WALK-IN'}</div>
-                <div className="font-extrabold leading-none" style={{ color: RED, fontSize: 'clamp(4rem, 10vw, 7rem)' }}>
-                  #{p.number ?? p.walkin}
-                </div>
-              </div>
-            )}
-            <p className="text-2xl text-gray-600 mt-3">Check-out opens at {status.checkout_opens}. Leaving early? Please see the Registration Table.</p>
-          </div>
         ) : isIn ? (
           <>
             <p className="text-2xl text-center text-gray-600 mb-3">Checked in today at {timeOf(status.in_at!)}</p>
@@ -605,7 +589,7 @@ function PersonCard({
             </button>
             {/* Leaving but never checked in today (forgot, or missed at the desk): they can still
                 check out; the confirmation asks them to stop by the table so their hours count. */}
-            {!status.out_at && !status.checkout_opens && (
+            {!status.out_at && (
               <button
                 type="button"
                 disabled={acting}

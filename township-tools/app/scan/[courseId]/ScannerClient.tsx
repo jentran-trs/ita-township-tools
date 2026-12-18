@@ -33,7 +33,7 @@ import { eventKeyFromPage, unlockEvent } from '@/lib/badges/event-access-client'
 type Info = { id: string; name: string; dates: string; times: string | null; scanning_open: boolean; has_pin?: boolean };
 type Phase = 'loading' | 'notfound' | 'closed' | 'pin' | 'link' | 'scan';
 type Mode = 'in' | 'out';
-// out: a check-out confirmation (blue instead of green, like the Check OUT button).
+// out: a check-out confirmation (blue instead of green; not red, so it isn't mistaken for an error).
 type Result = { kind: 'ok' | 'warn' | 'error'; title: string; detail?: string; at: number; undoScanId?: string; out?: boolean; ask?: RosterPerson; person?: RosterPerson };
 
 
@@ -786,23 +786,13 @@ function ScanScreen({
               return;
             window.location.reload();
           }}
-          className="absolute top-3 right-[4.75rem] flex flex-col items-center gap-0.5 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold"
+          className="absolute top-3 right-3 flex flex-col items-center gap-0.5 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold"
           aria-label="Refresh the page"
         >
           <RotateCw className="w-7 h-7" />
           Refresh
         </button>
-        <button
-          type="button"
-          onClick={() => setShareOpen(true)}
-          className="absolute top-3 right-3 flex flex-col items-center gap-0.5 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold"
-          aria-label="Show the scanner link as a QR code"
-        >
-          <QrCode className="w-7 h-7" />
-          Share
-        </button>
-        <div className="text-xs opacity-80 pr-40">{formatCourseDates(today, null)}{isEventDay ? '' : ' · not an event day'}</div>
-        <div className="font-semibold leading-tight truncate pr-40">{event.name}</div>
+        <div className="font-semibold leading-tight truncate pr-20">{event.name}</div>
         <button
           type="button"
           onClick={() => {
@@ -835,8 +825,8 @@ function ScanScreen({
       )}
 
       <div className="grid grid-cols-2 gap-1.5 p-3">
-        <ModeButton active={mode === 'in'} onClick={() => setMode('in')} icon={<LogIn className="w-5 h-5" />} label="Check IN" color="green" />
-        <ModeButton active={mode === 'out'} onClick={() => setMode('out')} icon={<LogOut className="w-5 h-5" />} label="Check OUT" color="blue" />
+        <ModeButton active={mode === 'in'} onClick={() => setMode('in')} icon={<LogIn className="w-6 h-6" />} label="Check IN" color="green" />
+        <ModeButton active={mode === 'out'} onClick={() => setMode('out')} icon={<LogOut className="w-6 h-6" />} label="Check OUT" color="red" />
       </div>
 
       <div className="px-3">
@@ -915,6 +905,13 @@ function ScanScreen({
           className="w-full mt-2 flex items-center justify-center gap-2 py-2 text-lg font-semibold text-[#1B2E5B] underline underline-offset-2"
         >
           <QrCode className="w-5 h-5" /> Walk-in sign-up QR code
+        </button>
+        <button
+          type="button"
+          onClick={() => setShareOpen(true)}
+          className="w-full flex items-center justify-center gap-2 py-2 text-lg font-semibold text-[#1B2E5B] underline underline-offset-2"
+        >
+          <QrCode className="w-5 h-5" /> Share scanner QR code
         </button>
       </div>
 
@@ -1319,19 +1316,19 @@ function ScanScreen({
   );
 }
 
-function ModeButton({ active, onClick, icon, label, color }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string; color: 'green' | 'blue' | 'violet' }) {
+function ModeButton({ active, onClick, icon, label, color }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string; color: 'green' | 'red' | 'violet' }) {
   const on =
     color === 'green'
       ? 'bg-green-600 text-white border-green-600'
       : color === 'violet'
         ? 'bg-violet-600 text-white border-violet-600'
-        : 'bg-blue-600 text-white border-blue-600';
+        : 'bg-red-600 text-white border-red-600';
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`flex items-center justify-center gap-1.5 py-3.5 px-1 rounded-xl text-base font-bold whitespace-nowrap border-2 ${active ? on : 'bg-white text-gray-500 border-gray-200'}`}
+      className={`flex items-center justify-center gap-1.5 py-2.5 px-1 rounded-xl text-2xl leading-8 font-bold whitespace-nowrap border-2 ${active ? on : 'bg-white text-gray-500 border-gray-200'}`}
     >
       {icon} {label}
     </button>
@@ -1567,7 +1564,7 @@ function CameraView({ paused, onCode, onStart, mode, ring: ringOverride }: { pau
     };
   }, [status, paused]);
 
-  const ring = ringOverride || (mode === 'in' ? 'ring-green-500' : 'ring-blue-500');
+  const ring = ringOverride || (mode === 'in' ? 'ring-green-500' : 'ring-red-500');
 
   return (
     <div

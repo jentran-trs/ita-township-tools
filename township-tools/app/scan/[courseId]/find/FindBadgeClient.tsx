@@ -454,7 +454,7 @@ export function FindBadgeClient({ courseId }: { courseId: string }) {
                     className={`mt-auto flex items-center justify-center gap-2 rounded-xl py-3 px-3 font-bold text-white text-center ${matches.length <= 4 ? 'text-2xl' : 'text-xl'}`}
                     style={{ background: NAVY }}
                   >
-                    View badge number &amp; check in <ChevronRight className="w-7 h-7 flex-shrink-0" strokeWidth={2.5} />
+                    View badge number &amp; check in/out <ChevronRight className="w-7 h-7 flex-shrink-0" strokeWidth={2.5} />
                   </span>
                 </button>
               ))}
@@ -544,6 +544,13 @@ function PersonCard({
   onBack?: () => void;
 }) {
   const isIn = !!status?.in_at && !status?.out_at;
+  // Which button was tapped, so only that one spins.
+  const [which, setWhich] = useState<'in' | 'out' | null>(null);
+  const go = (d: 'in' | 'out') => {
+    setWhich(d);
+    onAct(d);
+  };
+  const spin = (d: 'in' | 'out') => acting && which === d;
   const bigBtn = 'w-full flex items-center justify-center gap-4 py-7 rounded-3xl text-5xl font-extrabold text-white shadow-lg active:scale-[0.98] transition-transform disabled:opacity-60';
   return (
     <div className="bg-white rounded-3xl border-4 p-6 sm:p-7" style={{ borderColor: NAVY }}>
@@ -566,18 +573,33 @@ function PersonCard({
         ) : isIn ? (
           <>
             <p className="text-2xl text-center text-gray-600 mb-3">Checked in today at {timeOf(status.in_at!)}</p>
-            <button type="button" disabled={acting} onClick={() => onAct('out')} className={bigBtn} style={{ background: RED }}>
-              {acting ? <Loader2 className="w-12 h-12 animate-spin" /> : <LogOut className="w-12 h-12" />} Check out
+            <button type="button" disabled={acting} onClick={() => go('out')} className={bigBtn} style={{ background: RED }}>
+              {spin('out') ? <Loader2 className="w-12 h-12 animate-spin" /> : <LogOut className="w-12 h-12" />} Check out
             </button>
           </>
         ) : status.see_table ? (
           <TableNotice why={status.see_table} />
         ) : (
           <>
-            {status.out_at && <p className="text-2xl text-center text-gray-600 mb-3">Checked out today at {timeOf(status.out_at)}</p>}
-            <button type="button" disabled={acting} onClick={() => onAct('in')} className={bigBtn} style={{ background: GREEN }}>
-              {acting ? <Loader2 className="w-12 h-12 animate-spin" /> : <LogIn className="w-12 h-12" />} {status.out_at ? 'Check in again' : 'Check in'}
+            <p className="text-2xl text-center text-gray-600 mb-3">
+              {status.out_at ? `Checked out today at ${timeOf(status.out_at)}` : 'Not checked in yet today'}
+            </p>
+            <button type="button" disabled={acting} onClick={() => go('in')} className={bigBtn} style={{ background: GREEN }}>
+              {spin('in') ? <Loader2 className="w-12 h-12 animate-spin" /> : <LogIn className="w-12 h-12" />} {status.out_at ? 'Check in again' : 'Check in'}
             </button>
+            {/* Leaving but never checked in today (forgot, or missed at the desk): they can still
+                check out; the confirmation asks them to stop by the table so their hours count. */}
+            {!status.out_at && (
+              <button
+                type="button"
+                disabled={acting}
+                onClick={() => go('out')}
+                className="mt-3 mx-auto flex items-center justify-center gap-3 px-10 py-3.5 rounded-2xl text-3xl font-extrabold text-white shadow active:scale-95 transition-transform disabled:opacity-60"
+                style={{ background: RED }}
+              >
+                {spin('out') ? <Loader2 className="w-8 h-8 animate-spin" /> : <LogOut className="w-8 h-8" />} Leaving? Check out
+              </button>
+            )}
           </>
         )}
       </div>
@@ -585,7 +607,7 @@ function PersonCard({
         <button
           type="button"
           onClick={onBack}
-          className="mt-4 mx-auto flex items-center gap-2 px-8 py-3 rounded-2xl border-[3px] bg-white text-2xl font-bold active:scale-95 transition-transform"
+          className="mt-3 mx-auto flex items-center gap-2 px-8 py-3 rounded-2xl border-[3px] bg-white text-2xl font-bold active:scale-95 transition-transform"
           style={{ borderColor: NAVY, color: NAVY }}
         >
           <ArrowLeft className="w-7 h-7" /> Not me? Pick another name

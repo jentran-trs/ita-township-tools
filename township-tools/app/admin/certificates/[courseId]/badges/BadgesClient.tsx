@@ -301,7 +301,8 @@ export function BadgesClient({
         </div>
       )}
       <div className="border-b border-gray-200 dark:border-gray-800 flex flex-wrap items-end justify-between gap-x-6">
-      <div className="flex gap-1 overflow-x-auto" role="tablist">
+      {/* No overflow-x-auto here: the tabs sit 1px over the line below (-mb-px), which made browsers show a scrollbar. They wrap instead. */}
+      <div className="flex flex-wrap gap-1" role="tablist">
         {TABS.map((t) => (
           <button
             key={t.id}

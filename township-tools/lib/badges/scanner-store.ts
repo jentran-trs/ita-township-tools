@@ -60,7 +60,9 @@ export type ScanRecord = {
   direction: 'in' | 'out';
   scanned_at: string;
   scan_date: string;
-  source?: 'scan' | 'name_search';
+  // manual: the arrival time an attendee gave when checked out with no check-in (with note).
+  source?: 'scan' | 'name_search' | 'manual';
+  note?: string;
   device_label?: string;
   device?: string;
 };

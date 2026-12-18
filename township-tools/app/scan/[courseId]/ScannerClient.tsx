@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import QRCode from 'qrcode';
 import { Camera, Flashlight, SwitchCamera, Check, CheckCircle2, CloudOff, Copy, LogIn, LogOut, QrCode, RefreshCw, RotateCw, Search, StickyNote, Tablet, UserPlus, X, XCircle, AlertTriangle } from 'lucide-react';
-import { easternDate, easternTime } from '@/lib/badges/attendance';
+import { easternDate, easternTime, easternToUtc } from '@/lib/badges/attendance';
 import { isBadgeToken } from '@/lib/badges/token';
 import { extraOrganization, townshipLabel } from '@/lib/certificates/township';
 import { badgeNumberLabel } from '@/lib/badges/badge-numbers';
@@ -34,7 +34,8 @@ type Info = { id: string; name: string; dates: string; times: string | null; sca
 type Phase = 'loading' | 'notfound' | 'closed' | 'pin' | 'link' | 'scan';
 type Mode = 'in' | 'out';
 // out: a check-out confirmation (blue instead of green; not red, so it isn't mistaken for an error).
-type Result = { kind: 'ok' | 'warn' | 'error'; title: string; detail?: string; at: number; undoScanId?: string; out?: boolean; ask?: RosterPerson; person?: RosterPerson };
+// undoAlso: a second scan undone with it (the estimated check-in added at check-out).
+type Result = { kind: 'ok' | 'warn' | 'error'; title: string; detail?: string; at: number; undoScanId?: string; undoAlso?: string; out?: boolean; ask?: RosterPerson; person?: RosterPerson };
 
 
 // Payment at a glance for the desk: "Payment due · $85.00", "Paid · Check", "Fee waived".
@@ -439,6 +440,8 @@ function ScanScreen({
   // Editing someone's note for check-in.
   const [noteFor, setNoteFor] = useState<RosterPerson | null>(null);
   const [askFor, setAskFor] = useState<RosterPerson | null>(null);
+  // Checking out someone with no check-in today: ask when they arrived first.
+  const [arrivalFor, setArrivalFor] = useState<{ person: RosterPerson; source: 'scan' | 'name_search'; opts?: any } | null>(null);
   // Paying ahead of check-in (e.g. a trustee paying for their staff).
   const [payOnlyFor, setPayOnlyFor] = useState<RosterPerson | null>(null);
   // Owes for an earlier event: collect at check-in (or record ahead with payOnly).
@@ -618,7 +621,7 @@ function ScanScreen({
     (
       person: RosterPerson,
       source: 'scan' | 'name_search',
-      opts?: { skipPayment?: boolean; skipPrior?: boolean; paidBy?: 'check' | 'card' | 'amo' | 'none'; extra?: string }
+      opts?: { skipPayment?: boolean; skipPrior?: boolean; paidBy?: 'check' | 'card' | 'amo' | 'none'; extra?: string; arrivedAt?: string }
     ) => {
       const name = `${person.first_name} ${person.last_name}`;
       // Question to ask them (v60): shown big on whatever this scan shows.
@@ -648,10 +651,15 @@ function ScanScreen({
           });
         }
       }
-      // Checking out someone with no check-in today: save the check-out anyway
-      // (their check-in may simply not have been recorded) and say so, so
-      // ITA can add the check-in time. Never lose when they left.
+      // Checking out someone with no check-in today: ask them about what time
+      // they arrived, save that as a hand-entered check-in, then check them out.
       const hadIn = mine.some((x) => x.direction === 'in');
+      if (mode === 'out' && !hadIn && !opts?.arrivedAt) {
+        setArrivalFor({ person, source, opts });
+        logAttempt({ person, kind: 'info', title: `Check-out started for ${name}: no check-in today, asked when they arrived`, detail: 'Nothing saved yet.' });
+        beep('warn');
+        return;
+      }
       // Still owes for an earlier event: ask to collect that first.
       if (mode === 'in' && (person.prior_unpaid || []).length && !opts?.skipPrior) {
         setPriorFor({ person, source, opts });
@@ -677,15 +685,32 @@ function ScanScreen({
         device_label: state.deviceLabel || undefined,
         device: thisDevice() || undefined,
       };
-      setState((s) => ({ ...s, scans: [...s.scans, rec], pendingScans: [...s.pendingScans, rec] }));
+      // Their estimated arrival, entered by hand at check-out (shown in History with the note).
+      const arrived: ScanRecord | null =
+        mode === 'out' && !hadIn && opts?.arrivedAt
+          ? {
+              client_scan_id: randomId(),
+              registrant_id: person.id,
+              direction: 'in',
+              scanned_at: easternToUtc(today, opts.arrivedAt).toISOString(),
+              scan_date: today,
+              source: 'manual',
+              note: 'Arrival time the attendee gave at check-out (no check-in recorded)',
+              device_label: state.deviceLabel || undefined,
+              device: thisDevice() || undefined,
+            }
+          : null;
+      const added = arrived ? [arrived, rec] : [rec];
+      setState((s) => ({ ...s, scans: [...s.scans, ...added], pendingScans: [...s.pendingScans, ...added] }));
       const deskNote = mode === 'in' && person.desk_note ? `Note: ${person.desk_note}` : null;
-      if (mode === 'out' && !hadIn) {
+      if (arrived) {
         show({
-          kind: 'warn',
+          kind: ask ? 'warn' : 'ok',
           out: true,
-          title: `${name} checked out, but no check-in today`,
-          detail: `Check-out saved at ${easternTime(now)}. Their check-in wasn't recorded today; ITA will add it. If they're just arriving, tap Undo and use Check IN.`,
+          title: `${name} checked out`,
+          detail: `Check-in added at ${easternTime(arrived.scanned_at)} (their estimate) · Check-out at ${easternTime(now)}`,
           undoScanId: rec.client_scan_id,
+          undoAlso: arrived.client_scan_id,
           ask,
         });
       } else if (mode === 'out' && same.length) {
@@ -720,18 +745,18 @@ function ScanScreen({
   // Undo a scan made by mistake. Not uploaded yet: just drop it. Uploaded:
   // queue it to be marked void on the server (kept in the record with a note).
   const undoScan = useCallback(
-    (scanId: string) => {
+    (scanId: string, alsoId?: string) => {
       const rec = state.scans.find((x) => x.client_scan_id === scanId);
       if (!rec) return;
       const person = state.roster.find((p) => p.id === rec.registrant_id);
+      const ids = alsoId ? [scanId, alsoId] : [scanId];
       const notUploaded = state.pendingScans.some((x) => x.client_scan_id === scanId);
+      const uploaded = ids.filter((id) => !state.pendingScans.some((x) => x.client_scan_id === id) && state.scans.some((x) => x.client_scan_id === id));
       setState((s) => ({
         ...s,
-        scans: s.scans.filter((x) => x.client_scan_id !== scanId),
-        pendingScans: s.pendingScans.filter((x) => x.client_scan_id !== scanId),
-        pendingVoids: notUploaded
-          ? s.pendingVoids || []
-          : [...(s.pendingVoids || []), { client_scan_id: scanId, device_label: s.deviceLabel || undefined }],
+        scans: s.scans.filter((x) => !ids.includes(x.client_scan_id)),
+        pendingScans: s.pendingScans.filter((x) => !ids.includes(x.client_scan_id)),
+        pendingVoids: [...(s.pendingVoids || []), ...uploaded.map((id) => ({ client_scan_id: id, device_label: s.deviceLabel || undefined }))],
       }));
       setResult({
         kind: 'warn',
@@ -869,7 +894,7 @@ function ScanScreen({
 
       {result && (
         <div className="px-3 pt-2">
-          <ResultCard result={result} onUndo={result.undoScanId ? () => undoScan(result.undoScanId!) : undefined} onAsk={(p) => setAskFor(p)} onDetails={(p) => setFocus({ id: p.id, at: Date.now() })} />
+          <ResultCard result={result} onUndo={result.undoScanId ? () => undoScan(result.undoScanId!, result.undoAlso) : undefined} onAsk={(p) => setAskFor(p)} onDetails={(p) => setFocus({ id: p.id, at: Date.now() })} />
         </div>
       )}
 
@@ -1039,6 +1064,23 @@ function ScanScreen({
             setState((st) => ({ ...st, roster: st.roster.map((x) => (x.id === p.id ? { ...x, desk_note: note } : x)) }));
             setNoteFor(null);
             show({ kind: 'ok', title: note ? `Note saved for ${p.first_name} ${p.last_name}` : `Note removed for ${p.first_name} ${p.last_name}`, detail: note || undefined });
+          }}
+        />
+      )}
+
+      {arrivalFor && (
+        <ArrivalSheet
+          person={arrivalFor.person}
+          today={today}
+          onClose={() => {
+            const p = arrivalFor.person;
+            logAttempt({ person: p, kind: 'warn', title: `Closed without checking out ${p.first_name} ${p.last_name}`, detail: 'Asked when they arrived (no check-in today). Nothing saved.' });
+            setArrivalFor(null);
+          }}
+          onDone={(time) => {
+            const { person, source, opts } = arrivalFor;
+            setArrivalFor(null);
+            record(person, source, { ...opts, arrivedAt: time });
           }}
         />
       )}
@@ -2020,6 +2062,47 @@ function NoteSheet({
           </button>
         )}
         <p className="text-sm text-gray-500">Needs internet. Same note as Attendees → Edit on the admin page. Other phones get it at their next sync.</p>
+      </form>
+    </Sheet>
+  );
+}
+
+/** Checking out someone with no check-in today: ask them about what time they
+ *  arrived. That time is saved as a hand-entered check-in, then the check-out. */
+function ArrivalSheet({ person, today, onClose, onDone }: { person: RosterPerson; today: string; onClose: () => void; onDone: (time: string) => void }) {
+  const [time, setTime] = useState('');
+  const nowHM = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+  const late = !!time && time >= nowHM;
+  return (
+    <Sheet title="No check-in today" onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (time && !late) onDone(time);
+        }}
+        className="space-y-3"
+      >
+        <p className="text-lg">
+          <strong>
+            {person.first_name} {person.last_name}
+          </strong>{' '}
+          didn&apos;t check in today. Ask them about what time they arrived.
+        </p>
+        <label className="block">
+          <span className="block text-base font-semibold mb-1">They arrived at about</span>
+          <input
+            type="time"
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
+            max={nowHM}
+            required
+            className="w-full px-3 py-3 text-2xl border border-gray-300 rounded-xl"
+          />
+        </label>
+        {late && <p className="text-base text-red-600">Pick a time before now.</p>}
+        <button type="submit" disabled={!time || late} className="w-full py-3.5 text-lg font-semibold bg-red-600 text-white rounded-xl disabled:opacity-50">
+          {time && !late ? `Check in at ${easternTime(easternToUtc(today, time))} & check out` : 'Check in & check out'}
+        </button>
       </form>
     </Sheet>
   );

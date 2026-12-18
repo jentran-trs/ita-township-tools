@@ -28,7 +28,8 @@ type Scan = {
   registrant_id: string;
   direction: 'in' | 'out';
   scanned_at: string;
-  source?: 'scan' | 'name_search';
+  source?: 'scan' | 'name_search' | 'manual';
+  note?: string;
   device_label?: string;
 };
 
@@ -119,7 +120,10 @@ export async function POST(req: Request, { params }: { params: { courseId: strin
       direction: x.direction,
       scanned_at: when.toISOString(),
       scan_date: easternDate(when),
-      source: x.source === 'name_search' ? 'name_search' : 'scan',
+      source: x.source === 'manual' ? 'manual' : x.source === 'name_search' ? 'name_search' : 'scan',
+      // Arrival time an attendee gave at check-out: hand-entered, by the person on the phone.
+      entered_by: x.source === 'manual' ? String(x.device_label || '').slice(0, 80) || 'Scanner' : null,
+      note: x.source === 'manual' ? String(x.note || '').slice(0, 300) || null : null,
       device_label: String(x.device_label || '').slice(0, 80) || null,
       device: String((x as any).device || '').slice(0, 80) || null,
     });

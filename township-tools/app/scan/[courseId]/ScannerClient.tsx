@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import QRCode from 'qrcode';
-import { Camera, Flashlight, SwitchCamera, Check, CheckCircle2, CloudOff, Copy, LogIn, LogOut, QrCode, RefreshCw, RotateCw, Search, StickyNote, BarChart3, UserPlus, X, XCircle, AlertTriangle } from 'lucide-react';
+import { Camera, Flashlight, SwitchCamera, Check, CheckCircle2, CloudOff, Copy, LogIn, LogOut, QrCode, RefreshCw, RotateCw, Search, StickyNote, BarChart3, User, UserPlus, X, XCircle, AlertTriangle } from 'lucide-react';
 import { easternDate, easternTime, easternToUtc } from '@/lib/badges/attendance';
 import { isBadgeToken } from '@/lib/badges/token';
 import { extraOrganization, townshipLabel } from '@/lib/certificates/township';
@@ -922,6 +922,21 @@ function ScanScreen({
           className="w-full flex items-center justify-center gap-2 py-2 text-lg font-semibold text-[#1B2E5B] underline underline-offset-2"
         >
           <QrCode className="w-5 h-5" /> Share scanner QR code
+        </button>
+        {/* Who is scanning (saved with each check-in and payment). Change it when the phone is handed over. */}
+        <button
+          type="button"
+          onClick={() => {
+            if (window.confirm(`Scanning as ${state.deviceLabel}. Handing the phone to someone else? They'll type their name, and it's saved with each check-in and payment.`))
+              setState((s) => ({ ...s, deviceLabel: '' }));
+          }}
+          className="w-full flex items-center justify-center gap-2 py-2 text-lg font-semibold text-[#1B2E5B] whitespace-nowrap"
+        >
+          <User className="w-5 h-5 shrink-0" />
+          <span className="min-w-0 truncate">
+            Scanner name: <strong>{state.deviceLabel}</strong>
+          </span>
+          <span className="shrink-0 underline underline-offset-2">Change</span>
         </button>
       </div>
 

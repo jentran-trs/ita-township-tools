@@ -49,7 +49,7 @@ This is a multi-tool SaaS for Indiana townships. The tools share auth, database,
 
 | Tool | Path | Access |
 | --- | --- | --- |
-| SB 270 Scoring Tool | `/tools/scoring-tool` | Public, **completely bypasses Clerk middleware** |
+| SB 270 Scoring Tool (**off** since 2026-12-23) | `/tools/scoring-tool` | Public, **completely bypasses Clerk middleware**. Shows only a "closed" notice linking to the official DLGF scores; the page stays up because old emails link to it. The tool code is kept, unused, in `components/ScoringTool.jsx` |
 | Merger Meeting Map | ITA website (AMO paste block) + `/admin/merger-map` | The AMO page holds only `<div id="ita-merger-map">` + `<script src=".../merger-map/embed.js">` (AMO's CKEditor mangles inline scripts containing `<`). `public/merger-map/embed.js` is generated from `lib/merger-map/amo/amo-template.html` by `build-amo.mjs` — rerun it after editing the template — and reads `/api/merger-map/data` (public, CORS `*`). `/admin/merger-map` is a superadmin-only copy. Editing unlocks with `MERGER_MAP_PASSCODE` (sent per request in the `x-merger-map-passcode` header, not a cookie, since the ITA site is a different origin). Data in `merger_map_counties` / `merger_map_settings` (v31, v32) |
 | Verify Contacts Portal | `/verify-contacts/...` | Public; reviewer enters name+email, no auth |
 | Asset Collection Form | `/contribute/[shareId]`, `/asset-collection` | Public via project share link |
@@ -133,7 +133,7 @@ Numbered files are sequential migrations applied to a single Supabase project. S
 
 ### Big client components — dynamic import with `ssr: false`
 
-`ReportBuilder.jsx`, `EmailBuilder.jsx`, and `ScoringTool.jsx` all rely on browser-only APIs (canvas, blob URLs, html2canvas/jspdf lazy-loaded for PDF export, color extraction). Their pages import them via `next/dynamic` with `ssr: false`. Follow the same pattern for any new heavy client-only component or builds will break with `window is not defined`.
+`ReportBuilder.jsx`, `EmailBuilder.jsx`, and `ScoringTool.jsx` (currently unused) all rely on browser-only APIs (canvas, blob URLs, html2canvas/jspdf lazy-loaded for PDF export, color extraction). Their pages import them via `next/dynamic` with `ssr: false`. Follow the same pattern for any new heavy client-only component or builds will break with `window is not defined`.
 
 ### Theming
 

@@ -3,7 +3,7 @@
 import { UserButton, OrganizationSwitcher, useUser, useOrganization, useAuth } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Building2, FileText, Users, ArrowRight, ShieldCheck, FolderOpen, Mail, ClipboardCheck, MapPin, Award, MessageSquare } from "lucide-react";
+import { Building2, FileText, Users, ArrowRight, ShieldCheck, FolderOpen, Mail, MapPin, Award, MessageSquare } from "lucide-react";
 import NotificationBell from "@/components/NotificationBell";
 
 export default function Dashboard() {
@@ -90,18 +90,6 @@ export default function Dashboard() {
 
             {/* Tools Grid */}
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 mb-10 sm:mb-12">
-              <ToolCard
-                onClick={() => router.push("/tools/scoring-tool")}
-                icon={<ClipboardCheck className="w-7 h-7 sm:w-8 sm:h-8 text-purple-600 dark:text-purple-400" />}
-                iconBg="bg-purple-100 dark:bg-purple-900/40"
-                hoverBorder="hover:border-purple-400 dark:hover:border-purple-500"
-                accentText="text-purple-700 dark:text-purple-300"
-                title="SB 270 Scoring Tool"
-                description="Find out if your township is a Designated or Recipient township under SB 270."
-                cta="Open tool"
-                badge={{ label: "FREE", className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300" }}
-              />
-
               <ToolCard
                 onClick={() => router.push("/verify-contacts")}
                 icon={<MapPin className="w-7 h-7 sm:w-8 sm:h-8 text-rose-600 dark:text-rose-400" />}

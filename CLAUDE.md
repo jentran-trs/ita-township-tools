@@ -37,7 +37,7 @@ Place in `township-tools/.env.local`:
 | `SUPABASE_SERVICE_ROLE_KEY` | `createServerSupabaseClient()` in API routes — bypasses RLS |
 | `RESEND_API_KEY`, optional `DIGEST_FROM_EMAIL` | Weekly Contact Verification digest email |
 | `CRON_SECRET` | Authorizes `/api/cron/*` (Vercel sends as `Authorization: Bearer …`) |
-| `CV_SUPERADMIN_PASSWORD` | Optional override of the hardcoded fallback (`TownshipVerify@2026`) for the password-cookie path to ITA superadmin |
+| `CV_SUPERADMIN_PASSWORD` | Required for the password-cookie path to ITA superadmin. There is no fallback: if unset, that path is refused and only the Clerk `superadmin` role works. Never write the value in code or docs |
 | `MERGER_MAP_PASSCODE` | Passcode that unlocks editing on the merger meeting map (ITA site and `/admin/merger-map`); editing is disabled if unset |
 | `NEXT_PUBLIC_GA_MEASUREMENT_ID` | Optional GA4 tag in `app/layout.tsx` |
 

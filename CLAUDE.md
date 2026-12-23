@@ -49,7 +49,7 @@ This is a multi-tool SaaS for Indiana townships. The tools share auth, database,
 
 | Tool | Path | Access |
 | --- | --- | --- |
-| SB 270 Scoring Tool (**off** since 2026-12-23) | `/tools/scoring-tool` | Public, **completely bypasses Clerk middleware**. Shows only a "closed" notice linking to the official DLGF scores; the page stays up because old emails link to it. The tool code is kept, unused, in `components/ScoringTool.jsx` |
+| SB 270 Scoring Tool (**off** since 2026-12-23) | `/tools/scoring-tool` | Public, **completely bypasses Clerk middleware**. Shows a "closed" notice linking to the official DLGF scores, plus the merger timeline (`components/MergerTimeline.jsx`); the page stays up because old emails link to it. The tool code is kept, unused, in `components/ScoringTool.jsx` |
 | Merger Meeting Map | ITA website (AMO paste block) + `/admin/merger-map` | The AMO page holds only `<div id="ita-merger-map">` + `<script src=".../merger-map/embed.js">` (AMO's CKEditor mangles inline scripts containing `<`). `public/merger-map/embed.js` is generated from `lib/merger-map/amo/amo-template.html` by `build-amo.mjs` — rerun it after editing the template — and reads `/api/merger-map/data` (public, CORS `*`). `/admin/merger-map` is a superadmin-only copy. Editing unlocks with `MERGER_MAP_PASSCODE` (sent per request in the `x-merger-map-passcode` header, not a cookie, since the ITA site is a different origin). Data in `merger_map_counties` / `merger_map_settings` (v31, v32) |
 | Verify Contacts Portal | `/verify-contacts/...` | Public; reviewer enters name+email, no auth |
 | Asset Collection Form | `/contribute/[shareId]`, `/asset-collection` | Public via project share link |

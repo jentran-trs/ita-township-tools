@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { ArrowLeft, ExternalLink } from "lucide-react";
+import MergerTimeline from "@/components/MergerTimeline";
 
 // The SB 270 Scoring Tool was turned off on 2026-12-23, when the DLGF released
 // its official township scores. This page stays up because old emails and
-// newsletters link to it. The tool itself is still in components/ScoringTool.jsx.
+// newsletters link to it, and it still shows the merger timeline. The tool
+// itself is still in components/ScoringTool.jsx.
 export const metadata = {
-  title: "SB 270 Scoring Tool (closed) — Township Tools",
-  description: "The DLGF has released its official SEA 270 township scores. This tool is closed.",
+  title: "SEA 270 Merger Timeline — Township Tools",
+  description: "The DLGF has released its official SEA 270 township scores. The scoring tool is closed; the merger timeline is still here.",
 };
 
 const DLGF_SCORES_URL = "https://www.in.gov/dlgf/reports-and-data/reports/";
@@ -28,14 +30,14 @@ export default function ScoringToolPage() {
           </Link>
           <div className="border-l border-slate-300 pl-4 flex items-center gap-2.5">
             <img src="/ita-logo.png" alt="Indiana Township Association" className="w-9 h-9" />
-            <span className="font-medium">SB 270 Scoring Tool</span>
+            <span className="font-medium">SEA 270 Merger Timeline</span>
           </div>
         </div>
       </header>
 
       <main className="max-w-2xl mx-auto px-4 py-12 sm:py-16">
         <div className="bg-white border-2 border-slate-200 rounded-2xl p-7 sm:p-10 text-center">
-          <h1 className="text-2xl sm:text-3xl font-bold mb-4">This scoring tool is now closed</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold mb-4">The SB 270 Scoring Tool is now closed</h1>
           <p className="text-lg text-slate-700 mb-7">
             The Indiana Department of Local Government Finance (DLGF) has released its official
             initial township scores under SEA 270. Please use the DLGF&apos;s list to find your
@@ -75,6 +77,7 @@ export default function ScoringToolPage() {
             </p>
           </div>
         </div>
+        <MergerTimeline />
       </main>
     </div>
   );

@@ -10,6 +10,7 @@ import {
   recipientKey,
 } from '@/lib/certificates/xlsx-import';
 import { generateBadgeToken } from '@/lib/badges/token';
+import { assignBadgeNumbers } from '@/lib/badges/badge-numbers';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -198,6 +199,9 @@ export async function POST(req: Request, { params }: RouteParams) {
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     inserted = data?.length ?? 0;
   }
+  // Badge numbers right away (last-name order; anyone new goes after the numbers
+  // already given, so printed badges never change).
+  if (inserted) await assignBadgeNumbers(supabase, course.id);
 
   // Anyone AMO now shows as paid gets their held certificate released.
   const { data: paidWithCert } = await supabase

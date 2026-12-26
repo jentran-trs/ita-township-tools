@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import { createServerSupabaseClient } from '@/lib/supabase';
 import { requireSuperadmin } from '@/lib/auth/superadmin';
 import { generateBadgeToken } from '@/lib/badges/token';
+import { assignBadgeNumbers } from '@/lib/badges/badge-numbers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -71,5 +72,7 @@ export async function POST(req: Request, { params }: { params: { courseId: strin
   };
   const { error } = await supabase.from('cert_registrants').insert(row);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  // Next badge number right away.
+  await assignBadgeNumbers(supabase, params.courseId);
   return NextResponse.json({ ok: true, id: row.id });
 }

@@ -3170,8 +3170,8 @@ function AttendanceCard({
                   <span className="inline-flex items-center gap-1">
                     #
                     <InfoTip label="About badge numbers">
-                      The badge number is printed big on the front. Numbers go in last-name order and are set the first time
-                      badges are opened for printing; people added later get the next numbers. Walk-ins are numbered separately
+                      The badge number is printed big on the front. Numbers are given as soon as people are imported or
+                      added, in last-name order; people added later get the next numbers. Walk-ins are numbered separately
                       (Walk-in #1, #2…). To print some numbers again or start the numbers over, use More.
                     </InfoTip>
                   </span>

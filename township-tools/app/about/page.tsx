@@ -37,7 +37,6 @@ export default function AboutPage() {
             Provided as part of what ITA gives its members. <strong>No account, no payment, no login.</strong>
           </p>
           <ul className="space-y-1.5 text-base sm:text-lg text-gray-800 dark:text-gray-200 list-disc list-inside">
-            <li>SB 270 Scoring Tool</li>
             <li>Contact Verification Portal</li>
           </ul>
         </div>

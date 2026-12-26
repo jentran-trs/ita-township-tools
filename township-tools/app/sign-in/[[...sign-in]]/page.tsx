@@ -18,12 +18,11 @@ export default function SignInPage() {
         <Info className="w-5 h-5 text-amber-700 dark:text-amber-400 flex-shrink-0 mt-0.5" />
         <p className="text-base text-gray-800 dark:text-gray-200">
           You only need an account for the <strong>paid tools</strong>. The{" "}
-          <strong>SB 270 Scoring Tool</strong> and <strong>Contact Verification Portal</strong>{" "}
-          are free and don&apos;t require sign-in —{" "}
+          <strong>Contact Verification Portal</strong> is free and doesn&apos;t require sign-in —{" "}
           <Link href="/" className="underline text-amber-700 dark:text-amber-400 hover:text-amber-900">
             go back to the homepage
           </Link>{" "}
-          to use them.
+          to use it.
         </p>
       </div>
       <SignIn

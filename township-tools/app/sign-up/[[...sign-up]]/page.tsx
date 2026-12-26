@@ -18,8 +18,8 @@ export default function SignUpPage() {
         <Info className="w-5 h-5 text-amber-700 dark:text-amber-400 flex-shrink-0 mt-0.5" />
         <p className="text-base text-gray-800 dark:text-gray-200">
           Signing up creates an account for the <strong>paid tools only</strong> — an independent
-          service by Jen Tran, not part of ITA membership. The free tools (SB 270 Scoring Tool,
-          Contact Verification Portal) don&apos;t need an account — just open them from the{" "}
+          service by Jen Tran, not part of ITA membership. The free Contact
+          Verification Portal doesn&apos;t need an account — just open it from the{" "}
           <Link href="/" className="underline text-amber-700 dark:text-amber-400 hover:text-amber-900">
             homepage
           </Link>

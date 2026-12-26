@@ -16,10 +16,9 @@ I want to gently clarify how this site works, because it actually hosts two
 different things — and I think the distinction will help answer your question:
 
 **Free, as part of your ITA membership — no login required:**
-- **SB 270 Scoring Tool** — just open it, no sign-up or account needed.
-- **Contact Verification Portal** — same: just open the link, no account needed.
+- **Contact Verification Portal** — just open the link, no sign-up or account needed.
 
-If you came looking for either of those, you're already covered — just head
+If you came looking for that, you're already covered — just head
 straight to the tool from the homepage and you're set.
 
 **A friendly add-on — separate, optional service (not included in ITA dues):**
@@ -31,7 +30,7 @@ find it useful.**
 
 You may recognize my name because I'm also separately contracted by ITA to
 manage their official website and provide tech support — that's how I came to
-build the two free tools above. The paid tools, however, are my own work,
+build the free tool above. The paid tools, however, are my own work,
 offered to townships on a subscription.
 
 **Simple pricing:**

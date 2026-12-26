@@ -22,8 +22,8 @@ const HIDE_FOOTER_PREFIXES = [
 ];
 
 // Site-wide disclaimer footer. Lives at the bottom of every PUBLIC page via the
-// root layout. Distinguishes the two free ITA tools (Scoring Tool, Contact
-// Verification Portal — no login) from the paid independent tools.
+// root layout. Distinguishes the free ITA tool (Contact Verification Portal —
+// no login) from the paid independent tools.
 export default function SiteFooter() {
   const pathname = usePathname() || "";
   if (HIDE_FOOTER_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
@@ -37,13 +37,6 @@ export default function SiteFooter() {
           <span className="font-semibold text-emerald-700 dark:text-emerald-400">
             Free with ITA membership — no login needed:
           </span>{" "}
-          <Link
-            href="/tools/scoring-tool"
-            className="underline hover:text-gray-900 dark:hover:text-white"
-          >
-            SB 270 Scoring Tool
-          </Link>{" "}
-          ·{" "}
           <Link
             href="/verify-contacts"
             className="underline hover:text-gray-900 dark:hover:text-white"

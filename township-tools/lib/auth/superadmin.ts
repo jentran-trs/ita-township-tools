@@ -3,25 +3,35 @@ import { cookies } from 'next/headers';
 import { auth, clerkClient } from '@clerk/nextjs/server';
 import { NextResponse } from 'next/server';
 
-const PASSWORD = process.env.CV_SUPERADMIN_PASSWORD || 'TownshipVerify@2026';
+// Shared password for path 1. There is deliberately no default: when
+// CV_SUPERADMIN_PASSWORD is unset or empty, the password path is refused (both
+// new logins and existing cookies) and only the Clerk path below works.
+function configuredPassword(): string | null {
+  return process.env.CV_SUPERADMIN_PASSWORD || null;
+}
+
 export const COOKIE_NAME = 'cv_superadmin';
 export const COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30; // 30 days
 
-function passwordHash(): string {
-  return crypto.createHash('sha256').update(PASSWORD).digest('hex');
+function sha256Hex(value: string): string {
+  return crypto.createHash('sha256').update(value).digest('hex');
 }
 
 export function tokenForPassword(input: string): string | null {
-  if (input === PASSWORD) return passwordHash();
-  return null;
+  const password = configuredPassword();
+  if (!password || input !== password) return null;
+  return sha256Hex(password);
 }
 
 // Path 1: password cookie. Set after the user enters the shared password on
 // /admin/contact-verification. Sync — reads cookies() directly.
+// The cookie is the hash of the password, so changing the password invalidates
+// every cookie issued for the old one.
 export function isSuperadminFromCookies(): boolean {
   const tok = cookies().get(COOKIE_NAME)?.value;
-  if (!tok) return false;
-  const expected = passwordHash();
+  const password = configuredPassword();
+  if (!tok || !password) return false;
+  const expected = sha256Hex(password);
   if (tok.length !== expected.length) return false;
   try {
     return crypto.timingSafeEqual(Buffer.from(tok, 'utf8'), Buffer.from(expected, 'utf8'));
